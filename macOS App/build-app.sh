@@ -20,6 +20,10 @@ SOURCES=(
   "$ROOT/macOS App/LibraryController.swift"
   "$ROOT/macOS App/DownloadBrowser.swift"
   "$ROOT/macOS App/PlexService.swift"
+  "$ROOT/macOS App/DesktopStudio.swift" "$ROOT/Shared/StudioArtwork.swift" "$ROOT/macOS App/MacStudioArtwork.swift"
+  "$ROOT/Shared/StudioOffline.swift"
+  "$ROOT/macOS App/StudioOfflineLibrary.swift"
+  "$ROOT/macOS App/ClearGlassFields.swift"
 )
 for ARCH in arm64 x86_64; do
   xcrun swiftc "${SOURCES[@]}" -O -target "$ARCH-apple-macosx11.0" -module-cache-path "$DIST/compiler-cache" \
@@ -37,7 +41,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleName</key><string>Tool Drive Offline</string>
-<key>CFBundleDisplayName</key><string>Tool Drive Offline</string>
+<key>CFBundleDisplayName</key><string>iTool</string>
 <key>CFBundleIdentifier</key><string>net.bentley734.tooldriveoffline</string>
 <key>CFBundleExecutable</key><string>ToolDriveOffline</string>
 <key>CFBundlePackageType</key><string>APPL</string>

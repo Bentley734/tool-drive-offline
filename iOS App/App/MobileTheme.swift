@@ -362,6 +362,7 @@ struct ArchiveThemeMasthead: View {
     let picture: FrontRowPicture
     let wallpaperID: String
     let count: Int
+    var randomEnabled = true
     let randomAction: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceTransparency) private var solid
@@ -404,6 +405,7 @@ struct ArchiveThemeMasthead: View {
                     .foregroundStyle(theme.ink)
                     .background(theme.accent, in: RoundedRectangle(cornerRadius: theme == .liquidGlass ? 21 : theme.cornerRadius))
             }
+            .disabled(!randomEnabled)
             #if os(iOS)
             .buttonStyle(.borderless)
             #endif
@@ -438,7 +440,7 @@ struct ArchiveThemeMasthead: View {
     }
 
     private var mark: some View {
-        ArchiveBrandLogo(logo: logo)
+        CyclingArchiveLogo()
             .foregroundStyle(theme.text)
             .frame(width: logo == .classic ? 76 : 119, height: 33, alignment: .leading)
     }
@@ -497,5 +499,98 @@ struct ArchiveNumberDisplay: View {
         }
         .aspectRatio(width / 25, contentMode: .fit)
         .accessibilityHidden(true)
+    }
+}
+
+// Field choices are independent of the theme and of app-icon selection.
+enum FieldAppearance: String, CaseIterable, Identifiable {
+    case theme, slate, ocean, forest, violet, amber, rose
+    case clearGlass = "clear-glass"
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .theme: return "Follow theme"
+        case .slate: return "Slate"
+        case .ocean: return "Ocean blue"
+        case .forest: return "Forest green"
+        case .violet: return "Violet"
+        case .amber: return "Amber"
+        case .rose: return "Rose"
+        case .clearGlass: return "Clear Liquid Glass"
+        }
+    }
+    var color: Color {
+        let rgb: Int
+        switch self {
+        case .ocean: rgb = 0x123e59
+        case .forest: rgb = 0x184333
+        case .violet: rgb = 0x413259
+        case .amber: rgb = 0x503a17
+        case .rose: rgb = 0x522c3d
+        default: rgb = 0x25313d
+        }
+        return Color(archiveRGB: rgb)
+    }
+}
+
+struct FieldAppearanceSettings: View {
+    @AppStorage("iTool.fields.search") private var search = "theme"
+    @AppStorage("iTool.fields.selection") private var selection = "theme"
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Search fields and drop-downs").font(.headline)
+            Picker("Search fields", selection: $search) {
+                ForEach(FieldAppearance.allCases) { Text($0.title).tag($0.rawValue) }
+            }.archiveField(.selection)
+            Picker("Drop-down boxes", selection: $selection) {
+                ForEach(FieldAppearance.allCases) { Text($0.title).tag($0.rawValue) }
+            }.archiveField(.selection)
+            Text("Clear Liquid Glass uses Apple's clear material on OS 26 or later. Older systems use a translucent material. Reduce Transparency uses a solid surface.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+}
+
+enum ArchiveFieldKind { case search, selection }
+private struct ArchiveFieldSurface: ViewModifier {
+    let kind: ArchiveFieldKind
+    @AppStorage("iTool.fields.search") private var search = "theme"
+    @AppStorage("iTool.fields.selection") private var selection = "theme"
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.colorSchemeContrast) private var contrast
+    var choice: FieldAppearance { FieldAppearance(rawValue: kind == .search ? search : selection) ?? .theme }
+    @ViewBuilder func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        if choice == .theme {
+            if kind == .search { content.archiveControl() } else { content }
+        } else if choice == .clearGlass && !solid && contrast != .increased {
+            if #available(iOS 26, tvOS 26, *) {
+                content.padding(kind == .selection ? 8 : 0).glassEffect(.clear.interactive(), in: shape)
+            } else {
+                content.padding(kind == .selection ? 8 : 0).background(.ultraThinMaterial, in: shape)
+                    .overlay { shape.strokeBorder(.white.opacity(0.5)).allowsHitTesting(false) }
+            }
+        } else {
+            content.padding(kind == .selection ? 8 : 0).foregroundStyle(.white).tint(.white)
+                .background(choice.color, in: shape)
+                .overlay { shape.strokeBorder(.white.opacity(contrast == .increased ? 0.85 : 0.45)).allowsHitTesting(false) }
+        }
+    }
+}
+extension View {
+    func archiveField(_ kind: ArchiveFieldKind) -> some View { modifier(ArchiveFieldSurface(kind: kind)) }
+}
+
+struct CyclingArchiveLogo: View {
+    @EnvironmentObject private var archive: ArchiveStore
+    var body: some View {
+        Button {
+            let all = MobileLogo.allCases
+            let index = all.firstIndex(of: archive.logo) ?? 0
+            archive.selectLogo(all[(index + 1) % all.count])
+        } label: { ArchiveBrandLogo(logo: archive.logo) }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Change logo, current \(archive.logo.title)")
+            .accessibilityHint("Shows the next logo and remembers your choice")
     }
 }

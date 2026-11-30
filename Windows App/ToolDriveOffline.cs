@@ -456,7 +456,7 @@ namespace ToolDriveOffline
         {
             this.catalog = catalog; saved = new SavedStore(catalog.shows);
             catalogWarning = warning; lastCheckedUtc = CatalogCache.LastCheckedUtc;
-            Text = "Tool Drive Offline"; StartPosition = FormStartPosition.CenterScreen;
+            Text = "iTool"; StartPosition = FormStartPosition.CenterScreen;
             MinimumSize = new Size(1000, 700); Size = new Size(1280, 850);
             Theme.Frame(this); KeyPreview = true;
             Build(); PopulateFilters(); UpdateCatalogHeader(); Wire(); initializing = false; RefreshResults(null);
@@ -1061,7 +1061,7 @@ namespace ToolDriveOffline
                     finally { instance.ReleaseMutex(); }
                 }
             }
-            catch (Exception error) { MessageBox.Show("Tool Drive Offline could not start.\r\n\r\n" + error.Message, "Tool Drive Offline", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            catch (Exception error) { MessageBox.Show("iTool could not start.\r\n\r\n" + error.Message, "iTool", MessageBoxButtons.OK, MessageBoxIcon.Error); }
         }
     }
 }

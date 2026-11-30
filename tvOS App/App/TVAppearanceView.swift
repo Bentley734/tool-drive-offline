@@ -31,6 +31,7 @@ struct TVAppearanceView: View {
                         }
                     }
                 }.focusSection()
+                FieldAppearanceSettings().focusSection()
                 HStack(spacing: 24) {
                     Button {
                         archive.setGlassEnabled(!archive.glassEnabled)

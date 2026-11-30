@@ -117,6 +117,10 @@ final class LiquidGlassToolbar: NSView, NSMenuDelegate {
             ("front-row", "Front Row"), ("night-shift", "Night Shift"),
             ("graphite", "Graphite"), ("laser-grid", "Laser Grid"), ("liquid-glass", "Liquid Glass")
         ], to: menu)
+        let fieldChoices = [("theme", "Follow theme"), ("slate", "Slate"), ("ocean", "Ocean blue"), ("forest", "Forest green"),
+                            ("violet", "Violet"), ("amber", "Amber"), ("rose", "Rose"), ("clear-glass", "Clear Liquid Glass")]
+        addChoices("Search fields", action: "searchStyle", choices: fieldChoices, to: menu)
+        addChoices("Drop-down boxes", action: "selectionStyle", choices: fieldChoices, to: menu)
         addChoices("Logo", action: "logo", choices: [("classic", "Classic"), ("2006", "2006")], to: menu)
         pictureSection = addChoices("Front Row Picture", action: "picture", choices: [
             ("blue-silhouette", "Blue Silhouette"), ("governors-ball", "Governors Ball")
@@ -191,7 +195,7 @@ final class LiquidGlassToolbar: NSView, NSMenuDelegate {
     }
 
     func update(theme: String, logo: String, picture: String, plexConnected: Bool, updatesReady: Bool = false,
-                wallpaperChoice: String = GlassWallpaper.defaultID) {
+                wallpaperChoice: String = GlassWallpaper.defaultID, searchStyle: String = "theme", selectionStyle: String = "theme") {
         // Keep bright concert lights legible through the real glass material.
         // This translucent backing affects the content plane only; the outer
         // glass still supplies the live backdrop, highlights and refracted rim.
@@ -214,7 +218,7 @@ final class LiquidGlassToolbar: NSView, NSMenuDelegate {
             shade = 0.08
         }
         controls.layer?.backgroundColor = NSColor.black.withAlphaComponent(shade).cgColor
-        for (key, value) in [("theme", theme), ("logo", logo), ("picture", picture), ("wallpaper", wallpaperChoice)] {
+        for (key, value) in [("theme", theme), ("logo", logo), ("picture", picture), ("wallpaper", wallpaperChoice), ("searchStyle", searchStyle), ("selectionStyle", selectionStyle)] {
             for item in choiceItems[key] ?? [] {
                 item.state = (item.representedObject as? String) == value ? .on : .off
             }

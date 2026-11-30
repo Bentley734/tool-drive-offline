@@ -39,7 +39,7 @@ namespace ToolDriveOffline
             catalogJson = CatalogUpdater.Serializer().Serialize(catalog);
             saved = new SavedStore(catalog.shows);
             startupWarning = warning ?? saved.Warning;
-            Text = "Tool Drive Offline";
+            Text = "iTool";
             ClientSize = new Size(1220, 820);
             MinimumSize = new Size(720, 510);
             StartPosition = FormStartPosition.CenterScreen;

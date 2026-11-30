@@ -1,4 +1,35 @@
-# Tool Drive Offline 2.0
+# iTool 3.0 (development)
+
+This checkout starts the iTool 3.0 upgrade; it is not a published release. Existing
+icons, install identities, user files and update asset names are retained.
+
+New here: desktop/offline and native iPhone/iPad/Apple TV discovery with explained
+suggestions and a song explorer;
+Mac, Windows and iPhone/iPad album browsers with separate Plex server/library choices,
+canonical TOOL releases including Salival, preferred editions and manual matching.
+Desktop editions now include track lists, available audio quality and Play from here.
+Mac and iPhone/iPad can save studio editions for offline playback; see the
+[offline album guide](docs/OFFLINE_ALBUMS.md). Windows source cross-compiles locally;
+native Windows execution and real-server upgrade validation remain pending. See the [desktop album guide](docs/DESKTOP_ALBUMS.md).
+
+New field colors and clickable logo cycling are described in the
+[appearance guide](docs/APPEARANCE.md).
+
+Mac and iPhone/iPad now support [local canonical album covers](docs/ARTWORK.md), including
+offline saved albums; original images and Plex metadata stay intact.
+
+The [Discover guide](docs/DISCOVERY.md) covers recommendations, song browsing and
+eight explicit spelling-alias groups, with original catalog spellings shown in results.
+
+Mac/iPhone/iPad also support [editing upcoming queue entries](docs/PLAYBACK_QUEUE.md)
+without changing saved audio or album metadata.
+
+Desktop visualizers now include seven presets, with three new geometric modes.
+See the [visualizer guide](docs/VISUALIZERS.md) for scope and validation limits.
+
+See [ROADMAP.md](ROADMAP.md), [architecture/migration notes](docs/ARCHITECTURE.md) and
+[validation results](docs/VALIDATION.md). The platform guide below describes the
+existing 2.0 release alongside these development changes.
 
 A Windows, macOS, iPhone, iPad and Apple TV show browser for finding a Tool recording. The included catalog contains **1,299 documented shows**, captured on **November 21, 2026**.
 

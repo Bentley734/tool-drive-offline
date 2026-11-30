@@ -1,6 +1,6 @@
-# Tool Drive Offline for Apple TV
+# iTool for Apple TV
 
-Version 2.0.0.
+Version 3.0.0 (development).
 
 Browse 1,299 documented TOOL shows on Apple TV. The catalog, concert photos, and theme artwork are bundled with the app. Use the Siri Remote to move between the catalog controls and show list. Select a show to see its recordings and setlist. Press Back to return.
 

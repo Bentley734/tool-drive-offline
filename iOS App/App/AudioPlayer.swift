@@ -1,3 +1,4 @@
+import UIKit
 import AVFoundation
 import Combine
 import MediaPlayer
@@ -11,6 +12,24 @@ final class AudioPlayer: ObservableObject {
         let duration: TimeInterval?
     }
 
+    @Published private(set) var canUndoQueueEdit = false
+    private var queueUndo: (audio: [LiveTrack], tracks: [Track], index: Int)? {
+        didSet { canUndoQueueEdit = queueUndo != nil }
+    }
+    @Published private(set) var queueRevision = UUID()
+    @Published private(set) var artworkData: Data?
+    private var nowPlayingArtwork: MPMediaItemArtwork?
+    var artworkIdentity: UUID { requestID }
+    func setArtwork(_ data: Data?, for identity: UUID) {
+        guard identity == requestID else { return }
+        artworkData = nil; nowPlayingArtwork = nil
+        if let data, data.count <= 256 * 1024, let image = UIImage(data: data), image.size.width > 0, image.size.height > 0, image.size.width <= 512, image.size.height <= 512 {
+            artworkData = data
+            nowPlayingArtwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+        }
+        updateNowPlaying()
+    }
+    private func resetArtwork() { queueUndo = nil; queueRevision = UUID(); artworkData = nil; nowPlayingArtwork = nil }
     @Published private(set) var phase = Phase.idle
     @Published private(set) var tracks = [Track]()
     @Published private(set) var index = 0
@@ -90,6 +109,7 @@ final class AudioPlayer: ObservableObject {
     private func resolve(show: Concert, source: RecordingSource) {
         guard let version = source.streamVersion else { return }
         clearItem()
+        resetArtwork()
         equalizer = .flat
         audio = []
         tracks = []
@@ -121,6 +141,7 @@ final class AudioPlayer: ObservableObject {
     func play(tracks: [LiveTrack], title: String, context: String, startIndex: Int = 0, expandPlayer: Bool = false) {
         guard !tracks.isEmpty else { return }
         requestID = UUID()
+        resetArtwork()
         media.cancelTrackResolution()
         retryLive = nil
         sourceID = nil
@@ -142,8 +163,35 @@ final class AudioPlayer: ObservableObject {
         selectTrack(min(max(0, startIndex), found.count - 1), autoplay: autoplay)
     }
 
+    func removeUpcoming(_ requested: Int, revision: UUID) {
+        guard revision == queueRevision, requested > index, audio.indices.contains(requested) else { return }
+        queueUndo = (audio, tracks, index)
+        audio.remove(at: requested); tracks.remove(at: requested)
+        tracks = tracks.enumerated().map { Track(id: $0.offset, title: $0.element.title, duration: $0.element.duration) }
+        queueRevision = UUID(); updateNowPlaying()
+    }
+    func clearUpcoming(revision: UUID) {
+        guard revision == queueRevision, audio.indices.contains(index), index + 1 < audio.count else { return }
+        queueUndo = (audio, tracks, index)
+        audio.removeSubrange((index + 1)..<audio.count); tracks.removeSubrange((index + 1)..<tracks.count)
+        queueRevision = UUID(); updateNowPlaying()
+    }
+    func moveUpcoming(_ source: Int, to destination: Int, revision: UUID) {
+        guard revision == queueRevision, source != destination, source > index, destination > index,
+              audio.indices.contains(source), audio.indices.contains(destination) else { return }
+        queueUndo = (audio, tracks, index)
+        let track = audio.remove(at: source); audio.insert(track, at: destination)
+        let display = tracks.remove(at: source); tracks.insert(display, at: destination)
+        tracks = tracks.enumerated().map { Track(id: $0.offset, title: $0.element.title, duration: $0.element.duration) }
+        queueRevision = UUID(); updateNowPlaying()
+    }
+    func undoQueueEdit(revision: UUID) {
+        guard revision == queueRevision, let undo = queueUndo, undo.index == index else { return }
+        audio = undo.audio; tracks = undo.tracks; queueUndo = nil; queueRevision = UUID(); updateNowPlaying()
+    }
     func selectTrack(_ requested: Int, autoplay: Bool = true) {
         guard audio.indices.contains(requested) else { return }
+        if requested != index { queueUndo = nil }
         clearItem()
         index = requested
         errorMessage = nil
@@ -230,8 +278,14 @@ final class AudioPlayer: ObservableObject {
         updateNowPlaying()
     }
 
+    func usesLocalFiles(in folder: URL) -> Bool {
+        let prefix = folder.standardizedFileURL.resolvingSymlinksInPath().path + "/"
+        return audio.contains { $0.url.isFileURL && $0.url.standardizedFileURL.resolvingSymlinksInPath().path.hasPrefix(prefix) }
+    }
+
     func stop() {
         requestID = UUID()
+        resetArtwork()
         media.cancelTrackResolution()
         clearItem()
         equalizer = .flat
@@ -392,6 +446,7 @@ final class AudioPlayer: ObservableObject {
                                    MPNowPlayingInfoPropertyPlaybackRate: phase == .playing ? 1.0 : 0.0,
                                    MPNowPlayingInfoPropertyPlaybackQueueIndex: index,
                                    MPNowPlayingInfoPropertyPlaybackQueueCount: tracks.count]
+        if let artwork = nowPlayingArtwork { info[MPMediaItemPropertyArtwork] = artwork }
         if duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }

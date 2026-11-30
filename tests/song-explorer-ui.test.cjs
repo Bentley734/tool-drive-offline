@@ -1,0 +1,31 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync('app.template.html','utf8');
+const elements=new Map();
+function element(id){
+ if(!elements.has(id))elements.set(id,{value:'',textContent:'',hidden:false,events:{},addEventListener(name,fn){this.events[name]=fn;},set innerHTML(value){this.html=value;if(id==='explorer-song')this.value=(value.match(/value="([^"]*)"/)||[])[1]||'';},get innerHTML(){return this.html||'';}});
+ return elements.get(id);
+}
+const shows=[{id:1,date:'2001-01-01',venue:'Fixture',songs:['Jerk Off','Jerk-Off'],sources:[]},{id:2,date:'2001-01-02',venue:'Fixture',songs:['Sober'],sources:[]}];
+const context={window:{},$:element,shows,escapeHtml:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')};
+vm.createContext(context);
+vm.runInContext(html.match(/<script id="itool-discovery-engine">([\s\S]*?)<\/script>/)[1],context);
+const start=html.indexOf('let explorerLimit = 20;'),end=html.indexOf('function readFilters()',start);
+vm.runInContext(html.slice(start,end),context);
+vm.runInContext("explorerTitles=['Jerk-Off','Sober'];renderSongChoices();",context);
+assert.equal(element('explorer-song').value,'Jerk-Off');
+assert.match(element('explorer-summary').textContent,/1 documented performances/);
+assert.match(element('explorer-summary').textContent,/Catalog spellings: Jerk Off \/ Jerk-Off/);
+element('explorer-song').value='Sober';vm.runInContext('renderSongChoices()',context);
+assert.equal(element('explorer-song').value,'Sober','A still-matching selection is retained');
+element('explorer-query').value='jerk off';element('explorer-query').events.input();
+assert.equal(element('explorer-song').value,'Jerk-Off','Alias query finds canonical title');
+assert.ok(!element('explorer-song').innerHTML.includes('Sober'));
+element('explorer-query').value='no-such-song';element('explorer-query').events.input();
+assert.equal(element('explorer-results').innerHTML,'');assert.equal(element('explorer-more').hidden,true);
+assert.equal(element('explorer-summary').textContent,'No documented performances.');
+element('explorer-query').value='';element('explorer-query').events.input();
+assert.match(element('explorer-song').innerHTML,/Sober/);
+assert.equal(vm.runInContext('explorerLimit',context),20);
+assert.deepEqual(shows[0].songs,['Jerk Off','Jerk-Off']);
+console.log('PASS song explorer UI: alias filtering, raw spelling disclosure, per-show counts, selection retention, empty/reset states');

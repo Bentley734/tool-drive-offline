@@ -8,6 +8,8 @@ window.mountMacVisualizer = function () {
   const picker = get('mac-visualizer-preset');
   const toggle = get('mac-player-visualizer');
   const full = get('mac-visualizer-fullscreen');
+  const lowPower = get('mac-visualizer-low-power');
+  lowPower.checked = window.toolMac.visualizerLowPower === true;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const send = (action, id) => window.toolMac.visualizer?.({action, id});
   const saved = window.toolMac.visualizerPreset;
@@ -59,7 +61,7 @@ window.mountMacVisualizer = function () {
   function animate(now) {
     frame = 0;
     if (!moving()) return;
-    const interval = 1000 / (picker.value === 'tunnel' ? 60 : 30);
+    const interval = 1000 / (lowPower.checked ? (picker.value === 'tunnel' ? 30 : 15) : (picker.value === 'tunnel' ? 60 : 30));
     if (nextDraw === null || now + 1 >= nextDraw) {
       const dt = lastDraw === null ? 0 : Math.min((now - lastDraw) / 1000, 0.12);
       time += dt;
@@ -99,7 +101,7 @@ window.mountMacVisualizer = function () {
     if (!onScreen()) return;
     const width = canvas.clientWidth, height = canvas.clientHeight;
     if (!width || !height) return;
-    const limit = rendererKind === 'gpu' ? gpuLongEdge : 1200;
+    const limit = lowPower.checked ? Math.min(rendererKind === 'gpu' ? gpuLongEdge : 1200, 800) : rendererKind === 'gpu' ? gpuLongEdge : 1200;
     const scale = Math.min(window.devicePixelRatio || 1, limit / Math.max(width, height));
     const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
     if (canvas.width !== w || canvas.height !== h) {
@@ -113,7 +115,8 @@ window.mountMacVisualizer = function () {
 
   function applyPreset() {
     const tunnel = picker.value === 'tunnel';
-    let kind = tunnel ? (glUnavailable ? 'fallback' : 'gpu') : 'flame';
+    const specification=window.IToolVisualizerPresets?.find(p=>p.id===picker.value);
+    let kind = tunnel ? (glUnavailable ? 'fallback' : 'gpu') : specification?.renderer==='geometry'?'geometry':'flame';
     if (kind !== rendererKind) {
       renderer?.dispose();
       if (kind === 'gpu') {
@@ -121,6 +124,7 @@ window.mountMacVisualizer = function () {
         if (!renderer) { glUnavailable = true; kind = 'fallback'; }
       }
       if (kind === 'fallback') renderer = window.createTunnelFallback(flatCanvas);
+      if (kind === 'geometry') renderer = window.createGeometryVisualizer(flatCanvas);
       if (kind === 'flame') renderer = window.createFlameVisualizer(flatCanvas);
       rendererKind = kind;
       canvas = kind === 'gpu' ? glCanvas : flatCanvas;
@@ -130,7 +134,7 @@ window.mountMacVisualizer = function () {
       sampleStart = lastDraw = nextDraw = null;
     }
     if (!tunnel) renderer.setPreset(picker.value);
-    canvas.setAttribute('aria-label', picker.selectedOptions[0].textContent + (tunnel ? ' tunnel' : ' fractal'));
+    canvas.setAttribute('aria-label', picker.selectedOptions[0].textContent + (tunnel ? ' tunnel' : kind==='geometry'?' geometry':' fractal'));
     sizeCanvas();
     draw();
   }
@@ -160,6 +164,7 @@ window.mountMacVisualizer = function () {
   toggle.addEventListener('click', () => stage.hidden ? show() : hide());
   get('mac-visualizer-close').addEventListener('click', hide);
   full.addEventListener('click', () => send('fullscreen'));
+  lowPower.addEventListener('change',()=>{nextDraw=lastDraw=null;sizeCanvas();draw();sync();window.toolMac.visualizer?.({action:'lowPower',enabled:lowPower.checked});});
   picker.addEventListener('change', () => { applyPreset(); send('preset', picker.value); });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !stage.hidden && !event.defaultPrevented && get('mac-eq-panel').hidden && !document.querySelector('dialog[open]')) {

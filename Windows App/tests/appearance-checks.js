@@ -14,6 +14,7 @@ function launch(initial = {}) {
     chrome: {webview: {postMessage: x => messages.push(x)}},
     windowsMedia: {send: (name, payload) => media.push([name, payload])},
     toolWindowsInitial: initial,
+    IToolVisualizerPresets:JSON.parse(fs.readFileSync(path.join(__dirname,'../../macOS App/visualizers.json'),'utf8')),
     macLiquidGlassEnabled(enabled, theme, photo, choice) {
       Object.assign(window.toolMac, {liquidGlassEnabled:enabled, theme, wallpaper:photo, wallpaperChoice:choice});
     }
@@ -66,4 +67,11 @@ assert.equal(bridge.logo,'2006');
 assert.equal(bridge.picture,'governors-ball');
 assert.equal(bridge.tracklistPosition,'left');
 assert.equal(bridge.visualizerPreset,'tunnel');
+bridge.visualizer({action:'preset',id:'orbits'});
+assert.equal(launch().bridge.visualizerPreset,'orbits');
+bridge.visualizer({action:'preset',id:'unrecognized'});
+assert.equal(launch().bridge.visualizerPreset,'orbits');
 console.log('Windows appearance, saved shows, media dispatch and 20 cold launches passed.');
+
+bridge.visualizer({action:'lowPower',enabled:true});assert.equal(launch().bridge.visualizerLowPower,true);
+bridge.visualizer({action:'lowPower',enabled:'false'});assert.equal(launch().bridge.visualizerLowPower,true);

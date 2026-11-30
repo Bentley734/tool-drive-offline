@@ -15,7 +15,7 @@ window.windowsMedia = (() => {
     if (channel === 'plex' && ['disconnect','selectServer','selectLibrary','connect'].includes(p.action) && player.origin === 'plex') {
       player.reset(); ++request; post('player',{action:'release'});
     }
-    if (channel === 'player' || (channel === 'plex' && ['play','playMatch'].includes(p.action))) {
+    if (channel === 'player' || (channel === 'plex' && ['play','playMatch','studioPlay'].includes(p.action))) {
       player.prepareAudio();
       revision = player.reset(p.venue || 'Opening recording…',channel === 'plex' ? 'plex' : 'archive');
       p = {...p,request:++request};

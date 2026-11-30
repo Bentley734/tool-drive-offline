@@ -133,6 +133,26 @@
     applyLogo(logoPicker.value);
     window.toolMac.setLogo(logoPicker.value);
   });
+  const logoTargets = () => [...document.querySelectorAll('.wordmark, .hero-copy h1 .tool-logo')];
+  function markLogoButtons(){
+    for(const target of logoTargets()){
+      target.classList.add('logo-cycle');target.setAttribute('role','button');target.setAttribute('tabindex','0');
+      target.setAttribute('aria-label','Next logo, current '+logoPicker.options[logoPicker.selectedIndex].textContent);
+      target.removeAttribute('aria-hidden');
+    }
+  }
+  function nextLogo(event){
+    const target=event.target.closest?.('.wordmark, .hero-copy h1 .tool-logo');
+    if(!target)return;
+    if(event.type==='keydown' && !['Enter',' '].includes(event.key))return;
+    event.preventDefault();
+    const choices=[...logoPicker.options];
+    logoPicker.value=choices[(logoPicker.selectedIndex+1)%choices.length].value;
+    logoPicker.dispatchEvent(new Event('change',{bubbles:true}));markLogoButtons();
+  }
+  document.addEventListener('click',nextLogo);document.addEventListener('keydown',nextLogo);
+  new MutationObserver(markLogoButtons).observe(heading,{childList:true});
+  logoPicker.addEventListener('change',markLogoButtons);markLogoButtons();
   const retiredPhotoThemes = ['plasma-bloom', 'lightfall', 'violet-hour', 'solar-flare'];
   applyTheme(retiredPhotoThemes.includes(window.toolMac.theme) ? 'laser-grid' : window.toolMac.theme);
   window.macSyncCatalogTheme = (id, savedWallpaper, savedChoice) => {
@@ -378,7 +398,18 @@
     renderSourceActions();
   };
 
+  let queueEditorSignature='';
+  function renderQueueEditor(){
+    const panel=byID('mac-queue-editor'), content=byID('mac-queue-editor-content');
+    panel.hidden=!playerState.queueEditingSupported;
+    const tracks=Array.isArray(playerState.tracks)?playerState.tracks:[], current=number(playerState.trackIndex,-1), revision=playerState.queueRevision||'';
+    const signature=JSON.stringify([tracks,current,revision,playerState.queueEditingSupported,playerState.canUndoQueueEdit]);
+    if(signature===queueEditorSignature)return;queueEditorSignature=signature;
+    const upcoming=tracks.map((track,index)=>({track,index})).filter(row=>row.index>current);
+    content.innerHTML=playerState.queueEditingSupported?`<p>Changes affect this playback session only. Saved audio and album metadata stay intact.</p><button data-clear-upcoming data-queue-revision="${escaped(revision)}" ${!upcoming.length||current<0?'disabled':''}>Clear upcoming tracks</button><button data-undo-queue data-queue-revision="${escaped(revision)}" ${!playerState.canUndoQueueEdit?'disabled':''}>Undo last queue edit</button>${upcoming.map(({track,index})=>`<div class="queue-edit-row"><button data-remove-upcoming="${index}" data-queue-revision="${escaped(revision)}" ${current<0?'disabled':''}>Remove ${escaped(track.title||'Track '+(index+1))}</button><button data-move-upcoming="${index}" data-destination="${index-1}" data-queue-revision="${escaped(revision)}" ${index<=current+1?'disabled':''} aria-label="Move ${escaped(track.title||'track')} earlier">Earlier</button><button data-move-upcoming="${index}" data-destination="${index+1}" data-queue-revision="${escaped(revision)}" ${index>=tracks.length-1?'disabled':''} aria-label="Move ${escaped(track.title||'track')} later">Later</button></div>`).join('')}`:'';
+  }
   function renderPlayerTracks() {
+    renderQueueEditor();
     const tracks = Array.isArray(playerState.tracks) ? playerState.tracks : [];
     const signature = tracks.map((track, index) => `${track.title || ''}\u0000${track.durationSeconds || ''}\u0000${index}`).join('\u0001');
     if (signature !== trackSignature) {
@@ -540,11 +571,25 @@
     layoutTracklist();
     window.toolMac.setTracklistPosition(tracklistPosition.value);
   });
+  byID('mac-queue-editor-content').addEventListener('click',event=>{
+    const remove=event.target.closest('[data-remove-upcoming]'), clear=event.target.closest('[data-clear-upcoming]');
+    const move=event.target.closest('[data-move-upcoming]'), undo=event.target.closest('[data-undo-queue]');
+    const button=remove||clear||move||undo;if(!button||button.disabled)return;
+    if(move){bridge('player',{action:'moveUpcoming',index:number(move.dataset.moveUpcoming,-1),destination:number(move.dataset.destination,-1),revision:button.dataset.queueRevision});return;}
+    if(undo){bridge('player',{action:'undoQueueEdit',revision:button.dataset.queueRevision});return;}
+    bridge('player',remove?{action:'removeUpcoming',index:number(remove.dataset.removeUpcoming,-1),revision:button.dataset.queueRevision}:{action:'clearUpcoming',revision:button.dataset.queueRevision});
+  });
   playerTracks.addEventListener('click', event => {
     const button = event.target.closest('[data-player-track]');
     if (button) bridge('player', {action: 'playTrack', index: number(button.dataset.playerTrack)});
   });
 
+  window.macPlayerArtwork = value => {
+    const image=byID('mac-player-artwork'), source=value?.image;
+    const valid=typeof source==='string' && source.length<=350000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(source);
+    image.hidden=!valid;
+    if(valid)image.src=source;else image.removeAttribute('src');
+  };
   window.macPlayerState = state => {
     if (!state || typeof state !== 'object') return;
     playerState = {...playerState, ...state};
@@ -807,6 +852,7 @@
     if (bridge.nativeGlassToolbar === false || root.dataset.liquidGlass !== 'true') return;
     const state = {
       theme: pickers.theme.value,
+      searchStyle: root.dataset.searchStyle, selectionStyle: root.dataset.selectionStyle,
       logo: pickers.logo.value,
       picture: pickers.picture.value,
       wallpaper: bridge.wallpaper,
@@ -822,6 +868,7 @@
     }
   }
 
+  document.addEventListener('fieldappearancechange',()=>syncChrome(true));
   window.macLiquidGlassEnabled = (enabled, theme, wallpaper, wallpaperChoice) => {
     const wasEnabled = root.dataset.liquidGlass === 'true';
     choice.checked = enabled === true;

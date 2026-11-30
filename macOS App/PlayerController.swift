@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import Foundation
 import MediaPlayer
@@ -9,6 +10,24 @@ final class PlayerController {
         "flac", "alac", "wav", "wave", "aif", "aiff", "mp3", "aac", "m4a", "mp4", "caf"
     ]
 
+    private(set) var artworkIdentity = UUID()
+    private(set) var queueRevision = UUID()
+    private var queueUndo: (tracks: [LiveTrack], index: Int)?
+    var canUndoQueueEdit: Bool { queueUndo != nil }
+    private var nowPlayingArtwork: MPMediaItemArtwork?
+    var onArtworkChange: ((Data?) -> Void)?
+    func setArtwork(_ data: Data?, for identity: UUID) {
+        guard Thread.isMainThread, identity == artworkIdentity else { return }
+        nowPlayingArtwork = nil
+        var accepted: Data?
+        if let data = data, data.count <= 256 * 1024, let image = NSImage(data: data), image.size.width > 0, image.size.height > 0, image.size.width <= 512, image.size.height <= 512 {
+            nowPlayingArtwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }; accepted = data
+        }
+        onArtworkChange?(accepted); updateNowPlaying()
+    }
+    private func resetArtwork() {
+        queueUndo = nil; artworkIdentity = UUID(); queueRevision = UUID(); nowPlayingArtwork = nil; onArtworkChange?(nil)
+    }
     var onStateChange: EventHandler?
     var onTrackListChange: EventHandler?
     var onVisualizerLevels: (([Double]) -> Void)?
@@ -155,6 +174,7 @@ final class PlayerController {
                         autoplay: Bool = true) {
         onMain { [weak self] in
             guard let self = self else { return }
+            self.resetArtwork()
             self.cancelRetry()
             self.player.pause()
             self.clearItemObservers()
@@ -194,6 +214,7 @@ final class PlayerController {
         onMain { [weak self] in
             guard let self = self else { return }
             do {
+                self.resetArtwork()
                 self.loadPreparedTracks(try Self.localTracks(urls), collection: collection,
                                         startTrack: startTrack, autoplay: autoplay)
             } catch {
@@ -207,6 +228,7 @@ final class PlayerController {
         onMain { [weak self] in
             guard let self = self else { return }
             do {
+                self.resetArtwork()
                 self.loadPreparedTracks(try Self.validatedLocalTracks(supplied), collection: collection,
                                         startTrack: startTrack, autoplay: autoplay)
             } catch {
@@ -229,6 +251,7 @@ final class PlayerController {
         onMain { [weak self] in
             guard let self = self else { return }
             do {
+                self.resetArtwork()
                 let tracks = try PlexParser.validatedPlaybackTracks(supplied)
                 self.loadPreparedTracks(tracks, collection: collection,
                                         startTrack: startTrack, autoplay: autoplay)
@@ -279,6 +302,39 @@ final class PlayerController {
         }
     }
 
+    func removeUpcoming(_ requested: Int, revision: UUID) {
+        onMain { [weak self] in
+            guard let self = self, revision == self.queueRevision, requested > self.index, self.tracks.indices.contains(requested) else { return }
+            self.queueUndo = (self.tracks, self.index)
+            self.tracks.remove(at: requested); self.queueRevision = UUID()
+            self.emitTracks(); self.emitState(); self.updateNowPlaying()
+        }
+    }
+    func clearUpcoming(revision: UUID) {
+        onMain { [weak self] in
+            guard let self = self, revision == self.queueRevision, self.tracks.indices.contains(self.index), self.index + 1 < self.tracks.count else { return }
+            self.queueUndo = (self.tracks, self.index)
+            self.tracks.removeSubrange((self.index + 1)..<self.tracks.count); self.queueRevision = UUID()
+            self.emitTracks(); self.emitState(); self.updateNowPlaying()
+        }
+    }
+    func moveUpcoming(_ source: Int, to destination: Int, revision: UUID) {
+        onMain { [weak self] in
+            guard let self = self, revision == self.queueRevision, source != destination,
+                  source > self.index, destination > self.index,
+                  self.tracks.indices.contains(source), self.tracks.indices.contains(destination) else { return }
+            self.queueUndo = (self.tracks, self.index)
+            let track = self.tracks.remove(at: source); self.tracks.insert(track, at: destination)
+            self.queueRevision = UUID(); self.emitTracks(); self.emitState(); self.updateNowPlaying()
+        }
+    }
+    func undoQueueEdit(revision: UUID) {
+        onMain { [weak self] in
+            guard let self = self, revision == self.queueRevision, let undo = self.queueUndo, undo.index == self.index else { return }
+            self.tracks = undo.tracks; self.queueUndo = nil; self.queueRevision = UUID()
+            self.emitTracks(); self.emitState(); self.updateNowPlaying()
+        }
+    }
     func selectTrack(_ requestedIndex: Int) {
         onMain { [weak self] in
             guard let self = self, self.tracks.indices.contains(requestedIndex) else { return }
@@ -352,9 +408,15 @@ final class PlayerController {
         }
     }
 
+    func usesLocalFiles(in folder: URL) -> Bool {
+        let prefix = folder.standardizedFileURL.resolvingSymlinksInPath().path + "/"
+        return tracks.contains { $0.url.isFileURL && $0.url.standardizedFileURL.resolvingSymlinksInPath().path.hasPrefix(prefix) }
+    }
+
     func stop() {
         onMain { [weak self] in
             guard let self = self else { return }
+            self.resetArtwork()
             self.media.cancelTrackResolution()
             self.cancelRetry()
             self.userWantsPlayback = false
@@ -394,6 +456,7 @@ final class PlayerController {
     }
 
     private func loadCurrentTrack(autoplay: Bool) {
+        if let undo = queueUndo, undo.index != index { queueUndo = nil }
         guard tracks.indices.contains(index) else { fail("The selected track is unavailable."); return }
         cancelRetry()
         clearItemObservers()
@@ -534,7 +597,7 @@ final class PlayerController {
             "kind": "state", "status": status, "message": message,
             "playing": player.timeControlStatus == .playing,
             "trackIndex": tracks.isEmpty ? NSNull() : index,
-            "trackCount": tracks.count, "elapsed": elapsed,
+            "trackCount": tracks.count, "elapsed": elapsed, "queueRevision": queueRevision.uuidString, "canUndoQueueEdit": canUndoQueueEdit,
             "duration": durationValue,
             "canPrevious": !tracks.isEmpty, "canNext": index + 1 < tracks.count
         ]
@@ -593,9 +656,12 @@ final class PlayerController {
             MPMediaItemPropertyTitle: tracks[index].title,
             MPMediaItemPropertyArtist: "Tool",
             MPMediaItemPropertyAlbumTitle: album,
+            MPNowPlayingInfoPropertyPlaybackQueueIndex: index,
+            MPNowPlayingInfoPropertyPlaybackQueueCount: tracks.count,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
             MPNowPlayingInfoPropertyPlaybackRate: player.timeControlStatus == .playing ? 1.0 : 0.0
         ]
+        if let artwork = nowPlayingArtwork { info[MPMediaItemPropertyArtwork] = artwork }
         if let duration = duration { info[MPMediaItemPropertyPlaybackDuration] = duration }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = player.timeControlStatus == .playing ? .playing : .paused

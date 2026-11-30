@@ -11,10 +11,19 @@ struct CatalogView: View {
     @State private var selectedID: Int?
     @State private var phonePath: [Int] = []
     @State private var sidebarVisible = true
-    @State private var sheet: CatalogSheet?
+    @State private var sheet: CatalogSheet? = {
+        #if DEBUG
+        return CommandLine.arguments.contains("--preview-studio") ? .studio : nil
+        #else
+        return nil
+        #endif
+    }()
+    #if DEBUG
+    @State private var previewDiscovery = CommandLine.arguments.contains("--preview-discovery")
+    #endif
 
     private enum CatalogSheet: String, Identifiable {
-        case filters, library, appearance
+        case filters, library, appearance, studio
         var id: Self { self }
     }
 
@@ -30,6 +39,7 @@ struct CatalogView: View {
                                    types: Set(store.shows.flatMap { $0.sources.map(\.recordingType) }.filter { !$0.isEmpty }).sorted())
             case .appearance: AppearanceView()
             case .library: LibraryView()
+            case .studio: StudioLibraryView()
             }
         }
     }
@@ -105,10 +115,9 @@ struct CatalogView: View {
         List {
             VStack(alignment: .leading, spacing: 14) {
                 ArchiveThemeMasthead(theme: store.theme, logo: store.logo, picture: store.picture,
-                                     wallpaperID: store.wallpaperID, count: store.shows.count) {
+                                     wallpaperID: store.wallpaperID, count: store.shows.count, randomEnabled: !matches.isEmpty) {
                     if let show = matches.randomElement() { open(show) }
                 }
-                .disabled(matches.isEmpty)
                 collectionPicker
                 searchField
             }
@@ -154,10 +163,16 @@ struct CatalogView: View {
         .listStyle(.plain)
         .archivePage(wallpaperID: store.wallpaperID, sharesWindow: true)
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Tool Drive")
+        #if DEBUG
+        .navigationDestination(isPresented: $previewDiscovery) { DiscoveryView { ShowDetailView(show: $0) } }
+        #endif
+        .navigationTitle("iTool")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                NavigationLink { DiscoveryView { ShowDetailView(show: $0) } } label: { Label("Discover", systemImage: "sparkles") }
+                    .accessibilityIdentifier("catalog.discover")
+                Button { sheet = .studio } label: { Label("Studio Albums", systemImage: "opticaldisc") }
                 Button { sheet = .library } label: { Label("Library", systemImage: "books.vertical") }
                     .accessibilityIdentifier("catalog.library")
                 Button { sheet = .appearance } label: { Label("Appearance", systemImage: "paintpalette") }
@@ -192,7 +207,7 @@ struct CatalogView: View {
         }
         .padding(.horizontal, 13)
         .frame(minHeight: 46)
-        .archiveControl()
+        .archiveField(.search)
     }
 
     private func resultsHeader(_ count: Int) -> some View {
@@ -244,6 +259,7 @@ struct CatalogView: View {
             } label: {
                 Image(systemName: "arrow.up.arrow.down").frame(minWidth: 32, minHeight: 44)
             }
+            .archiveField(.selection)
             .accessibilityLabel("Sort shows")
             .accessibilityValue(sort.rawValue)
             .accessibilityIdentifier("catalog.sort")

@@ -1,0 +1,125 @@
+import AppKit
+import WebKit
+
+@available(macOS 26.0, *)
+final class ClearGlassFields: NSView, NSSearchFieldDelegate {
+    override var isFlipped: Bool { true }
+    private var boxes = [String: NSGlassEffectView]()
+    private var controls = [String: NSControl]()
+    private var lastValues = [String: String]()
+    var change: ((String, String) -> Void)?
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === self ? nil : hit
+    }
+    func focus(_ id: String) { if let control = controls[id] { window?.makeFirstResponder(control) } }
+    func update(_ rows: [[String: Any]], scale: CGFloat) {
+        let ids = Set(rows.compactMap { $0["id"] as? String })
+        for id in Array(boxes.keys) where !ids.contains(id) { boxes.removeValue(forKey: id)?.removeFromSuperview(); controls.removeValue(forKey: id); lastValues.removeValue(forKey: id) }
+        for row in rows.prefix(80) {
+            guard let id = row["id"] as? String, id.range(of: "^field-[0-9]{1,6}$", options: .regularExpression) != nil,
+                  let kind = row["kind"] as? String, ["search", "selection"].contains(kind),
+                  let x = row["x"] as? Double, let y = row["y"] as? Double,
+                  let width = row["width"] as? Double, let height = row["height"] as? Double,
+                  [x,y,width,height].allSatisfy({ $0.isFinite }), x >= 0, y >= 0, width > 0, height > 0 else { continue }
+            let frame = NSRect(x: x * scale, y: y * scale, width: width * scale, height: height * scale)
+            guard frame.maxX <= bounds.width + 2, frame.maxY <= bounds.height + 2 else { continue }
+            let box: NSGlassEffectView
+            let control: NSControl
+            if let existing = boxes[id], let field = controls[id] { box = existing; control = field }
+            else {
+                box = NSGlassEffectView(); box.style = .clear; box.cornerRadius = 12
+                if #available(macOS 27.0, *) { box.effectIsInteractive = true }
+                if kind == "search" {
+                    let field = NSSearchField()
+                    field.isBordered = false; field.drawsBackground = false; field.focusRingType = .exterior
+                    field.delegate = self; field.sendsSearchStringImmediately = true
+                    field.target = self; field.action = #selector(searchValue(_:))
+                    control = field
+                } else {
+                    let field = NSPopUpButton(frame: .zero, pullsDown: false)
+                    field.isBordered = false; field.focusRingType = .exterior
+                    field.target = self; field.action = #selector(selectValue(_:))
+                    control = field
+                }
+                control.identifier = NSUserInterfaceItemIdentifier(id)
+                box.contentView = control; addSubview(box); boxes[id] = box; controls[id] = control
+            }
+            box.frame = frame
+            control.frame = box.bounds.insetBy(dx: 7, dy: 3)
+            control.autoresizingMask = [.width, .height]
+            control.isEnabled = !(row["disabled"] as? Bool ?? false)
+            control.setAccessibilityLabel(row["label"] as? String ?? "Selection")
+            let value = row["value"] as? String ?? ""
+            lastValues[id] = value
+            if let search = control as? NSSearchField {
+                if search.stringValue != value { search.stringValue = value }
+                search.placeholderString = row["placeholder"] as? String
+            } else if let picker = control as? NSPopUpButton {
+                let options = row["options"] as? [[String: Any]] ?? []
+                let old = picker.itemArray.map { [$0.representedObject as? String ?? "", $0.title, $0.isEnabled ? "1" : "0"] }
+                let new = options.prefix(2000).map { [$0["value"] as? String ?? "", $0["title"] as? String ?? "", ($0["disabled"] as? Bool ?? false) ? "0" : "1"] }
+                if old != new {
+                    picker.removeAllItems()
+                    for item in new {
+                        // NSMenu permits duplicate visible titles; identities remain the option values.
+                        let entry = NSMenuItem(title: item[1], action: nil, keyEquivalent: "")
+                        entry.representedObject = item[0]; entry.identifier = NSUserInterfaceItemIdentifier(id)
+                        entry.target = self; entry.action = #selector(selectMenuItem(_:)); entry.isEnabled = item[2] == "1"
+                        picker.menu?.addItem(entry)
+                    }
+                    picker.menu?.autoenablesItems = false
+                }
+                if let index = picker.itemArray.firstIndex(where: { $0.representedObject as? String == value }) { picker.selectItem(at: index) }
+            }
+        }
+    }
+    private func emit(_ id: String, _ value: String) {
+        guard lastValues[id] != value else { return }
+        lastValues[id] = value; change?(id, value)
+    }
+    @objc private func searchValue(_ sender: NSSearchField) {
+        guard let id = sender.identifier?.rawValue else { return }
+        emit(id, sender.stringValue)
+    }
+    func controlTextDidChange(_ notification: Notification) {
+        guard let field = notification.object as? NSSearchField, let id = field.identifier?.rawValue else { return }
+        emit(id, field.stringValue)
+    }
+    @objc private func selectMenuItem(_ sender: NSMenuItem) {
+        guard let id = sender.identifier?.rawValue, let value = sender.representedObject as? String else { return }
+        emit(id, value)
+    }
+    @objc private func selectValue(_ sender: NSPopUpButton) {
+        guard let id = sender.identifier?.rawValue, let value = sender.selectedItem?.representedObject as? String else { return }
+        emit(id, value)
+    }
+}
+
+extension AppDelegate {
+    func handleFieldAppearance(_ payload: [String: Any]) {
+        if payload["action"] as? String == "style", let kind = payload["kind"] as? String,
+           ["search", "selection"].contains(kind), let value = payload["value"] as? String,
+           ["theme","slate","ocean","forest","violet","amber","rose","clear-glass"].contains(value) {
+            UserDefaults.standard.set(value, forKey: "iTool.fields." + kind)
+            return
+        }
+        guard #available(macOS 26.0, *), let content = window?.contentView else { return }
+        if clearFieldView == nil {
+            let overlay = ClearGlassFields(frame: content.bounds)
+            overlay.autoresizingMask = [.width, .height]
+            overlay.change = { [weak self] id, value in
+                guard let self = self else { return }
+                self.web.evaluateJavaScript("window.applyNativeFieldValue?.(...\(self.javascriptJSON([id, value])))", completionHandler: nil)
+            }
+            content.addSubview(overlay, positioned: .above, relativeTo: web)
+            clearFieldView = overlay
+        }
+        guard let overlay = clearFieldView as? ClearGlassFields else { return }
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
+            overlay.update([], scale: 1); return
+        }
+        if payload["action"] as? String == "focus", let id = payload["id"] as? String { overlay.focus(id) }
+        else if let fields = payload["fields"] as? [[String: Any]] { overlay.update(fields, scale: web.pageZoom) }
+    }
+}

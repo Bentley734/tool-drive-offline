@@ -98,18 +98,21 @@ struct CatalogFilterSheet: View {
                             Text(option.1).tag(option.0)
                         }
                     }
+                    .archiveField(.selection)
                     Picker("Recording type", selection: $filters.type) {
                         Text("All types").tag("all")
                         ForEach(types, id: \.self) { type in
                             Text(type == "fm" ? "FM" : type.prefix(1).uppercased() + type.dropFirst()).tag(type)
                         }
                     }
+                    .archiveField(.selection)
                 }
                 .listRowBackground(ArchiveRowBackground())
                 Section("Sound rating") {
                     Picker("Rating availability", selection: $filters.rating) {
                         ForEach(CatalogFilters.Rating.allCases) { Text($0.rawValue).tag($0) }
                     }
+                    .archiveField(.selection)
                     .pickerStyle(.segmented)
                     if filters.rating != .unrated {
                         Stepper(value: $filters.minimum, in: 0...10) {
@@ -125,12 +128,14 @@ struct CatalogFilterSheet: View {
                             Text(String(year)).tag(Optional(year))
                         }
                     }
+                    .archiveField(.selection)
                     Picker("Through", selection: $filters.lastYear) {
                         Text("Any year").tag(Int?.none)
                         ForEach(years.filter { year in filters.firstYear.map { year >= $0 } ?? true }, id: \.self) { year in
                             Text(String(year)).tag(Optional(year))
                         }
                     }
+                    .archiveField(.selection)
                 }
                 .listRowBackground(ArchiveRowBackground())
                 Section {

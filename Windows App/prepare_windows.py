@@ -22,7 +22,7 @@ def render_windows(page, source: Path, output: Path):
         ('window.webkit.messageHandlers.updates.postMessage(action)', "window.toolWindows.send('updates', action)"),
         ('<meta name="description" content="An offline, metadata-only Tool show catalog. Filter recording sound ratings and find your next listen in Plexamp.">',
          '<meta name="description" content="Browse the TOOL concert archive, stream recordings and play your library.">'),
-        ('<title>Tool · Offline listening index</title>', '<title>Tool Drive Offline</title><link rel="icon" href="icons/multicolor.ico">'),
+        ('<title>iTool · Offline listening index</title>', '<title>iTool</title><link rel="icon" href="icons/multicolor.ico">'),
         ('<button id="refresh-library">', '<button id="import-audio">Import audio…</button><button id="refresh-library">'),
         ("      if (savedSourceIDs.has(sourceID)) {",
          """      addSourceButton(row, 'Import original…', () => {

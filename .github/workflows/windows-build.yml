@@ -25,3 +25,27 @@ jobs:
       - name: Verify the offline distribution
         shell: pwsh
         run: python verify_catalog.py
+      - name: Check offline discovery and song exploration
+        shell: pwsh
+        run: node tests/discovery.test.cjs
+      - name: Check song alias explorer controls
+        shell: pwsh
+        run: node tests/song-explorer-ui.test.cjs
+      - name: Check shared studio album UI and playback bridge
+        shell: pwsh
+        run: node tests/studio-ui.test.cjs
+      - name: Check field appearance choices and platform boundaries
+        shell: pwsh
+        run: node tests/field-appearance.test.cjs
+      - name: Check shared discovery ranking fixtures
+        shell: pwsh
+        run: node tests/discovery-parity.test.cjs
+      - name: Check desktop visualizer registry and geometry
+        shell: pwsh
+        run: node tests/visualizer-geometry.test.cjs
+      - name: Upload development Windows build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: iTool-Windows-development
+          path: Windows App/dist/Tool Drive Offline.exe
+          if-no-files-found: error

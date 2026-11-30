@@ -43,6 +43,7 @@ struct AppearanceView: View {
                             .accessibilityIdentifier("appearance.glass")
                     }
 
+                    FieldAppearanceSettings().padding(14).archivePanel()
                     if archive.theme == .liquidGlass {
                         wallpapers
                     } else if archive.theme == .frontRow {
