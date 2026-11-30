@@ -54,7 +54,7 @@ current = current.replace('                    ResetStudio();\n', '')
 current = current.replace('                    var studioPreferences = plexPrefs.Where(kv => kv.Key.StartsWith("studio.", StringComparison.Ordinal)).ToArray();\n', '')
 current = current.replace('                    foreach (var kv in studioPreferences) plexPrefs[kv.Key] = kv.Value;\n', '')
 assert current.encode() == baseline(win_plex), 'Live Windows Plex and credential implementation'
-plex_path = 'macOS App/PlexService.swift' 
+plex_path = 'macOS App/PlexService.swift'
 assert baseline(plex_path).split(b'final class PlexService')[0] == (root / plex_path).read_bytes().split(b'final class PlexService')[0], 'Apple credential store and live parser'
 assembly = (root / 'Windows App/AssemblyInfo.cs').read_text()
 assert 'AssemblyTitle("Tool Drive Offline")' in assembly
