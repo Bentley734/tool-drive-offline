@@ -755,3 +755,9 @@ Release device builds passed. Package checks verify app IDs, build versions, exe
 integrity and the logo catalog. The compatibility and catalog audits passed. The device
 packages require signing before installation. Battery use and performance on physical
 hardware remain unmeasured.
+
+The Apple TV simulator initially rejected a build containing relative resource links.
+The tvOS project now references the shared artwork, wallpapers, catalog, wallpaper
+index and credits directly. The compatibility audit checks that these references still
+resolve to the original assets. Release package validation checks that the Apple app
+bundles and IPA entries contain regular resource files rather than symbolic links.
