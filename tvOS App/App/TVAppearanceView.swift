@@ -44,18 +44,16 @@ struct TVAppearanceView: View {
                 }
                 VStack(alignment: .leading, spacing: 20) {
                     Text("Logo").font(.title3.bold())
-                    HStack(spacing: 27) {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 26) {
                         ForEach(MobileLogo.allCases) { logo in
-                            Button { archive.selectLogo(logo) } label: {
-                                HStack(spacing: 14) {
-                                    ArchiveBrandLogo(logo: logo).frame(width: 90, height: 32)
-                                    Text(logo.title)
-                                    if logo == archive.logo { Image(systemName: "checkmark.circle.fill") }
-                                }
+                            artChoice(logo.title, selected: logo == archive.logo,
+                                      id: "tv.logo." + logo.rawValue, action: { archive.selectLogo(logo) }) {
+                                ArchiveBrandLogo(logo: logo)
+                                    .foregroundStyle(.white)
+                                    .frame(width: 200, height: 64)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .background(.black.opacity(0.58))
                             }
-                            .accessibilityLabel(logo.title)
-                            .accessibilityAddTraits(logo == archive.logo ? .isSelected : [])
-                            .accessibilityIdentifier("tv.logo." + logo.rawValue)
                         }
                     }
                 }.focusSection()

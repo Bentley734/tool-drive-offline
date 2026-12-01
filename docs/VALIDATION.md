@@ -737,3 +737,21 @@ user appearance settings. iOS/tvOS unsigned device Release builds succeeded; bun
 checks confirm 3.0.2 and all 22 choices with original PNG bytes in both apps.
 Compatibility audit still passes all 36 original protected files/identities; catalog
 and whitespace checks pass. CI and release asset hashes are verified before publication.
+
+
+## Apple visualizer and logo controls in 3.0.3
+
+Apple TV adds native Canvas versions of Golden Orbits, Neon Lattice and Verdant
+Rosette. Ripple Rings is the original visualizer and the default preset. App storage
+remembers the selection. The appearance screen presents all 22 logos in a scrollable
+grid. On iPhone and iPad, Low power limits the longest canvas edge to 800 pixels,
+targets 30 fps for the GPU tunnel and 15 fps for Canvas, and reduces the rate of audio
+level updates from every 80 ms to every 160 ms. Pause and Reduce Motion still apply.
+
+The universal Mac build and the full macOS regression suite passed, including the
+native WebKit smoke test. The new mobile visualizer fixture covers frame rates, canvas
+size, GPU fallback and changes while paused. iOS and tvOS simulator builds and arm64
+Release device builds passed. Package checks verify app IDs, build versions, executable
+integrity and the logo catalog. The compatibility and catalog audits passed. The device
+packages require signing before installation. Battery use and performance on physical
+hardware remain unmeasured.

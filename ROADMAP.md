@@ -1,6 +1,6 @@
-# iTool 3.0.1 roadmap
+# iTool 3.0.3 roadmap
 
-The 3.0.1 release ships the completed increments below; unchecked work remains planned. Preserve existing
+The 3.0.3 release ships the completed increments below; unchecked work remains planned. Preserve existing
 icons, alternate icon choices, selected icon, identities, credentials and user files.
 See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility rules.
 
@@ -69,8 +69,12 @@ See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility r
   bound, preserving preset and accessibility choices.
 - [x] Extend the seven-preset catalog and shared geometry renderer to iPhone/iPad,
   preserving all original choices and mobile lifecycle/accessibility behavior.
-- [ ] Grow from seven desktop/iPhone presets to 30; extend Apple TV rendering and complete
-  per-device GPU/frame-time/memory tests. Preserve reduced-motion behavior.
+- [x] Extend Apple TV to four presets with a remembered selection and native
+  geometry rendering. Arrange all 22 catalog logos in a scrollable Apple TV grid.
+- [x] Remember an optional iPhone/iPad Low power setting with smaller canvases,
+  lower frame rates, and fewer audio-level updates.
+- [ ] Grow to 30 presets and complete GPU, frame-time and memory tests on hardware.
+  Preserve reduced-motion behavior.
 - [ ] Grow to 20 themes and more customization using stable theme IDs; preserve all
   existing themes, wallpapers, icons and selections. Test contrast and every layout.
 
@@ -97,7 +101,6 @@ See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility r
 - [ ] Immersive visionOS: native spatial Now Playing, comfort/reduced-motion modes,
   bounded GPU visualizers, spatial input and shared playback state.
 
-Each platform needs its own signed builds, device verification and accessibility QA.
-The user authorized public release publication on December 1, 2026. Version 3.0.1
-uses validated Mac/Windows builds and simulator-validated Apple source projects.
-No signing identity or existing app/profile identity is changed.
+Physical devices still need installation and accessibility QA. GitHub releases
+include Mac and Windows builds and unsigned iOS and tvOS packages. The Apple mobile
+packages require signing before installation.
