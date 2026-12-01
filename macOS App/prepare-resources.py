@@ -60,7 +60,7 @@ html = html.replace('<div class="workspace">', updates + '<div class="workspace"
 
 mac = root / 'macOS App'
 logo_root = root / 'iOS App/Resources/ThemeArt'
-logo_choices = json.loads((logo_root / 'catalog-logos.json').read_text())
+logo_choices = json.loads((logo_root / 'catalog-logos.json').read_text(encoding='utf-8'))
 assert [p['id'] for p in logo_choices[:2]] == ['classic', '2006']
 assert len({p['id'] for p in logo_choices}) == len(logo_choices)
 shutil.copyfile(logo_root / 'catalog-logos.json', output / 'catalog-logos.json')
