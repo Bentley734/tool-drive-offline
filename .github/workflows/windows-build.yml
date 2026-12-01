@@ -43,6 +43,9 @@ jobs:
       - name: Check desktop visualizer registry and geometry
         shell: pwsh
         run: node tests/visualizer-geometry.test.cjs
+      - name: Check mobile visualizer lifecycle
+        shell: pwsh
+        run: node tests/mobile-visualizers.test.cjs
       - name: Upload development Windows build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

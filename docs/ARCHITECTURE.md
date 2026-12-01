@@ -484,3 +484,16 @@ boolean. Accessibility/visibility lifecycle paths remain shared with normal mode
 Compatibility fixtures now pin the original audited cd9a0409f00925f555e6dfc5cb6d659451582dd9
 commit instead of moving HEAD, so committing the upgrade cannot silently redefine
 or break its baseline. The protected inventory also comes from that baseline.
+
+
+## iPhone visualizer catalog in 3.0.1
+
+The iPhone/iPad Visualizer resource folder includes the exact desktop geometry source
+and a local JS catalog generated from the desktop manifest. Mobile host dispatch now
+selects geometry versus flame/tunnel renderers and disposes prior kinds normally.
+The Swift picker retains its original four IDs/order and appends the three geometry
+IDs. Tests compare picker/catalog IDs and source-byte equality to prevent drift.
+The bridge stays Objective-C/WebKit without new framework or deployment requirements.
+Band payloads are normalized to exactly three finite values. Mobile canvas/fps limits,
+scene/Reduce Motion handling and tunnel fallback remain in the existing lifecycle.
+Version 3.0.1 advances all marketing/file versions without altering identities or paths.

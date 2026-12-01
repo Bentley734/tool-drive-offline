@@ -99,3 +99,4 @@ xcrun swiftc "$ROOT/macOS App/Updates.swift" "$ROOT/macOS App/LiveMedia.swift" \
 node "$ROOT/tests/queue-editor.test.cjs"
 
 node "$ROOT/tests/visualizer-geometry.test.cjs"
+node "$ROOT/tests/mobile-visualizers.test.cjs"

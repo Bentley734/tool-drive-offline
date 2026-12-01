@@ -1,6 +1,6 @@
-# iTool 3.0 (development)
+# iTool 3.0.1
 
-This checkout starts the iTool 3.0 upgrade; it is not a published release. Existing
+This release continues the iTool 3.0 upgrade. Existing
 icons, install identities, user files and update asset names are retained.
 
 New here: desktop/offline and native iPhone/iPad/Apple TV discovery with explained
@@ -9,8 +9,8 @@ Mac, Windows and iPhone/iPad album browsers with separate Plex server/library ch
 canonical TOOL releases including Salival, preferred editions and manual matching.
 Desktop editions now include track lists, available audio quality and Play from here.
 Mac and iPhone/iPad can save studio editions for offline playback; see the
-[offline album guide](docs/OFFLINE_ALBUMS.md). Windows source cross-compiles locally;
-native Windows execution and real-server upgrade validation remain pending. See the [desktop album guide](docs/DESKTOP_ALBUMS.md).
+[offline album guide](docs/OFFLINE_ALBUMS.md). Windows native builds/media fixtures pass CI;
+real Plex-server and populated-device upgrade validation remain pending. See the [desktop album guide](docs/DESKTOP_ALBUMS.md).
 
 New field colors and clickable logo cycling are described in the
 [appearance guide](docs/APPEARANCE.md).
@@ -24,16 +24,15 @@ eight explicit spelling-alias groups, with original catalog spellings shown in r
 Mac/iPhone/iPad also support [editing upcoming queue entries](docs/PLAYBACK_QUEUE.md)
 without changing saved audio or album metadata.
 
-Desktop visualizers now include seven presets, with three new geometric modes.
+Desktop and iPhone/iPad visualizers now include seven presets, with three new geometric modes.
 See the [visualizer guide](docs/VISUALIZERS.md) for scope and validation limits.
 
 See [ROADMAP.md](ROADMAP.md), [architecture/migration notes](docs/ARCHITECTURE.md) and
-[validation results](docs/VALIDATION.md). The platform guide below describes the
-existing 2.0 release alongside these development changes.
+[validation results](docs/VALIDATION.md). The platform guide below describes the shared app and its supported capabilities.
 
 A Windows, macOS, iPhone, iPad and Apple TV show browser for finding a Tool recording. The included catalog contains **1,299 documented shows**, captured on **November 21, 2026**.
 
-Windows, Mac, iPhone, iPad, and Apple TV share release version **2.0.0**. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
+Windows/Mac builds and Apple source projects use version **3.0.1**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
 
 ## Features
 

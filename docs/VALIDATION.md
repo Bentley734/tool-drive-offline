@@ -688,3 +688,26 @@ The user explicitly authorized GitHub upload on November 30, 2026, superseding t
 earlier local-only restriction. Source is uploaded to a development branch/draft PR;
 assets belong to a draft prerelease, with no stable publication or main merge.
 See DEVELOPMENT_BUILD.md for installation scope and remaining platform QA.
+
+
+## iPhone visualizers and 3.0.1 release validation — December 1, 2026
+
+Added the three geometry presets to iPhone/iPad using the same renderer/catalog as
+desktop, preserving the original four IDs. Mobile tests pass source/catalog/picker
+parity, paused stills, visibility suspension/resumption, malformed-band handling,
+renderer disposal, original presets and tunnel context fallback. iOS band input is
+now normalized to three finite values. Apple TV retains its separate native renderer.
+
+All version metadata advances to 3.0.1 (Apple build 5), preserving original identifiers,
+icons, profile paths and update asset names. Universal Mac build and full native GUI
+suite pass, including 43 studio, 30 controller, 55 discovery, 69 offline, 27 shared
+artwork, 22 Mac artwork and 35 player/queue checks plus all desktop/mobile visualizer
+and existing regression fixtures. iOS/tvOS Release simulator and unsigned arm64 device
+builds succeeded. IPA packaging checks device platform/version/original bundle ID,
+ZIP integrity and byte equality of the packaged executable. No signing credentials
+were used; device installation requires signing and physical-device QA remains pending.
+
+The user explicitly authorized publishing the release. Windows native CI, final
+asset digests and source identity are checked before public publication. Remaining
+real Plex-server, populated-profile upgrades, physical controls/accessibility and
+hardware/gapless measurements are documented in the guides and release notes.

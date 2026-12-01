@@ -97,3 +97,13 @@ control presentation still need QA.
 Mac and iPhone/iPad tracklists include **Edit upcoming queue** for session-only
 removal/clearing. Current tracks, audio files and saved album metadata are preserved.
 See the [queue guide](../docs/PLAYBACK_QUEUE.md).
+
+
+### Seven visualizer presets
+
+Version 3.0.1 adds Golden Orbits, Neon Lattice and Verdant Rosette alongside the original
+four choices. Existing saved preset IDs remain valid. The three new Canvas modes use
+the same original geometry source as desktop, render locally, and honor pause,
+Reduce Motion and scene/background suspension. Desktop low-power controls are not
+exposed on iPhone/iPad yet. The source project is simulator-validated; device releases
+require signing and physical-device QA.

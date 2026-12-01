@@ -5,7 +5,8 @@
   let canvas, renderer, kind, preset, gpuLost = false;
   let moving = false, tick = 0, last = 0, t = 0, samples = 0, sampleStart = 0, edge = 960;
   let bands = [0, 0, 0], envelope = [0, 0, 0];
-  const presets = new Set(['tunnel', 'ember', 'tidal', 'prism']);
+  const catalog=window.IToolVisualizerPresets || ['tunnel','ember','tidal','prism'].map(id=>({id,renderer:id==='tunnel'?'tunnel':'flame'}));
+  const presets = new Set(catalog.map(p=>p.id));
 
   function resize() {
     if (!canvas) return;
@@ -16,7 +17,8 @@
     renderer.draw(preset === 'tunnel' ? t % 48 : t, envelope);
   }
   function choose(value) {
-    const requested = value === 'tunnel' ? (gpuLost ? 'fallback' : 'gpu') : 'flame';
+    const spec=catalog.find(p=>p.id===value);
+    const requested = value === 'tunnel' ? (gpuLost ? 'fallback' : 'gpu') : spec?.renderer==='geometry'?'geometry':'flame';
     if (kind !== requested) {
       renderer?.dispose();
       kind = requested;
@@ -26,12 +28,13 @@
       }
       canvas = kind === 'gpu' ? tunnel : filaments;
       if (kind === 'fallback') renderer = window.createTunnelFallback(canvas);
+      if (kind === 'geometry') renderer = window.createGeometryVisualizer(canvas);
       if (kind === 'flame') renderer = window.createFlameVisualizer(canvas);
       tunnel.hidden = canvas !== tunnel;
       filaments.hidden = canvas !== filaments;
     }
     preset = value;
-    if (kind === 'flame') renderer.setPreset(preset);
+    if (kind === 'flame' || kind === 'geometry') renderer.setPreset(preset);
     edge = kind === 'gpu' ? 960 : 1000;
     sampleStart = samples = 0;
     resize();
@@ -67,7 +70,7 @@
     if (preset !== value) choose(value);
     if (moving !== animate) { moving = animate; schedule(); }
   };
-  window.mobileBands = values => { bands = values.map(n => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0); };
+  window.mobileBands = values => { bands = [0,1,2].map(i => Number.isFinite(values?.[i]) ? Math.max(0, Math.min(1, values[i])) : 0); };
   tunnel.addEventListener('webglcontextlost', e => { e.preventDefault(); gpuLost = true; if (preset === 'tunnel') choose(preset); });
   tunnel.addEventListener('webglcontextrestored', () => { gpuLost = false; if (preset === 'tunnel') choose(preset); });
   addEventListener('resize', resize);

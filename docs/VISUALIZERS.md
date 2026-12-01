@@ -1,6 +1,6 @@
-# Desktop visualizers (development)
+# Visualizers in iTool 3.0.1
 
-Mac and Windows now have seven presets. Open Visualizer from the player and choose:
+Mac, Windows and iPhone/iPad now have seven presets. Open Visualizer from the player and choose:
 
 | Stable ID | Preset | Rendering |
 | --- | --- | --- |
@@ -24,8 +24,10 @@ locally in visualizers.json and supplies the desktop picker/renderer metadata an
 native Mac allowed IDs. Windows validates choices against the embedded registry.
 All art is rendered locally with no new downloaded images, accounts or services.
 
-The iPhone/iPad/Apple TV native visualizer currently retains its original four styles.
-Reaching 30 presets and extending native Apple rendering remain roadmap work. Real
+iPhone/iPad uses the same geometry source and catalog, while preserving its existing
+960-pixel tunnel / 1,000-pixel Canvas bounds and native pause/scene/Reduce Motion bridge.
+Apple TV retains its existing native Canvas visualizer; its separate preset expansion
+and reaching 30 presets remain roadmap work. Real
 Windows playback, hardware frame-time/memory and physical-device accessibility tests
 are still needed. Existing theme, wallpaper, icon, audio and EQ choices are preserved.
 
