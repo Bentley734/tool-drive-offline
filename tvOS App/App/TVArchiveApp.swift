@@ -23,7 +23,7 @@ struct TVArchiveApp: App {
     }
 }
 
-private enum TVRoute: Hashable { case show(Int), library }
+private enum TVRoute: Hashable { case show(Int), library, discover }
 
 private struct TVCatalogView: View {
     @EnvironmentObject private var archive: ArchiveStore
@@ -32,7 +32,11 @@ private struct TVCatalogView: View {
     @State private var savedOnly = false
     @State private var filters = CatalogFilters()
     @State private var sort: CatalogSort = .highest
+    #if DEBUG
+    @State private var path: [TVRoute] = CommandLine.arguments.contains("--preview-discovery") ? [.discover] : []
+    #else
     @State private var path: [TVRoute] = []
+    #endif
     @State private var showingFilters = false
     @State private var showingAppearance = false
 
@@ -49,6 +53,7 @@ private struct TVCatalogView: View {
                         TextField("Search venues, songs or dates", text: $query)
                             .accessibilityLabel("Search shows")
                             .accessibilityIdentifier("tv.search")
+                            .textFieldStyle(.plain).padding(12).archiveField(.search)
 
                         VStack(alignment: .leading, spacing: 18) {
                             HStack(spacing: 16) {
@@ -67,6 +72,8 @@ private struct TVCatalogView: View {
                                 Button { showingAppearance = true } label: { Label("Appearance", systemImage: "paintpalette") }
                                     .accessibilityIdentifier("tv.appearance")
                             }
+                            Button { path.append(.discover) } label: { Label("Discover", systemImage: "sparkles") }
+                                .accessibilityIdentifier("tv.discover")
                             HStack(spacing: 16) {
                                 Button { path.append(.library) } label: { Label("Library", systemImage: "books.vertical") }
                                     .accessibilityIdentifier("tv.library")
@@ -122,6 +129,8 @@ private struct TVCatalogView: View {
                     if let show = archive.shows.first(where: { $0.id == id }) { TVShowView(show: show) }
                 case .library:
                     TVLibraryView()
+                case .discover:
+                    DiscoveryView { TVShowView(show: $0) }
                 }
             }
             .fullScreenCover(isPresented: $showingAppearance) { TVAppearanceView() }
@@ -156,7 +165,7 @@ struct TVArtworkHeader: View {
                            startPoint: .topTrailing, endPoint: .bottomLeading)
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    ArchiveBrandLogo(logo: archive.logo)
+                    CyclingArchiveLogo()
                         .foregroundStyle(.white)
                         .frame(width: 195, height: 52, alignment: .leading)
                     if archive.theme == .nightShift, let count {
@@ -323,23 +332,28 @@ private struct TVFiltersView: View {
             Form {
                 Section("Catalog") {
                     Picker("Sort", selection: $sort) { ForEach(CatalogSort.allCases) { Text($0.rawValue).tag($0) } }
+                    .archiveField(.selection)
                     Picker("Status", selection: $filters.status) {
                         ForEach(CatalogFilters.statusOptions, id: \.0) { option in Text(option.1).tag(option.0) }
                     }
+                    .archiveField(.selection)
                     Picker("Recording type", selection: $filters.type) {
                         Text("All types").tag("all")
                         ForEach(types, id: \.self) { Text($0.capitalized).tag($0) }
                     }
+                    .archiveField(.selection)
                 }
                 Section("Sound quality") {
                     Picker("Rating availability", selection: $filters.rating) {
                         ForEach(CatalogFilters.Rating.allCases) { Text($0.rawValue).tag($0) }
                     }
+                    .archiveField(.selection)
                     if filters.rating != .unrated {
                         Picker("Minimum rating", selection: $filters.minimum) {
                             Text("Any").tag(0)
                             ForEach(1...10, id: \.self) { Text(String($0)).tag($0) }
                         }
+                        .archiveField(.selection)
                     }
                 }
                 Section("Show years") {
@@ -347,10 +361,12 @@ private struct TVFiltersView: View {
                         Text("Any year").tag(Int?.none)
                         ForEach(years.filter { year in filters.lastYear.map { year <= $0 } ?? true }, id: \.self) { Text(String($0)).tag(Optional($0)) }
                     }
+                    .archiveField(.selection)
                     Picker("Through", selection: $filters.lastYear) {
                         Text("Any year").tag(Int?.none)
                         ForEach(years.filter { year in filters.firstYear.map { year >= $0 } ?? true }, id: \.self) { Text(String($0)).tag(Optional($0)) }
                     }
+                    .archiveField(.selection)
                 }
                 Button("Clear filters") { filters = CatalogFilters(status: "all") }
                 Button("Done") { dismiss() }

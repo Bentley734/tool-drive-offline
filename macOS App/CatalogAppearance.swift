@@ -143,6 +143,12 @@ extension AppDelegate {
             setLiquidGlassEnabled(false)
             return
         }
+        if ["searchStyle", "selectionStyle"].contains(action), let value = value {
+            let kind = action == "searchStyle" ? "search" : "selection"
+            let args = javascriptJSON([kind, value])
+            web.evaluateJavaScript("window.setFieldAppearance?.(...\(args))", completionHandler: nil)
+            return
+        }
         if action == "theme" {
             if let value, setCatalogTheme(value) { syncLiquidGlassPage() }
             return
@@ -167,7 +173,9 @@ extension AppDelegate {
               let logo = state["logo"] as? String, let picture = state["picture"] as? String else { return }
         toolbar.update(theme: theme, logo: logo, picture: picture,
                        plexConnected: state["plexConnected"] as? Bool ?? false,
-                       updatesReady: state["updatesReady"] as? Bool ?? false, wallpaperChoice: glassWallpapers.choice)
+                       updatesReady: state["updatesReady"] as? Bool ?? false, wallpaperChoice: glassWallpapers.choice,
+                       searchStyle: UserDefaults.standard.string(forKey: "iTool.fields.search") ?? "theme",
+                       selectionStyle: UserDefaults.standard.string(forKey: "iTool.fields.selection") ?? "theme")
         let returning = toolbar.isHidden && visible
         toolbar.isHidden = !visible
         if returning, let action = glassFocusOnReturn {

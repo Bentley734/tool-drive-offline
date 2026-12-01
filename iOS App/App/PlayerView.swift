@@ -77,11 +77,16 @@ struct PlayerView: View {
                                 .accessibilityHidden(true)
                         }
                         LinearGradient(colors: [.clear, .black.opacity(0.86)], startPoint: .center, endPoint: .bottom)
+                        HStack(spacing: 12) {
+                            if let data = player.artworkData, let image = UIImage(data: data) {
+                                Image(uiImage: image).resizable().scaledToFit().frame(width: 72, height: 72).accessibilityLabel("Local album cover")
+                            }
                         VStack(alignment: .leading, spacing: 5) {
                             Text(player.collection).font(.title2.bold())
                             if !player.context.isEmpty {
                                 Text(player.context).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.85))
                             }
+                        }
                         }.padding(16).foregroundStyle(.white)
                     }
                     .aspectRatio(2.0, contentMode: .fit)
@@ -146,6 +151,25 @@ struct PlayerView: View {
                     if !player.tracks.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
                             Text("Tracklist").font(.headline).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
+                            DisclosureGroup("Edit upcoming queue") {
+                                let revision = player.queueRevision
+                                Text("Changes affect only this playback session. Audio files and album order stay saved as before.").font(.caption).foregroundStyle(.secondary)
+                                Button("Clear upcoming tracks") { player.clearUpcoming(revision: revision) }.disabled(player.index + 1 >= player.tracks.count)
+                                Button("Undo last queue edit") { player.undoQueueEdit(revision: revision) }.disabled(!player.canUndoQueueEdit)
+                                ForEach(player.tracks.filter { $0.id > player.index }) { track in
+                                    VStack(alignment: .leading) {
+                                        Text(track.title)
+                                        HStack {
+                                            Button("Earlier") { player.moveUpcoming(track.id, to: track.id - 1, revision: revision) }
+                                                .disabled(track.id <= player.index + 1).accessibilityLabel("Move " + track.title + " earlier")
+                                            Button("Later") { player.moveUpcoming(track.id, to: track.id + 1, revision: revision) }
+                                                .disabled(track.id >= player.tracks.count - 1).accessibilityLabel("Move " + track.title + " later")
+                                            Button("Remove") { player.removeUpcoming(track.id, revision: revision) }
+                                                .accessibilityLabel("Remove " + track.title + " from upcoming queue")
+                                        }
+                                    }
+                                }
+                            }.padding(.bottom, 12)
                             ForEach(player.tracks) { track in
                                 Button {
                                     player.selectTrack(track.id)

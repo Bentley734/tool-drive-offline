@@ -43,7 +43,7 @@ namespace ToolDriveOffline
         }
         sealed class Fixture : HttpMessageHandler
         {
-            public bool failAudio, breakTransfer, offline;
+            public bool failAudio, breakTransfer, offline, repeatStudioPage, badStudioTrack;
             public byte[] publicSample;
             public string publicListing;
             public int resources, partRequests;
@@ -96,6 +96,28 @@ namespace ToolDriveOffline
                             Metadata = new[] { new { type = "album", ratingKey = "99", title = "TOOL " + Date,
                                                      librarySectionID = "1" } }
                         } });
+                    else if (path == "/library/sections/2/all")
+                    {
+                        var albums = new[] {
+                            new { type = "album", ratingKey = "101", parentTitle = "TOOL", title = "Ænima (pbthal)", librarySectionID = "2" },
+                            new { type = "album", ratingKey = "102", parentTitle = "Tool", title = "Ænima [CD]", librarySectionID = "2" },
+                            new { type = "album", ratingKey = "103", parentTitle = "TOOL", title = "Salival (HDCD)", librarySectionID = "2" },
+                            new { type = "album", ratingKey = "104", parentTitle = "TOOL", title = "Mystery HDCD", librarySectionID = "2" },
+                            new { type = "album", ratingKey = "105", parentTitle = "TOOL", title = "Opiate²", librarySectionID = "2" },
+                            new { type = "album", ratingKey = "106", parentTitle = "Other artist", title = "Lateralus", librarySectionID = "2" },
+                            new { type = "album", ratingKey = "107", parentTitle = "TOOL", title = "Opiate", librarySectionID = "2" }
+                        };
+                        bool second = uri.Query.Contains("Start=6");
+                        res = Json(new { MediaContainer = new { totalSize = 7, offset = second ? 6 : 0,
+                            Metadata = second && !repeatStudioPage ? albums.Skip(6).ToArray() : albums.Take(6).ToArray() } });
+                    }
+                    else if (path == "/library/metadata/102/children")
+                        res = Json(new { MediaContainer = new { totalSize = 2, Metadata = new[] {
+                            new { type = "track", ratingKey = "501", parentRatingKey = badStudioTrack ? "wrong" : "102", parentIndex = 2, index = 1, title = "Disc two", duration = 2000,
+                                Media = new[] { new { Part = new[] { new { key = "/library/parts/543/1/file.mp3" } } } } },
+                            new { type = "track", ratingKey = "502", parentRatingKey = "102", parentIndex = 1, index = 1, title = "Disc one", duration = 2000,
+                                Media = new[] { new { Part = new[] { new { key = "/library/parts/544/1/file.mp3" } } } } }
+                        } } });
                     else if (path == "/library/metadata/99/children")
                         res = Json(new { MediaContainer = new {
                             Metadata = new[] { new {
@@ -273,8 +295,56 @@ namespace ToolDriveOffline
             await send("plex", new { action = "status" });
             Check(handler.resources == 1 && (string)output["macPlexState"]["libraryId"] == "1",
                   "Relaunch restores server, library and account");
+            Check(WindowsMediaService.StudioCanonical("Salival (HDCD)") == "Salival" && WindowsMediaService.StudioCanonical("Opiate²") == "Opiate²" &&
+                  WindowsMediaService.StudioCanonical("Opiate") == "Opiate" && WindowsMediaService.StudioCanonical("Undertow live") == null, "Canonical studio releases include Salival and distinguish Opiate²");
+            await send("plex", new { action = "studioServers" });
+            await send("plex", new { action = "studioLibrary", libraryId = "2" });
+            await send("plex", new { action = "studioRefresh" });
+            Func<List<Dictionary<string, object>>> albums = () => ((System.Collections.IList)output["macStudioState"]["editions"]).Cast<object>().Select(x => (Dictionary<string, object>)x).ToList();
+            Check(albums().Count == 6 && albums().Any(a => (string)a["canonical"] == "Salival") && !albums().Any(a => (string)a["id"] == "106"), "Paginated TOOL albums include Salival and exclude other artists");
+            Check((string)output["macPlexState"]["libraryId"] == "1", "Studio selection preserves live library");
+            await send("plex", new { action = "studioMatch", editionId = "104", title = "Salival" });
+            await send("plex", new { action = "studioPrefer", editionId = "102", title = "Ænima" });
+            Check(albums().Count(a => (string)a["canonical"] == "Salival") == 2 && albums().Any(a => (string)a["id"] == "102" && (bool)a["preferred"]), "Manual matching and preferred edition selection");
+            handler.repeatStudioPage = true;
+            await send("plex", new { action = "studioRefresh" });
+            Check(albums().Count == 6 && ((string)output["macStudioState"]["message"]).Contains("repeated"), "Repeated page rejected without replacing album list");
+            handler.repeatStudioPage = false;
+            var beforeBrowse = json.Serialize(output["windowsMediaReply"]);
+            await send("plex", new { action = "studioTracks", editionId = "102" });
+            var details = (Dictionary<string, object>)output["macStudioState"]["detail"];
+            var detailedTracks = ((System.Collections.IList)details["tracks"]).Cast<object>().Select(x => (Dictionary<string, object>)x).ToList();
+            Check(detailedTracks.Count == 2 && (string)detailedTracks[0]["id"] == "502" && Convert.ToInt32(detailedTracks[1]["disc"]) == 2,
+                  "Track browsing preserves original IDs and disc positions");
+            Check(json.Serialize(output["windowsMediaReply"]) == beforeBrowse, "Track browsing never starts playback");
+            await send("plex", new { action = "studioPlay", editionId = "102", trackIndex = 1, trackId = "501", request = 19 });
+            Check(Convert.ToInt32(output["windowsMediaReply"]["startIndex"]) == 1, "Play from selected original track");
+            await send("plex", new { action = "studioPlay", editionId = "102", trackIndex = 1, trackId = "stale", request = 18 });
+            Check(output["windowsMediaReply"].ContainsKey("error"), "Reject stale track identity after metadata changes");
+            await send("plex", new { action = "studioPlay", editionId = "102", request = 20 });
+            var studioQueue = ((System.Collections.IList)output["windowsMediaReply"]["tracks"]).Cast<object>().Select(x => (Dictionary<string, object>)x).ToList();
+            Check((string)studioQueue[0]["title"] == "Disc one" && (string)studioQueue[1]["title"] == "Disc two", "Studio playback orders discs and keeps media URLs opaque");
+            var originalOrder = Enumerable.Range(0, 12).ToList();
+            var randomOrder = WindowsMediaService.StudioShuffle(originalOrder, new Random(42));
+            Check(randomOrder.OrderBy(x => x).SequenceEqual(originalOrder) && !randomOrder.SequenceEqual(originalOrder) && originalOrder[0] == 0, "Shuffle copies every item once without changing original order");
+            Check(WindowsMediaService.StudioShuffle(new int[0], new Random(42)).Count == 0 && WindowsMediaService.StudioShuffle(new[] { 7 }, new Random(42))[0] == 7, "Empty and single-track shuffle");
+            await send("plex", new { action = "studioPlay", editionId = "102", shuffle = true, request = 22 });
+            var shuffledQueue = ((System.Collections.IList)output["windowsMediaReply"]["tracks"]).Cast<object>().Select(x => (Dictionary<string, object>)x).ToList();
+            Check(shuffledQueue.Count == 2 && shuffledQueue.Select(x => (string)x["title"]).OrderBy(x => x).SequenceEqual(studioQueue.Select(x => (string)x["title"]).OrderBy(x => x)), "Shuffled edition keeps the complete track set");
+            await send("plex", new { action = "studioPlay", editionId = "102", shuffle = true, trackIndex = 1, request = 23 });
+            Check(output["windowsMediaReply"].ContainsKey("error"), "Shuffle rejects conflicting starting track");
+            handler.badStudioTrack = true;
+            await send("plex", new { action = "studioPlay", editionId = "102", request = 21 });
+            Check(output["windowsMediaReply"].ContainsKey("error"), "Wrong-album studio tracks rejected");
+            service.Dispose(); handler = new Fixture(); service = new WindowsMediaService(root, () => Catalog, emit, handler);
+            await send("plex", new { action = "studioServers" });
+            Check((string)output["macStudioState"]["libraryId"] == "2", "Studio library remembered independently on relaunch");
+            await send("plex", new { action = "studioRefresh" });
+            Check(albums().Any(a => (string)a["id"] == "102" && (bool)a["preferred"]) && albums().Any(a => (string)a["id"] == "104" && (string)a["canonical"] == "Salival"), "Preferred edition and manual matching survive relaunch");
             await send("plex", new { action = "disconnect" });
             Check(!File.Exists(Path.Combine(root, "plex-account.bin")), "Disconnect clears credentials");
+            var keptPreferences = File.ReadAllText(Path.Combine(root, "plex-preferences.json"));
+            Check(keptPreferences.Contains("studio.library.") && keptPreferences.Contains("studio.preferred."), "Disconnect keeps nonsecret studio choices");
             handler.offline = true;
             await send("player", new { action = "playLibrary", itemId = Source, request = 4 });
             var saved = await service.OpenAsync(firstUrl(output["windowsMediaReply"]), "GET", null);

@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 class BundledPage(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.select_options = {name: [] for name in ('theme-choice', 'picture-choice', 'logo-choice', 'glass-wallpaper-picker')}
+        self.select_options = {name: [] for name in ('theme-choice', 'picture-choice', 'logo-choice', 'glass-wallpaper-picker', 'mac-visualizer-preset')}
         self.ids = []
         self.classes = set()
         self.art = {}
@@ -156,6 +156,7 @@ function launch(initial, initialPicture, initialLogo, glassEnabled, previousThem
   }
   const document = {
     documentElement: node(),
+    addEventListener() {},
     getElementById: key => ids[key] || null,
     querySelector: selector => selector === 'dialog[open]' ? (dialog.open ? dialog : null) : queries[selector],
     querySelectorAll: selector => selector === '.tool-logo' ? liveLogos() : []
@@ -463,6 +464,8 @@ def main():
         rule = (f':root[data-theme="liquid-glass"][data-liquid-glass="true"][data-glass-wallpaper="{item["id"]}"] '
                 f'{{--glass-wallpaper-image: url("Wallpapers/{filename}"); }}')
         assert rule in html, f'Missing scoped offline wallpaper {filename}'
+    preset_manifest=json.loads((path.parent / 'visualizers.json').read_text())
+    assert page.select_options['mac-visualizer-preset'] == [p['id'] for p in preset_manifest], 'Preset registry and picker must agree'
     pictures = ['blue-silhouette', 'governors-ball']
     logos = ['classic', '2006']
     assert page.select_options['picture-choice'] == pictures, 'Unexpected Front Row picture list or default'

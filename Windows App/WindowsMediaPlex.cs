@@ -487,6 +487,7 @@ namespace ToolDriveOffline
             bool first = !initialized;
             InitPlex();
             string action = Str(p, "action");
+            if (action.StartsWith("studio", StringComparison.Ordinal)) { await StudioAction(p, request); return; }
             if (action == "status" && !(first && account.Length > 0))
             {
                 PlexState();
@@ -507,20 +508,26 @@ namespace ToolDriveOffline
                     if (File.Exists(TokenFile))
                         File.Delete(TokenFile);
                     account = "";
+                    ResetStudio();
                     selectedServer = selectedSection = "";
                     servers.Clear();
                     sections.Clear();
                     matches.Clear();
                     ClearPlexPlayback();
                     var client = clientID;
+                    var studioPreferences = plexPrefs.Where(kv => kv.Key.StartsWith("studio.", StringComparison.Ordinal)).ToArray();
                     plexPrefs.Clear();
+                    foreach (var kv in studioPreferences) plexPrefs[kv.Key] = kv.Value;
                     plexPrefs["client"] = client;
                     SavePrefs();
                     plexMessage = "Plex disconnected.";
                     PlexState();
                 }
                 else if (action == "connect")
+                {
+                    ResetStudio();
                     await Authorize(token);
+                }
                 else if (action == "status" || action == "servers")
                     await LoadServers(token);
                 else if (action == "selectServer")

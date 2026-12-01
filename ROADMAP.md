@@ -1,0 +1,103 @@
+# iTool 3.0.1 roadmap
+
+The 3.0.1 release ships the completed increments below; unchecked work remains planned. Preserve existing
+icons, alternate icon choices, selected icon, identities, credentials and user files.
+See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility rules.
+
+## Implemented in this checkout
+
+- [x] Visible iTool branding and 3.0.0 development version; legacy executable,
+  package, assembly and update identities remain intact.
+- [x] Desktop/offline discovery homepage: deterministic offline suggestions with
+  reasons based on saved shows, shared songs, years and on-drive sound ratings.
+- [x] Desktop/offline song explorer: exact normalized song matching, documented
+  performance counts/date range and paginated links to recording details.
+- [x] Shared Apple studio metadata/service foundation with bounded Plex pagination,
+  exact TOOL artist/album artist filtering and canonical album display titles.
+- [x] iPhone/iPad Studio Albums browser with independently selected server/library,
+  grouped editions, remembered preferred editions, manual matching and native playback.
+- [x] Keep original Plex album IDs, titles and metadata; keep Opiate² separate.
+
+- [x] Independent saved search/drop-down color choices, with native clear Liquid
+  Glass on supported Apple systems, accessibility fallbacks and clickable logo cycling.
+
+## Next validated increments
+
+- [ ] Verify studio browsing/playback against real Plex servers and upgrade profiles.
+- [x] Expose album library UI on Mac and implement corresponding Windows service/UI,
+  including Salival. Windows native execution remains unverified on this Mac.
+- [x] Native iPhone/iPad and tvOS Discover screens with explainable offline picks,
+  searchable song titles and paginated documented performances; physical-device QA remains.
+- [x] Mac and iPhone/iPad studio offline downloads with separate server/library/album
+  identities, atomic saves, integrity checks, cancellation and local playback/removal.
+- [ ] Extend studio downloads to Windows/tvOS; validate real Plex transfers and device
+  upgrades. Background transfers and resume remain pending.
+- [x] Mac/iPhone/iPad studio storage usage and a remembered budget for new saves,
+  with quota checks, concurrent-save protection and no automatic deletion.
+- [x] Desktop track browser with original track IDs/names, disc numbers, durations,
+  available audio quality, and Play from here with stale-selection checks.
+- [x] Cross-compile Windows application and media fixtures locally against .NET
+  Framework 4.8 reference assemblies; native runtime checks remain pending.
+- [x] Mobile edition track lists with original disc/track positions, available audio
+  quality, verified Play from here and optional releases absent from a completed scan.
+- [x] Explicit shuffle-tracks playback for studio editions on Mac, Windows and
+  iPhone/iPad, plus saved studio albums on Mac/iPhone/iPad.
+- [x] Mac and iPhone/iPad local canonical cover choices, shared across editions and saved
+  albums within the same studio server/library, with provenance and explicit removal.
+- [ ] Extend artwork to Windows, fetch Plex covers, add edition-specific choices
+  and add broader artwork management controls.
+- [x] Explicit song spelling aliases shared by desktop/native discovery, alias search,
+  original-spelling disclosure and per-show count/recommendation deduplication.
+- [ ] Manually reviewed studio/live associations and user-managed song aliases.
+- [ ] Local listening history with consent/clear controls, feeding explainable
+  recommendations; current suggestions use bookmarks, not inferred play history.
+
+## Playback and presentation
+
+- [ ] Gapless playback: measure native engine transitions using continuous waveform
+  fixtures; handle decoder priming, sample-rate changes, EQ, seeking and offline files.
+  Do not advertise gapless until transition measurements pass on each platform.
+- [x] Local studio covers in Mac/iPhone/iPad players and native Now Playing metadata,
+  with queue-scoped updates, live replacement/removal and stale-image rejection.
+- [x] Mac/iPhone/iPad session-only removal, clearing and reordering of upcoming
+  tracks, with single-level undo, current-track protection and stale-command rejection.
+- [ ] Improved Now Playing: queue additions, source/edition details, chapter/track
+  navigation, lyrics provenance, accessibility, keyboard/remote controls and artwork.
+- [x] Inventory existing four visualizer IDs and add a shared desktop registry;
+  Golden Orbits, Neon Lattice and Verdant Rosette bring desktop to seven presets.
+- [x] Remembered desktop low-power mode: reduced frame rate and 800-pixel canvas
+  bound, preserving preset and accessibility choices.
+- [x] Extend the seven-preset catalog and shared geometry renderer to iPhone/iPad,
+  preserving all original choices and mobile lifecycle/accessibility behavior.
+- [ ] Grow from seven desktop/iPhone presets to 30; extend Apple TV rendering and complete
+  per-device GPU/frame-time/memory tests. Preserve reduced-motion behavior.
+- [ ] Grow to 20 themes and more customization using stable theme IDs; preserve all
+  existing themes, wallpapers, icons and selections. Test contrast and every layout.
+
+## Archive and personal library
+
+- [ ] Missing recording detection: reconcile catalog show/source identities against
+  library inventory; distinguish missing, unavailable, unmatched and inaccessible.
+  Server failures must never be presented as deleted recordings.
+- [ ] Artwork manager: provenance, per-item overrides, bounded cache, original-file
+  preservation, missing-art review and explicit reset controls.
+- [ ] Listening statistics: local events, deduplication, partial-play thresholds,
+  separate studio/live totals, export and deletion; no automatic telemetry.
+- [ ] Smart playlists: versioned declarative rules over songs, dates, source ratings,
+  studio/live, downloaded state and listening history; explain every included item.
+
+## Platform expansion
+
+- [ ] Android: shared catalog/domain fixtures, secure account storage, background
+  playback/downloads, media session controls, codec and upgrade tests; reuse icons.
+- [ ] Linux/Steam Deck: controller/keyboard layouts, portable storage migration,
+  audio backend/codec tests, suspend/resume and verified update packaging.
+- [ ] Apple Watch companion: phone queue controls, Now Playing, sync and explicit
+  offline storage budget; validate independent playback before promising it.
+- [ ] Immersive visionOS: native spatial Now Playing, comfort/reduced-motion modes,
+  bounded GPU visualizers, spatial input and shared playback state.
+
+Each platform needs its own signed builds, device verification and accessibility QA.
+The user authorized public release publication on December 1, 2026. Version 3.0.1
+uses validated Mac/Windows builds and simulator-validated Apple source projects.
+No signing identity or existing app/profile identity is changed.

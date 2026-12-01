@@ -1,0 +1,65 @@
+"""Check upgrade-sensitive identities/assets against the audited git baseline."""
+from pathlib import Path
+import json
+import plistlib
+import re
+import os
+import subprocess
+import hashlib
+
+root = Path(__file__).resolve().parents[1]
+# Fixed pre-upgrade baseline: checks must remain valid after the development commit.
+BASELINE = 'cd9a0409f00925f555e6dfc5cb6d659451582dd9'
+def baseline(path):
+    return subprocess.check_output(['git', 'show', BASELINE + ':' + path], cwd=root)
+files = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', '-z', BASELINE], cwd=root).decode().split('\0')
+protected = [p for p in files if p and ('icon' in p.lower() or p.endswith('catalog.json'))]
+for path in protected:
+    # Preserve every tracked icon definition, artwork, option/controller and catalog ID.
+    current = os.readlink(root / path).encode() if (root / path).is_symlink() else (root / path).read_bytes()
+    assert current == baseline(path), path
+for platform in ['iOS App', 'tvOS App']:
+    path = platform + '/Info.plist'
+    old, new = map(plistlib.loads, [baseline(path), (root / path).read_bytes()])
+    old.pop('CFBundleDisplayName'); new.pop('CFBundleDisplayName')
+    assert old == new, path
+    project = next((root / platform).glob('*.xcodeproj/project.pbxproj'))
+    scrub = lambda s: re.sub(r'(MARKETING_VERSION|CURRENT_PROJECT_VERSION) = "[^"]+"', r'\1 = "VERSION"', s)
+    current_project = project.read_text()
+    # Only the two new discovery source references/build entries may differ here.
+    discovery_paths = ['Shared/Discovery.swift', 'App/DiscoveryView.swift' if platform == 'iOS App' else 'Shared/DiscoveryView.swift']
+    if platform == 'iOS App':
+        discovery_paths += ['Shared/StudioOffline.swift', 'Shared/StudioOfflineLibrary.swift', 'Shared/StudioArtwork.swift', 'App/StudioArtworkView.swift']
+    for source_path in discovery_paths:
+        file_id = hashlib.sha1((platform + source_path + 'file').encode()).hexdigest()[:24].upper()
+        build_id = hashlib.sha1((platform + source_path + 'build').encode()).hexdigest()[:24].upper()
+        expected_file = f'{file_id} = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "{source_path}"; sourceTree = SOURCE_ROOT; }};\n'
+        expected_build = f'{build_id} = {{isa = PBXBuildFile; fileRef = {file_id}; }};\n'
+        assert current_project.count(expected_file) == 1 and current_project.count(expected_build) == 1, project
+        current_project = current_project.replace(expected_file, '').replace(expected_build, '')
+        current_project = current_project.replace(file_id + ', ', '').replace(build_id + ', ', '')
+    current_project = re.sub(r'objects = \{\n+', 'objects = {\n', current_project, count=1)
+    assert scrub(current_project) == scrub(baseline(str(project.relative_to(root))).decode()), project
+# Existing credential stores/download manifests/update verification are untouched.
+for path in ['macOS App/Updates.swift', 'macOS App/UpdateController.swift', 'macOS App/install-update.sh',
+             'macOS App/LibraryController.swift', 'iOS App/App/MobileLibrary.swift',
+             'Windows App/AppUpdates.cs', 'Windows App/WindowsMediaLibrary.cs']:
+    assert (root / path).read_bytes() == baseline(path), path
+# Live Plex routing adds studio dispatch/reset only; credentials and all live behavior remain unchanged.
+win_plex = 'Windows App/WindowsMediaPlex.cs'
+current = (root / win_plex).read_text()
+current = current.replace('            if (action.StartsWith("studio", StringComparison.Ordinal)) { await StudioAction(p, request); return; }\n', '')
+current = current.replace('                else if (action == "connect")\n                {\n                    ResetStudio();\n                    await Authorize(token);\n                }', '                else if (action == "connect")\n                    await Authorize(token);')
+current = current.replace('                    ResetStudio();\n', '')
+current = current.replace('                    var studioPreferences = plexPrefs.Where(kv => kv.Key.StartsWith("studio.", StringComparison.Ordinal)).ToArray();\n', '')
+current = current.replace('                    foreach (var kv in studioPreferences) plexPrefs[kv.Key] = kv.Value;\n', '')
+assert current.encode() == baseline(win_plex), 'Live Windows Plex and credential implementation'
+plex_path = 'macOS App/PlexService.swift'
+assert baseline(plex_path).split(b'final class PlexService')[0] == (root / plex_path).read_bytes().split(b'final class PlexService')[0], 'Apple credential store and live parser'
+assembly = (root / 'Windows App/AssemblyInfo.cs').read_text()
+assert 'AssemblyTitle("Tool Drive Offline")' in assembly
+assert 'AssemblyProduct("Tool Drive Offline")' in assembly
+old_index = baseline('index.html').decode()
+new_index = (root / 'index.html').read_text()
+assert set(re.findall(r"localStorage\.(?:getItem|setItem)\('([^']+)'",old_index)) == set(re.findall(r"localStorage\.(?:getItem|setItem)\('([^']+)'",new_index))
+print(f'PASS compatibility: {len(protected)} icon/catalog files, Apple identities, bookmark keys, credential/download/update implementations')

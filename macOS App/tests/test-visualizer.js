@@ -15,10 +15,12 @@ function element(id) {
 const document = {
   hidden: false, body: element('body'), getElementById: element, addEventListener: noop
 };
-const calls = {flame: 0, gpu: 0, fallback: 0};
+const calls = {flame: 0, gpu: 0, fallback: 0, geometry: 0};
 const renderer = kind => ({draw() { calls[kind]++; }, setPreset: noop, dispose: noop});
 const window = {
   toolMac: {visualizerPreset: 'tunnel', visualizer: noop}, devicePixelRatio: 1,
+  IToolVisualizerPresets:[{id:'orbits',renderer:'geometry'}],
+  createGeometryVisualizer: () => renderer('geometry'),
   createFlameVisualizer: () => renderer('flame'), createHyperspaceTunnel: () => renderer('gpu'),
   createTunnelFallback: () => renderer('fallback')
 };
@@ -63,5 +65,14 @@ const picker = element('mac-visualizer-preset');
 picker.value = 'ember';
 picker.change();
 assert(gl.hidden && calls.flame === 1, 'An original preset should still render while paused');
+picker.value='orbits';picker.change();
+assert(calls.geometry===1 && gl.hidden, 'Geometry preset renders while paused');
+motion.matches=true;motion.changed();host.updatePlayer(true,true);assert(!frame, 'Geometry honors Reduce Motion');
+motion.matches=false;motion.changed();assert(frame, 'Geometry resumes display loop');
+const power=element('mac-visualizer-low-power');power.checked=true;power.change();
+assert(element('mac-visualizer-canvas').width<=800,'Low power caps canvas width');
+const geometryBefore=calls.geometry;for(let i=0;i<120;i++)frame(10000+i*1000/60);
+assert(calls.geometry-geometryBefore<=31,'Low power caps geometry at 15 fps');
+power.checked=false;power.change();
 element('mac-player-visualizer').click();
 assert(stage.hidden, 'Close hides the stage');

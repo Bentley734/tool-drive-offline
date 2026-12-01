@@ -7,7 +7,7 @@ struct MobileVisualizerView: View {
     @Environment(\.scenePhase) private var scene
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("visualizerPreset") private var preset = "tunnel"
-    private let styles = [("tunnel", "Infinite Filigree"), ("ember", "Ember Bloom"), ("tidal", "Tidal Glass"), ("prism", "Prism Veil")]
+    private let styles = [("tunnel", "Infinite Filigree"), ("ember", "Ember Bloom"), ("tidal", "Tidal Glass"), ("prism", "Prism Veil"), ("orbits", "Golden Orbits"), ("lattice", "Neon Lattice"), ("rosette", "Verdant Rosette")]
     private var animating: Bool { player.phase == .playing && !reduceMotion && scene == .active }
 
     var body: some View {

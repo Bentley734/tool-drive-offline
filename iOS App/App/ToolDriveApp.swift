@@ -10,8 +10,10 @@ struct ToolDriveApp: App {
 private struct ArchiveRoot: View {
     @StateObject private var archive = ArchiveStore()
     @StateObject private var audio = AudioPlayer()
+    @StateObject private var studioArtwork = StudioArtworkLibrary()
     @StateObject private var library = MobileLibrary()
     @StateObject private var plex = MobilePlex()
+    @StateObject private var studioOffline = StudioOfflineLibrary()
 
     var body: some View {
         CatalogView()
@@ -20,6 +22,8 @@ private struct ArchiveRoot: View {
             .environmentObject(audio)
             .environmentObject(library)
             .environmentObject(plex)
+            .environmentObject(studioOffline)
+            .environmentObject(studioArtwork)
             .environment(\.mobileTheme, archive.theme)
             .environment(\.mobileGlassControls, archive.glassEnabled)
             .tint(archive.theme.accent)

@@ -15,6 +15,11 @@ args = parser.parse_args()
 root, output = args.root.resolve(), args.output.resolve()
 output.mkdir(parents=True, exist_ok=True)
 html = (root / 'index.html').read_text(encoding='utf-8')
+visualizers = json.loads((root / 'macOS App/visualizers.json').read_text())
+assert 4 <= len(visualizers) <= 30 and len({p['id'] for p in visualizers}) == len(visualizers)
+assert [p['id'] for p in visualizers[:4]] == ['ember','tidal','prism','tunnel']
+assert all(p['renderer'] in ['flame','tunnel','geometry'] and p['id'].isascii() and p['id'].isalnum() for p in visualizers)
+shutil.copyfile(root / 'macOS App/visualizers.json', output / 'visualizers.json')
 replacements = {
     "img-src data:;": "img-src file: data:;",
     "localStorage.getItem('tool-offline-saved-v1')": "window.toolMac.load()",
@@ -34,7 +39,7 @@ html = html.replace('Find your next<br>live listen.', 'Find your next live liste
 html = html.replace('window.CATALOG = ', 'window.CATALOG = window.toolMac.catalog || ', 1)
 html = html.replace('const catalog = window.CATALOG', 'let catalog = window.CATALOG').replace('const shows = catalog.shows;', 'let shows = catalog.shows;')
 start = html.index('for(const show of shows)')
-end = html.index('function readFilters()', start)
+end = html.index('let explorerLimit = 20;', start)
 initialization = html[start:end]
 html = html[:start] + 'function initializeCatalog(){' + initialization + '}\ninitializeCatalog();\n' + html[end:]
 apply = """
@@ -71,7 +76,7 @@ sprite = ('<svg class="brand-symbols" aria-hidden="true" focusable="false" width
           '<rect width="930" height="216" fill="currentColor" mask="url(#tool-2006-alpha)"/></symbol></svg>')
 mark = (f'<svg class="tool-logo" role="img" aria-label="TOOL" focusable="false" viewBox="0 0 {width} {height}">'
         '<use href="#tool-logo" width="100%" height="100%"></use></svg>')
-wordmark = '<span class="wordmark">TOOL</span>'
+wordmark = '<span class="wordmark">iTool</span>'
 assert html.count(wordmark) == 1, 'Expected the toolbar brand'
 html = html.replace('<body>', '<body>' + sprite, 1)
 html = html.replace(wordmark, '<span class="wordmark">' + mark + '</span>')
@@ -161,9 +166,10 @@ html = html.replace(source_card, source_card_with_identity, 1)
 player = (
     '<section class="mac-player" id="mac-player" aria-label="Audio player" hidden>'
     '<div class="mac-player-main">'
+    '<div class="mac-player-identity"><img id="mac-player-artwork" alt="Local album cover" width="64" height="64" style="object-fit:contain;flex-shrink:0" hidden>'
     '<div class="mac-player-copy"><strong id="mac-player-title">Nothing playing</strong>'
     '<span id="mac-player-context">Choose Stream from a recording source.</span>'
-    '<span class="mac-player-status" id="mac-player-status" role="status" hidden></span></div>'
+    '<span class="mac-player-status" id="mac-player-status" role="status" hidden></span></div></div>'
     '<div class="mac-player-controls" aria-label="Playback controls">'
     '<button id="mac-player-previous" aria-label="Previous track">‹</button>'
     '<button class="mac-player-toggle" id="mac-player-toggle" aria-label="Play">▶</button>'
@@ -183,7 +189,7 @@ player = (
     '<select id="mac-tracklist-position" aria-label="Tracklist position">'
     '<option value="left">Left</option><option value="bottom" selected>Bottom</option>'
     '<option value="right">Right</option></select></div>'
-    '<div class="mac-player-tracks" id="mac-player-tracks"></div></section></section>'
+    '<div class="mac-player-tracks" id="mac-player-tracks"></div><details id="mac-queue-editor" hidden><summary>Edit upcoming queue</summary><div id="mac-queue-editor-content"></div></details></section></section>'
 )
 eq_bands = ''.join(
     f'<div class="mac-eq-band"><label for="mac-eq-{key}">{name}</label>'
@@ -208,8 +214,8 @@ visualizer = (
     '<div class="visualizer-toolbar">'
     '<label for="mac-visualizer-preset">Visualizer</label>'
     '<select id="mac-visualizer-preset" aria-label="Visualizer preset">'
-    '<option value="ember">Ember Bloom</option><option value="tidal">Tidal Glass</option>'
-    '<option value="prism">Prism Veil</option><option value="tunnel">Infinite Filigree</option></select>'
+    + ''.join('<option value="'+escape(p['id'])+'">'+escape(p['title'])+'</option>' for p in visualizers) + '</select>'
+    '<label><input type="checkbox" id="mac-visualizer-low-power">Low power</label>'
     '<button id="mac-visualizer-fullscreen" aria-pressed="false">Full Screen</button>'
     '<button id="mac-visualizer-close" aria-label="Close visualizer" title="Close visualizer">×</button>'
     '</div></section>'
@@ -250,7 +256,7 @@ dialog = ('<dialog id="updates-dialog" aria-labelledby="updates-title">'
           '<div class="dialog-top"><h2 id="updates-title">Updates</h2>'
           '<button class="dialog-close" id="close-updates" aria-label="Close updates">×</button>'
           '</div></dialog>')
-html = html.replace('<dialog id="show-dialog"', player + visualizer + equalizer + library + plex + dialog + '<dialog id="show-dialog"', 1)
+html = html.replace('<dialog id="show-dialog"', player + visualizer + equalizer + library + plex + (mac / 'studio.html').read_text(encoding='utf-8') + dialog + '<dialog id="show-dialog"', 1)
 # Supply the same filtered rows and freshly imported totals to the active skin.
 for name, original, arguments, hook in [
     ('render', 'renderRows', 'resetPage', 'window.refreshMacTheme?.()'),
@@ -260,8 +266,10 @@ for name, original, arguments, hook in [
     assert html.count(anchor) == 1, 'Expected catalog renderer: ' + name
     wrapper = f'function {name}({arguments}){{{original}({arguments}); {hook};}}\n'
     html = html.replace(anchor, wrapper + f'function {original}(', 1)
-scripts = [mac / 'Themes/night-shift.js', mac / 'visualizer-art.js', mac / 'visualizer-tunnel.js',
-           mac / 'visualizer-tunnel-fallback.js', mac / 'visualizer.js', mac / 'equalizer.js', mac / 'mac.js']
+html = html.replace('</body>', '<script>window.IToolVisualizerPresets='+json.dumps(visualizers)+';</script></body>', 1)
+scripts = [mac / 'visualizer-geometry.js', mac / 'Themes/night-shift.js', mac / 'visualizer-art.js', mac / 'visualizer-tunnel.js',
+           mac / 'visualizer-tunnel-fallback.js', mac / 'visualizer.js', mac / 'equalizer.js', mac / 'mac.js', mac / 'studio.js', mac / 'field-appearance.js']
+html = html.replace('</head>', '<style>' + (mac / 'field-appearance.css').read_text(encoding='utf-8') + '</style></head>')
 html = html.replace('</body>', ''.join('<script>' + path.read_text(encoding='utf-8') + '</script>' for path in scripts) + '</body>', 1)
 html = html.replace('Ratings and catalog details are frozen at this snapshot.', 'Updates refresh this offline snapshot. Your library stays private.')
 if args.windows:

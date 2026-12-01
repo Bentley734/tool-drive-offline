@@ -8,6 +8,7 @@
 body.mac-player-open{padding-bottom:var(--mac-player-height,112px)}
 .mac-player{position:fixed;z-index:70;left:0;right:0;bottom:0;color:var(--text);background:var(--panel);border-top:1px solid var(--rim,var(--line));box-shadow:0 -16px 44px #0008}
 .mac-player-main{display:grid;grid-template-columns:minmax(210px,1.1fr) auto minmax(270px,1.8fr) auto;align-items:center;gap:16px;width:min(1600px,100%);margin:0 auto;padding:12px clamp(16px,3vw,38px)}
+.mac-player-identity{display:flex;align-items:center;gap:10px;min-width:0}.mac-player-identity .mac-player-copy{flex:1}
 .mac-player-copy{display:flex;min-width:0;flex-direction:column;gap:2px}
 .mac-player-copy strong,.mac-player-copy span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mac-player-copy strong{font-size:13px}
@@ -241,3 +242,7 @@ body[data-tracklist-side="right"]:not(.mac-tracklist-closing) #mac-visualizer { 
 .mac-eq-layer { gap: 9px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .mac-eq-layer span, #mac-eq-status { color: var(--muted); font-size: 11px; }
 #mac-eq-status { margin-top: 8px; }
+
+#mac-queue-editor{padding:8px 16px;font-size:12px}#mac-queue-editor-content{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0}#mac-queue-editor-content p{flex-basis:100%;margin:0}
+
+.queue-edit-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex-basis:100%}

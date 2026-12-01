@@ -1,0 +1,170 @@
+import Foundation
+
+private final class FixtureService: DesktopStudioService {
+    var connected = true
+    var server: String?
+    var library: String?
+    var deferred = false
+    var pending: ((Result<StudioAlbumDetails, Error>) -> Void)?
+    var details: StudioAlbumDetails!
+    var failRefresh = false
+    var status: PlexStatus {
+        PlexStatus(phase: connected ? "connected" : "disconnected", connected: connected, serverCount: 2,
+            selectedServerID: server, selectedServerName: server, selectedLibraryID: library,
+            selectedLibraryName: library, message: "")
+    }
+    func cancelSearch() -> Bool { true }
+    func refreshServers(_ completion: @escaping (Result<[PlexServer], Error>) -> Void) {
+        completion(.success([PlexServer(id: "one", name: "One", owned: true, connectionCount: 1),
+                             PlexServer(id: "two", name: "Two", owned: true, connectionCount: 1)]))
+    }
+    func selectServer(id: String) throws { server = id; library = nil }
+    func refreshLibraries(_ completion: @escaping (Result<[PlexLibrary], Error>) -> Void) {
+        completion(.success([PlexLibrary(id: "7", name: "Music"), PlexLibrary(id: "8", name: "Other Music")]))
+    }
+    func selectLibrary(id: String) throws { library = id }
+    func studioAlbums(completion: @escaping (Result<[StudioEdition], Error>) -> Void) {
+        if failRefresh { completion(.failure(PlexServiceError("Fixture refresh failed"))); return }
+        completion(.success([
+            StudioEdition(id: "101", originalTitle: "Ænima (pbthal)", artist: "TOOL", albumArtist: "", originalMetadata: [:]),
+            StudioEdition(id: "102", originalTitle: "Ænima [CD]", artist: "TOOL", albumArtist: "", originalMetadata: [:]),
+            StudioEdition(id: "103", originalTitle: "Salival (HDCD)", artist: "TOOL", albumArtist: "", originalMetadata: [:]),
+            StudioEdition(id: "104", originalTitle: "Mystery HDCD", artist: "TOOL", albumArtist: "", originalMetadata: [:])]))
+    }
+    func studioAlbumDetails(edition: StudioEdition, completion: @escaping (Result<StudioAlbumDetails, Error>) -> Void) {
+        if deferred { pending = completion } else { completion(.success(details)) }
+    }
+}
+
+private final class OfflineAudioFetcher: StudioTrackFetching {
+    func cancel() {}
+    func fetch(_ url: URL, to target: URL, maximumBytes: Int64, progress: @escaping (Int64, Int64) -> Void) throws {
+        var bytes = Data([82,73,70,70,100,6,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,1,0,64,31,0,0,128,62,0,0,2,0,16,0,100,97,116,97,64,6,0,0]); bytes.append(Data(repeating: 0, count: 1600))
+        try bytes.write(to: target); progress(Int64(bytes.count), Int64(bytes.count))
+    }
+}
+
+@main
+struct DesktopStudioChecks {
+    static func main() throws {
+        let suite = "iTool.tests.desktop-studio." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var checks = 0
+        func check(_ value: Bool, _ label: String) { precondition(value, label); checks += 1 }
+        let service = FixtureService()
+        let album = StudioEdition(id: "102", originalTitle: "Ænima [CD]", artist: "TOOL", albumArtist: "", originalMetadata: [:])
+        let rows = (1...2).map { index -> [String: Any] in
+            ["type": "track", "ratingKey": "t\(index)".replacingOccurrences(of: "t", with: "50"), "parentRatingKey": "102",
+             "parentIndex": 1, "index": index, "title": "Song \(index)", "duration": 120000,
+             "Media": [["audioCodec": "flac", "bitDepth": 24, "audioSampleRate": 96000,
+                        "Part": [["key": "/library/parts/543/1/file.wav"]]]]]
+        }
+        let data = try JSONSerialization.data(withJSONObject: ["MediaContainer": ["librarySectionID": "7", "Metadata": rows]])
+        service.details = try PlexParser.studioDetails(data, edition: album, sectionID: "7",
+            serverURL: URL(string: "https://fixture.plex.direct:32400")!, token: "private-native-token")
+        let controller = DesktopStudio(defaults: defaults, makeService: { service })
+        var state = [String: Any]()
+        controller.publish = { state = $0 }
+        var plays = [Int]()
+        controller.play = { _, index in plays.append(index) }
+        func send(_ action: String, _ fields: [String: Any] = [:]) {
+            controller.handle(fields.merging(["action": "studio" + action]) { _, new in new })
+        }
+        func editions() -> [[String: Any]] { state["editions"] as? [[String: Any]] ?? [] }
+        func selected(_ id: String) -> [String: Any] { editions().first { $0["id"] as? String == id } ?? [:] }
+        send("Servers"); send("Library", ["libraryId": "7"]); send("Refresh")
+        check(editions().count == 4, "Albums loaded")
+        check(selected("103")["canonical"] as? String == "Salival", "Salival remains available")
+        send("Prefer", ["editionId": "102", "title": "Ænima"])
+        send("Match", ["editionId": "104", "title": "Salival"])
+        check(selected("102")["preferred"] as? Bool == true, "Preferred edition")
+        check(selected("104")["canonical"] as? String == "Salival", "Manual matching")
+        send("Tracks", ["editionId": "102"])
+        let detail = state["detail"] as! [String: Any]
+        let tracks = detail["tracks"] as! [[String: Any]]
+        check(tracks.count == 2 && tracks[0]["sampleRate"] as? Int == 96000, "Track details and quality")
+        check(plays.isEmpty, "Browsing tracks never starts playback")
+        send("Play", ["editionId": "102", "trackIndex": 1, "trackId": "502"])
+        check(plays == [1], "Play from original track ID and selected queue position")
+        send("Play", ["editionId": "102", "trackIndex": 1, "trackId": "wrong"])
+        send("Play", ["editionId": "102", "trackIndex": 9, "trackId": "502"])
+        check(plays == [1], "Stale and invalid track selections rejected")
+        var shuffledTitles: [String] = []
+        controller.play = { result, index in plays.append(index); shuffledTitles = result.tracks.map(\.title) }
+        send("Play", ["editionId": "102", "shuffle": true])
+        check(plays.last == 0 && shuffledTitles.count == 2, "Shuffle starts a complete edition queue at zero")
+        let countBeforeConflict = plays.count
+        send("Play", ["editionId": "102", "shuffle": true, "trackIndex": 1, "trackId": "502"])
+        check(plays.count == countBeforeConflict, "Shuffle cannot conflict with a selected starting track")
+        send("Library", ["libraryId": "8"])
+        check((state["detail"] as? [String: Any])?.isEmpty == true && editions().isEmpty, "Library switch clears details and albums")
+        send("Refresh")
+        check(selected("104")["canonical"] as? String == "" && selected("101")["preferred"] as? Bool == true, "Library scopes manual matches and edition preferences")
+        send("Library", ["libraryId": "7"]); send("Refresh")
+        check(selected("104")["canonical"] as? String == "Salival" && selected("102")["preferred"] as? Bool == true, "Choices restored on original library")
+        service.failRefresh = true; send("Refresh")
+        check(editions().count == 4, "Failed refresh preserves successful catalog")
+        service.failRefresh = false; service.deferred = true
+        let playsBeforeCancel = plays.count
+        send("Tracks", ["editionId": "102"]); send("Cancel")
+        send("Library", ["libraryId": "8"])
+        service.pending?(.success(service.details))
+        check((state["detail"] as? [String: Any])?.isEmpty == true && plays.count == playsBeforeCancel, "Cancelled stale completion cannot cross libraries")
+        service.deferred = false
+        send("Server", ["serverId": "two"]); send("Library", ["libraryId": "7"]); send("Refresh")
+        check(selected("104")["canonical"] as? String == "" && selected("101")["preferred"] as? Bool == true, "Server scopes manual matches and edition preferences")
+        // Recreate the controller using the same isolated preferences, as on app relaunch.
+        let reopened = DesktopStudio(defaults: defaults, makeService: { service })
+        reopened.publish = { state = $0 }
+        reopened.handle(["action": "studioServers"])
+        check(state["serverId"] as? String == "two", "Remembered studio server")
+        reopened.handle(["action": "studioServer", "serverId": "one"])
+        reopened.handle(["action": "studioLibrary", "libraryId": "7"])
+        reopened.handle(["action": "studioRefresh"])
+        check(selected("104")["canonical"] as? String == "Salival" && selected("102")["preferred"] as? Bool == true, "Edition and matching preferences survive relaunch")
+        reopened.handle(["action": "studioTracks", "editionId": "102"])
+        let serialized = String(data: try JSONSerialization.data(withJSONObject: state), encoding: .utf8)!
+        check(!serialized.contains("private-native-token") && !serialized.contains("plex.direct") && !serialized.contains("/library/parts"), "Only safe track summaries leave native code")
+        reopened.handle(["action": "studioReset"])
+        check(editions().isEmpty && (state["detail"] as? [String: Any])?.isEmpty == true, "Account reset clears cached album access")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("iTool-controller-offline-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let offline = StudioOfflineLibrary(directory: root, defaults: defaults, makeTransfer: { StudioOfflineTransfer(fetcher: OfflineAudioFetcher()) })
+        service.connected = true
+        let localController = DesktopStudio(defaults: defaults, makeService: { service }, offline: offline)
+        localController.publish = { state = $0 }
+        localController.handle(["action":"studioBudget", "budgetGiB":2])
+        check(state["offlineBudgetGiB"] as? Int == 2, "Budget bridge publishes accepted selection")
+        localController.handle(["action":"studioBudget", "budgetGiB":999])
+        check(offline.budgetGiB == 2, "Budget bridge rejects unsupported choices")
+        localController.handle(["action":"studioServers"])
+        localController.handle(["action":"studioLibrary", "libraryId":"7"])
+        localController.handle(["action":"studioRefresh"])
+        localController.handle(["action":"studioDownload", "editionId":"102"])
+        func waitFor(_ ready: () -> Bool) {
+            let end = Date().addingTimeInterval(8)
+            while !ready() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            check(ready(), "Controller offline operation finished")
+        }
+        waitFor { !offline.busy && offline.entries.count == 1 }
+        check(state["offlineSupported"] as? Bool == true && (state["offlineEntries"] as? [[String:Any]])?.count == 1, "Connected download appears in offline UI")
+        check((state["offlineStoredBytes"] as? Int64 ?? -1) > 0, "Bridge publishes measured bytes without file paths")
+        let offlineID = offline.entries[0].id
+        service.connected = false
+        localController.handle(["action":"studioReset"])
+        var offlinePlayed = false
+        localController.playOffline = { entry, tracks in offlinePlayed = entry.id == offlineID && tracks.allSatisfy { $0.url.isFileURL } }
+        localController.handle(["action":"studioPlayOffline", "editionId":offlineID])
+        waitFor { offlinePlayed && !offline.busy }
+        check((state["offlineEntries"] as? [[String:Any]])?.count == 1, "Disconnect preserves downloaded album")
+        var removedFolder: URL?
+        localController.beforeRemoveOffline = { removedFolder = $0 }
+        localController.handle(["action":"studioRemoveOffline", "editionId":offlineID])
+        waitFor { !offline.busy && offline.entries.isEmpty }
+        check(removedFolder?.lastPathComponent == offlineID, "Remove callback targets only the selected saved copy")
+        let localJSON = String(data: try JSONSerialization.data(withJSONObject: state), encoding: .utf8)!
+        check(!localJSON.contains("private-native-token") && !localJSON.contains("/library/parts"), "Offline state never exposes remote credentials or paths")
+        print("Desktop studio controller: \(checks) checks passed")
+    }
+}

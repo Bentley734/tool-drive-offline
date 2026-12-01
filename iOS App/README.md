@@ -1,6 +1,6 @@
-# Tool Drive Offline for iPhone and iPad
+# iTool for iPhone and iPad
 
-Version 2.0.0.
+Version 3.0.0 (development).
 
 Open **Tool Drive Offline.xcodeproj** in Xcode 26 or later on a Mac. Choose the **Tool Drive Offline** scheme, select an iPhone or iPad simulator running iOS 17 or later, and press **Run**. All sources, concert photography, icon layers, visualizers and the offline catalog are included in the standalone project download.
 
@@ -29,3 +29,81 @@ Liquid Glass is the default on first launch. An existing theme choice takes prec
 - **Library → Refresh catalog** checks the Tool Drive Project for updated metadata. Browsing, bookmarks, wallpapers, imported audio and completed downloads work offline. Archive streams, fresh metadata, original-file links and Plex connections need an accessible server.
 
 The app includes concert metadata and photos. Recording audio comes from your library or the archive when you choose to listen or save. See **Resources/NOTICE.md** for catalog credits.
+
+## Studio Albums (development)
+
+Open the disc icon in the catalog toolbar. Sign in to the existing Plex account,
+choose a studio server and music library, then tap **Refresh studio albums**.
+These choices are independent of the Live Plex configuration. Only albums tagged
+with TOOL as artist or album artist appear. Expand a canonical release to choose
+and play an edition; **Use this edition** remembers your preference. Original
+Plex titles remain visible. **Manual album matching** assigns unfamiliar titles to
+a canonical release without editing Plex. Opiate² is separate from Opiate.
+
+Streaming needs a reachable Plex server and a supported direct-play format.
+Use **Save offline** on an edition to keep a verified local copy. Saved albums remain
+available without signing in, including from Library → Saved studio albums. Keep
+the app open during saving; background/resumable downloads are not implemented.
+See [offline albums](../docs/OFFLINE_ALBUMS.md). Real-server testing remains pending.
+
+
+### Studio edition tracks
+
+Expand a release, then **Tracks and audio quality → Load tracks** on an edition.
+Unmatched editions offer the same browser under Manual album matching. Loading does
+not play audio. Original disc/track numbers and titles appear with duration, codec,
+bit depth and sample rate when supplied by Plex. Unknown quality is labeled explicitly.
+**Play from here** refetches the edition and checks the original track ID before
+replacing the queue. Refresh tracks if Plex has reordered them.
+
+**Show releases absent from scan** remembers your choice on this device. It lists
+canonical releases without a matched edition only after a successful complete scan of
+the selected studio library. These labels describe that scan, not deleted files or
+missing recordings across other libraries. Check Manual album matching for unfamiliar
+edition names. A failed refresh retains the previous completed scan; changing the
+server/library or disconnecting clears the scan and in-memory details.
+
+
+### Shuffle studio tracks
+
+Expand a release and choose **Shuffle tracks** on an edition, or **Shuffle offline
+tracks** on a saved album. This replaces the current queue with every edition track
+once in random order. Standard Play uses the original sequence. Shuffle does not
+change Plex, saved files, disc/track metadata or preferred editions, and is not a
+persistent playback mode. Short albums can shuffle into their original order.
+
+
+Saved studio albums also show local storage usage and a remembered **Studio storage
+budget**. Choose No limit or a size from 1–100 GiB for future saves. Reducing it keeps
+existing albums and playback intact; copies are removed only when you explicitly
+confirm removal. See the [storage details](../docs/OFFLINE_ALBUMS.md#studio-storage-budget).
+
+
+### Local album covers
+
+Expand a studio release and choose **Choose local cover** to import a still image
+from Files. The copy is shared by that canonical release's editions within the same
+studio server/library and appears on saved albums offline. Replace it or explicitly
+confirm **Remove local cover** without changing originals, Plex metadata or audio.
+See the [artwork guide](../docs/ARTWORK.md) for limits and provenance.
+
+
+Local studio covers now appear in the expanded player and native Now Playing metadata.
+Queue changes clear older artwork; cover replacement/removal updates the active album.
+Your theme and wallpaper remain selected. Physical-device lock-screen and external
+control presentation still need QA.
+
+
+Mac and iPhone/iPad tracklists include **Edit upcoming queue** for session-only
+removal/clearing. Current tracks, audio files and saved album metadata are preserved.
+See the [queue guide](../docs/PLAYBACK_QUEUE.md).
+
+
+### Seven visualizer presets
+
+Version 3.0.1 adds Golden Orbits, Neon Lattice and Verdant Rosette alongside the original
+four choices. Existing saved preset IDs remain valid. The three new Canvas modes use
+the same original geometry source as desktop, render locally, and honor pause,
+Reduce Motion and scene/background suspension. Desktop low-power controls are not
+exposed on iPhone/iPad yet. The source project is simulator-validated; device releases
+require signing and physical-device QA.

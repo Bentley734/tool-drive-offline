@@ -828,6 +828,7 @@ final class PlexService {
     private static let serverKeyPrefix = "server:"
     private let clientIdentifier: String
     private let version: String
+    private let libraryPreferencePrefix: String
     private let credentials: PlexCredentialStore
     private var hasAccount: Bool
     private let work = DispatchQueue(label: "net.bentley734.tooldriveoffline.plex", qos: .utility)
@@ -844,9 +845,11 @@ final class PlexService {
     private var cancellationHandler: (() -> Void)?
 
     init(clientIdentifier: String? = nil, version: String = "1.0",
-         credentials: PlexCredentialStore = PlexKeychainStore()) {
+         credentials: PlexCredentialStore = PlexKeychainStore(),
+         libraryPreferencePrefix: String = "PlexMusicLibrary.") {
         self.clientIdentifier = clientIdentifier ?? Self.persistentClientIdentifier()
         self.version = version
+        self.libraryPreferencePrefix = libraryPreferencePrefix
         self.credentials = credentials
         hasAccount = (try? credentials.contains(Self.accountKey)) == true
         phase = hasAccount ? "connected" : "disconnected"
@@ -1010,7 +1013,7 @@ final class PlexService {
         }) { result in
             switch result {
             case .success(let (available, base)):
-                let preference = UserDefaults.standard.string(forKey: "PlexMusicLibrary." + record.server.id)
+                let preference = UserDefaults.standard.string(forKey: self.libraryPreferencePrefix + record.server.id)
                 self.lock.lock()
                 self.workingConnection = base
                 self.libraries = available
@@ -1036,7 +1039,7 @@ final class PlexService {
         lock.lock()
         selectedLibraryID = id
         lock.unlock()
-        UserDefaults.standard.set(id, forKey: "PlexMusicLibrary." + serverID)
+        UserDefaults.standard.set(id, forKey: libraryPreferencePrefix + serverID)
         setPhase("connected", message: "Using " + library.name + ".")
     }
 
@@ -1265,5 +1268,260 @@ final class PlexService {
         let value = UUID().uuidString.lowercased()
         UserDefaults.standard.set(value, forKey: key)
         return value
+    }
+}
+
+// Studio metadata is a display overlay. Never rewrite Plex titles or reuse live preferences.
+struct StudioEdition: Identifiable {
+    let id: String
+    let originalTitle: String
+    let artist: String
+    let albumArtist: String
+    let originalMetadata: [String: Any]
+}
+
+struct StudioTrackMetadata {
+    let id: String
+    let disc: Int
+    let number: Int
+    let title: String
+    let duration: TimeInterval?
+    let format: String
+    let codec: String
+    let bitDepth: Int?
+    let sampleRate: Int?
+    let originalMetadata: [String: Any]
+
+    func summary(index: Int) -> [String: Any] {
+        var value: [String: Any] = ["index": index, "id": id, "disc": disc, "number": number,
+                                    "title": title, "format": format, "codec": codec]
+        if let duration = duration { value["durationSeconds"] = duration }
+        if let bitDepth = bitDepth, (1...64).contains(bitDepth) { value["bitDepth"] = bitDepth }
+        if let sampleRate = sampleRate, (1...768000).contains(sampleRate) { value["sampleRate"] = sampleRate }
+        return value
+    }
+}
+
+struct StudioAlbumDetails {
+    let playback: PlexSearchResult
+    let tracks: [StudioTrackMetadata]
+
+    func shuffledPlayback() -> PlexSearchResult {
+        let queue = StudioDiscography.shuffledQueue(playback.playbackTracks)
+        return PlexSearchResult(showDate: playback.showDate, version: playback.version,
+            collection: playback.collection,
+            tracks: queue.map { PlexTrackSummary(number: $0.number, title: $0.title, duration: $0.duration) },
+            playbackTracks: queue)
+    }
+
+    func validatedStartIndex(_ index: Int, trackID: String) throws -> Int {
+        guard tracks.indices.contains(index), tracks[index].id == trackID else {
+            throw PlexServiceError("That tracklist has changed. Refresh the album tracks before playing.")
+        }
+        return index
+    }
+
+    func summary(editionID: String) -> [String: Any] {
+        ["editionId": editionID, "title": playback.collection,
+         "tracks": tracks.enumerated().map { $0.element.summary(index: $0.offset) }]
+    }
+}
+
+enum StudioDiscography {
+    static func shuffledQueue(_ tracks: [LiveTrack]) -> [LiveTrack] {
+        var generator = SystemRandomNumberGenerator()
+        return shuffledQueue(tracks, using: &generator)
+    }
+
+    static func shuffledQueue<R: RandomNumberGenerator>(_ tracks: [LiveTrack], using generator: inout R) -> [LiveTrack] {
+        tracks.shuffled(using: &generator).enumerated().map { index, track in
+            LiveTrack(number: index + 1, title: track.title, duration: track.duration, url: track.url)
+        }
+    }
+
+    static let titles = ["Opiate", "Undertow", "Ænima", "Salival", "Lateralus", "10,000 Days", "Fear Inoculum", "Opiate²"]
+
+    static func canonicalTitle(_ title: String) -> String? {
+        let value = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            .replacingOccurrences(of: "æ", with: "ae")
+        // Longest aliases first: Opiate² must never fall through to Opiate.
+        let aliases = [("opiate²", "Opiate²"), ("opiate2", "Opiate²"), ("opiate^2", "Opiate²"),
+                       ("10,000 days", "10,000 Days"), ("10000 days", "10,000 Days"),
+                       ("fear inoculum", "Fear Inoculum"), ("lateralus", "Lateralus"),
+                       ("undertow", "Undertow"), ("aenima", "Ænima"), ("salival", "Salival"), ("opiate", "Opiate")]
+        for (alias, canonical) in aliases {
+            if value == alias { return canonical }
+            // Only delimited edition suffixes qualify, not unrelated titles sharing a prefix.
+            if value.hasPrefix(alias + " (") || value.hasPrefix(alias + " [") {
+                let suffix = String(value.dropFirst(alias.count + 1))
+                if (suffix.first == "(" && suffix.last == ")") || (suffix.first == "[" && suffix.last == "]") { return canonical }
+            }
+        }
+        return nil
+    }
+
+    static func preferenceKey(server: String, library: String, item: String, kind: String) -> String {
+        let tuple = [server, library, item]
+        let data = try! JSONSerialization.data(withJSONObject: tuple)
+        return "iTool.studio.\(kind)." + data.base64EncodedString()
+    }
+}
+
+extension PlexParser {
+    static func studioEditions(_ data: Data, sectionID: String) throws -> [StudioEdition] {
+        var seen = Set<String>()
+        return try metadataRows(data, sectionID: sectionID).compactMap { row in
+            guard row["type"] as? String == "album",
+                  let id = numericIdentifier(row["ratingKey"]), seen.insert(id).inserted,
+                  let title = string(row["title"], maximum: 300) else { return nil }
+            let artist = string(row["parentTitle"], maximum: 300) ?? ""
+            let albumArtist = string(row["albumArtist"], maximum: 300) ?? ""
+            let isTool = [artist, albumArtist].contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare("TOOL") == .orderedSame }
+            guard isTool else { return nil }
+            return StudioEdition(id: id, originalTitle: title, artist: artist, albumArtist: albumArtist, originalMetadata: row)
+        }
+    }
+
+    static func studioPlayback(_ data: Data, edition: StudioEdition, sectionID: String,
+                               serverURL: URL, token: String) throws -> PlexSearchResult {
+        try studioDetails(data, edition: edition, sectionID: sectionID, serverURL: serverURL, token: token).playback
+    }
+
+    static func studioDetails(_ data: Data, edition: StudioEdition, sectionID: String,
+                              serverURL: URL, token: String) throws -> StudioAlbumDetails {
+        let rows = try metadataRows(data, sectionID: sectionID)
+        let root = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let container = root?["MediaContainer"] as? [String: Any]
+        guard let rawRows = container?["Metadata"] as? [[String: Any]], rawRows.count == rows.count else {
+            throw PlexServiceError("The studio tracklist contains invalid rows or tracks from another library.")
+        }
+        if let total = (container?["totalSize"] as? NSNumber)?.intValue, total > rows.count {
+            throw PlexServiceError("Plex returned an incomplete album tracklist; no partial album will play.")
+        }
+        var identities = Set<String>()
+        var positions = Set<String>()
+        var ordered = [(Int, Int, LiveTrack, StudioTrackMetadata)]()
+        for row in rows {
+            guard row["type"] as? String == "track",
+                  numericIdentifier(row["parentRatingKey"]) == edition.id,
+                  let id = numericIdentifier(row["ratingKey"]), identities.insert(id).inserted,
+                  let number = integer(row["index"]), number > 0,
+                  let title = string(row["title"], maximum: 300),
+                  let media = row["Media"] as? [[String: Any]],
+                  let parts = media.first?["Part"] as? [[String: Any]], parts.count == 1,
+                  let path = parts.first?["key"] as? String else {
+                throw PlexServiceError("The studio album contains incomplete or duplicate tracks. Check its Plex metadata.")
+            }
+            let disc = integer(row["parentIndex"]) ?? 1
+            guard disc > 0, positions.insert("\(disc):\(number)").inserted else { throw PlexServiceError("Duplicate studio track positions.") }
+            let track = LiveTrack(number: number, title: title, duration: milliseconds(row["duration"]),
+                                  url: try playbackURL(base: serverURL, partPath: path, token: token))
+            let metadata = StudioTrackMetadata(id: id, disc: disc, number: number, title: title,
+                duration: track.duration, format: track.url.pathExtension.lowercased(),
+                codec: string(media.first?["audioCodec"], maximum: 30) ?? "",
+                bitDepth: integer(media.first?["bitDepth"]), sampleRate: integer(media.first?["audioSampleRate"]),
+                originalMetadata: row)
+            ordered.append((disc, number, track, metadata))
+        }
+        guard !ordered.isEmpty, ordered.count <= 500 else { throw PlexServiceError("No playable studio tracks were found.") }
+        let sorted = ordered.sorted { $0.0 == $1.0 ? $0.1 < $1.1 : $0.0 < $1.0 }
+        let tracks = try validatedPlaybackTracks(sorted.enumerated().map { index, item in
+            LiveTrack(number: index + 1, title: item.2.title, duration: item.2.duration, url: item.2.url)
+        })
+        let playback = PlexSearchResult(showDate: "Studio", version: 0, collection: edition.originalTitle,
+                                tracks: tracks.map { PlexTrackSummary(number: $0.number, title: $0.title, duration: $0.duration) }, playbackTracks: tracks)
+        return StudioAlbumDetails(playback: playback, tracks: sorted.map { $0.3 })
+    }
+}
+
+extension PlexService {
+    func studioAlbums(completion: @escaping (Result<[StudioEdition], Error>) -> Void) {
+        cancelCurrentRequest()
+        let record: PlexServerRecord
+        let section: String
+        do {
+            record = try selectedServerAccess()
+            lock.lock(); let selected = selectedLibraryID; lock.unlock()
+            guard let selected = selected else { throw PlexServiceError("Choose a studio music library first.") }
+            section = selected
+        } catch { completion(.failure(error)); return }
+        run(phase: "searching", message: "Reading studio albums…", perform: { operation in
+            try self.withConnection(record: record) { base in
+                var editions = [StudioEdition]()
+                var seen = Set<String>()
+                var start = 0
+                // Bounded pagination, with no partial catalog on failure or truncation.
+                while start < 20000 {
+                    let request = try self.serverRequest(base: base, path: "/library/sections/\(section)/all", query: [
+                        URLQueryItem(name: "type", value: "9"),
+                        URLQueryItem(name: "X-Plex-Container-Start", value: String(start)),
+                        URLQueryItem(name: "X-Plex-Container-Size", value: "200")], token: record.token)
+                    let data = try operation.fetch(request, limit: 8 * 1024 * 1024)
+                    let page = try PlexParser.studioEditions(data, sectionID: section)
+                    guard page.allSatisfy({ seen.insert($0.id).inserted }) else {
+                        throw PlexServiceError("Plex repeated an album page; refresh was not applied.")
+                    }
+                    editions += page
+                    let root = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+                    let container = root?["MediaContainer"] as? [String: Any]
+                    let count = (container?["Metadata"] as? [Any])?.count ?? 0
+                    let total = (container?["totalSize"] as? NSNumber)?.intValue
+                    if let offset = (container?["offset"] as? NSNumber)?.intValue, offset != start {
+                        throw PlexServiceError("Plex returned an unexpected album page.")
+                    }
+                    if count == 0 {
+                        if let total = total, start < total { throw PlexServiceError("Plex returned an incomplete album list.") }
+                        return editions
+                    }
+                    if let total = total {
+                        if start + count >= total { return editions }
+                    } else if count < 200 { return editions }
+                    start += count
+                }
+                throw PlexServiceError("This music library exceeds the studio scan limit; choose a smaller library.")
+            }
+        }, completion: completion)
+    }
+
+    func studioTracks(edition: StudioEdition, completion: @escaping (Result<PlexSearchResult, Error>) -> Void) {
+        studioAlbumDetails(edition: edition) { completion($0.map { $0.playback }) }
+    }
+
+    func studioAlbumDetails(edition: StudioEdition, completion: @escaping (Result<StudioAlbumDetails, Error>) -> Void) {
+        cancelCurrentRequest()
+        let record: PlexServerRecord
+        let section: String
+        do {
+            record = try selectedServerAccess()
+            lock.lock(); let selected = selectedLibraryID; lock.unlock()
+            guard let selected = selected else { throw PlexServiceError("Choose a studio music library first.") }
+            section = selected
+        } catch { completion(.failure(error)); return }
+        run(phase: "searching", message: "Reading studio tracks…", perform: { operation in
+            try self.withConnection(record: record) { base in
+                guard edition.id.allSatisfy({ $0.isNumber }), !edition.id.isEmpty else { throw PlexServiceError("Invalid album ID.") }
+                let request = try self.serverRequest(base: base, path: "/library/metadata/\(edition.id)/children", query: [], token: record.token)
+                return try PlexParser.studioDetails(operation.fetch(request, limit: 8 * 1024 * 1024), edition: edition, sectionID: section, serverURL: base, token: record.token)
+            }
+        }, completion: completion)
+    }
+}
+
+extension StudioAlbumDetails {
+    func offlineRequest(identity: StudioAlbumIdentity, edition: StudioEdition, canonicalTitle: String?) throws -> StudioOfflineRequest {
+        var audio = [LiveTrack]()
+        playback.withNativePlaybackTracks { audio = $0 }
+        audio = try PlexParser.validatedPlaybackTracks(audio)
+        guard audio.count == tracks.count, identity.album == edition.id else { throw PlexServiceError("The album changed before offline saving. Refresh its tracks.") }
+        return StudioOfflineRequest(identity: identity, originalTitle: edition.originalTitle, canonicalTitle: canonicalTitle,
+            artist: edition.artist, albumArtist: edition.albumArtist,
+            tracks: zip(tracks, audio).map { metadata, track in
+                let media = metadata.originalMetadata["Media"] as? [[String: Any]]
+                let parts = media?.first?["Part"] as? [[String: Any]]
+                let size = (parts?.first?["size"] as? NSNumber)?.int64Value
+                return StudioOfflineInput(id: metadata.id, disc: metadata.disc, number: metadata.number, title: metadata.title,
+                    duration: metadata.duration, expectedBytes: size, url: track.url, codec: metadata.codec,
+                    bitDepth: metadata.bitDepth, sampleRate: metadata.sampleRate)
+            })
     }
 }

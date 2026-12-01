@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     var cacheNotice = "Bundled catalog · available offline"
     var window: NSWindow!
     var web: WKWebView!
+    var clearFieldView: NSView?
     var glassView: NSView?
     var glassMenuItem: NSMenuItem?
     var glassFocusOnReturn: String?
@@ -40,6 +41,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     lazy var plexService = PlexService(
         version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
     )
+    var activeStudioCover: (key: StudioArtworkKey, identity: UUID)?
+    lazy var studioArtwork: MacStudioArtwork = {
+        let library = MacStudioArtwork(directory: dataURL.appendingPathComponent("StudioArtwork", isDirectory: true), choose: { [weak self] completion in
+            guard let window = self?.window else { completion(nil); return }
+            let panel = NSOpenPanel(); panel.allowedContentTypes = [.image]
+            panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
+            panel.prompt = "Use local cover"
+            panel.beginSheetModal(for: window) { result in completion(result == .OK ? panel.url : nil) }
+        }, confirm: { [weak self] title, completion in
+            guard let window = self?.window else { completion(false); return }
+            let alert = NSAlert(); alert.messageText = "Remove the local cover for " + title + "?"
+            alert.informativeText = "Only this local artwork choice is removed. Original images, saved audio and Plex metadata are unchanged."
+            alert.addButton(withTitle: "Keep cover"); alert.addButton(withTitle: "Remove local cover")
+            alert.beginSheetModal(for: window) { completion($0 == .alertSecondButtonReturn) }
+        })
+        library.publish = { [weak self] state in self?.evaluateCallback("macStudioArtworkState", state) }
+        library.onCoverChange = { [weak self] key, data in
+            guard let self = self, let active = self.activeStudioCover, active.key == key else { return }
+            self.playerController.setArtwork(data, for: active.identity)
+        }
+        return library
+    }()
+    lazy var studioController: DesktopStudio = {
+        let offline = StudioOfflineLibrary(directory: dataURL.appendingPathComponent("StudioAlbums", isDirectory: true))
+        let controller = DesktopStudio(offline: offline)
+        controller.publish = { [weak self] state in
+            guard let self = self else { return }
+            var value = state; value["artworkSupported"] = true
+            self.evaluateCallback("macStudioState", value)
+            self.studioArtwork.sync(self.studioController.artworkTargets())
+        }
+        controller.play = { [weak self] match, index in
+            guard let self = self else { return }
+            self.playPlexMatch(match, context: "TOOL Albums · " + match.collection, startTrack: index)
+            if let target = self.studioController.playbackArtworkTarget { self.attachStudioCover(target) }
+        }
+        controller.playOffline = { [weak self] entry, tracks in
+            guard let self = self else { return }
+            self.cancelPlexSearch(); self.resetRecordingEQ()
+            self.playerClosed = false; self.playerUsesPlex = false
+            self.playerContextLabel = "Offline album · " + entry.originalTitle
+            self.playerTracks = []; self.lastPlayerState = ["status": "loading", "message": "Opening saved album…"]
+            self.publishPlayerState()
+            self.playerController.loadTracks(tracks, collection: entry.title, autoplay: true)
+            if let title = entry.canonicalTitle {
+                self.attachStudioCover(DesktopArtworkTarget(reference: "", server: entry.identity.server, library: entry.identity.library, title: title))
+            }
+        }
+        controller.beforeRemoveOffline = { [weak self] folder in
+            guard let self = self, self.playerController.usesLocalFiles(in: folder) else { return }
+            self.playerController.stop(); self.playerClosed = true; self.publishPlayerState(overrideStatus: "closed")
+        }
+        return controller
+    }()
     var libraryController: LibraryController?
     var liveDownloadLinks = LiveMediaService.DownloadLinks()
     var downloadResolvers = [Int: LiveMediaService]()
@@ -88,6 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         controller.add(self, name: "theme")
         controller.add(self, name: "picture")
         controller.add(self, name: "logo")
+        controller.add(self, name: "fieldAppearance")
         controller.add(self, name: "liquidGlass")
         controller.add(self, name: "glassChrome")
         controller.add(self, name: "wallpaper")
@@ -143,6 +199,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             wallpaper: (\(javascriptJSON([glassWallpapers.wallpaper])))[0],
             wallpaperChoice: (\(javascriptJSON([glassWallpapers.choice])))[0],
             setWallpaper: id => window.webkit.messageHandlers.wallpaper.postMessage(id),
+            searchStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.search") ?? "theme"])))[0],
+            selectionStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.selection") ?? "theme"])))[0],
+            nativeClearFields: \(supportsNativeGlassToolbar),
+            fieldReduceTransparency: \(NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency),
+            fieldIncreaseContrast: \(NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast),
+            fieldAppearance: value => window.webkit.messageHandlers.fieldAppearance.postMessage(JSON.stringify(value)),
             logo: (\(javascriptJSON([logo])))[0],
             setLogo: id => window.webkit.messageHandlers.logo.postMessage(id),
             liquidGlassAvailable: true,
@@ -153,6 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             tracklistPosition: (\(javascriptJSON([tracklistPosition])))[0],
             setTracklistPosition: id => window.webkit.messageHandlers.tracklistPosition.postMessage(id),
             visualizerPreset: (\(javascriptJSON([visualizerPreset])))[0],
+            visualizerLowPower: \(UserDefaults.standard.bool(forKey: "iTool.visualizerLowPower")),
             visualizer: value => window.webkit.messageHandlers.visualizer.postMessage(JSON.stringify(value)),
             equalizer: value => window.webkit.messageHandlers.equalizer.postMessage(JSON.stringify(value)),
             catalog: \(javascriptJSON(activeCatalog)),
@@ -170,7 +233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 850), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = "Tool Drive Offline"
+        window.title = "iTool"
         window.delegate = self
         window.collectionBehavior.insert(.fullScreenPrimary)
         window.minSize = NSSize(width: 720, height: 520)
@@ -198,9 +261,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         let menu = NSMenu()
         let appItem = NSMenuItem(); menu.addItem(appItem)
         let appMenu = NSMenu(); appItem.submenu = appMenu
-        appMenu.addItem(withTitle: "About Tool Drive Offline", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: "About iTool", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Quit Tool Drive Offline", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit iTool", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let edit = NSMenuItem(); menu.addItem(edit); edit.submenu = NSMenu(title: "Edit")
         for (title, selector, key) in [("Undo", "undo:", "z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] {
             edit.submenu!.addItem(withTitle: title, action: Selector(selector), keyEquivalent: key)
@@ -282,7 +345,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     }
     func evaluateCallback(_ name: String, _ value: Any) {
         guard ["macLiveLinks", "macPlayerState", "macLibraryState", "macDownloadState", "macPlexState",
-               "macVisualizerLevels", "macVisualizerWindowState", "macEqualizerState"].contains(name) else { return }
+               "macVisualizerLevels", "macVisualizerWindowState", "macEqualizerState", "macStudioState"].contains(name) else { return }
         web?.evaluateJavaScript("window.\(name)?.(\(javascriptJSON(value)))", completionHandler: nil)
     }
     func configurePlayerCallbacks() {
@@ -301,6 +364,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                 return item
             }
             self.publishPlayerState()
+        }
+        playerController.onArtworkChange = { [weak self] data in
+            self?.evaluateCallback("macPlayerArtwork", ["image": data.map { "data:image/jpeg;base64," + $0.base64EncodedString() } ?? ""])
         }
         playerController.onStateChange = { [weak self] event in
             self?.lastPlayerState = event
@@ -496,6 +562,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             publishPlayerState(overrideStatus: "closed")
         }
     }
+    var supportedVisualizerIDs: Set<String> {
+        guard let url = Bundle.main.url(forResource: "visualizers", withExtension: "json"), let data = try? Data(contentsOf: url),
+              let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: String]], rows.count <= 30 else { return ["ember", "tidal", "prism", "tunnel"] }
+        return Set(rows.compactMap { $0["id"] })
+    }
     func rememberPlexMatch(_ result: PlexSearchResult) -> String {
         let id = UUID().uuidString
         plexMatches[id] = result
@@ -553,7 +624,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             }
         }
     }
-    func playPlexMatch(_ match: PlexSearchResult, context: String? = nil) {
+    func playPlexMatch(_ match: PlexSearchResult, context: String? = nil, startTrack: Int = 0) {
         resetRecordingEQ()
         playerClosed = false
         playerUsesPlex = true
@@ -562,10 +633,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         lastPlayerState = ["status": "loading", "message": "Opening direct audio from Plex…"]
         publishPlayerState()
         match.withNativePlaybackTracks { tracks in
-            playerController.loadRemoteTracks(tracks, collection: match.collection, autoplay: true)
+            playerController.loadRemoteTracks(tracks, collection: match.collection, startTrack: startTrack, autoplay: true)
         }
     }
     func handlePlex(_ request: [String: Any]) {
+        // Appearance/catalog smoke tests must not access the user's Plex account.
+        if testing {
+            evaluateCallback("macPlexState", ["status": "disconnected", "message": "Isolated UI fixture", "servers": [], "libraries": [], "matches": []])
+            return
+        }
+        if let action = request["action"] as? String, action.hasPrefix("studio") {
+            if action == "studioPlay" { cancelPlexSearch() }
+            if ["studioArtworkChoose", "studioArtworkRemove"].contains(action) { studioArtwork.handle(request); return }
+            studioController.handle(request); return
+        }
         guard let action = request["action"] as? String else { return }
         switch action {
         case "status":
@@ -578,8 +659,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                 }
             }
             publishPlexState()
-        case "connect": beginPlexConnection()
+        case "connect":
+            studioController.handle(["action": "studioReset"])
+            beginPlexConnection()
         case "disconnect":
+            studioController.handle(["action": "studioCancel"])
             clearPlexLibraries()
             plexAuthorizationGeneration += 1
             plexSearchGeneration += 1
@@ -593,7 +677,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                 playerController.stop()
                 publishPlayerState(overrideStatus: "closed")
             }
-            do { try plexService.disconnect(); publishPlexState() }
+            do { try plexService.disconnect(); studioController.handle(["action": "studioReset"]); publishPlexState() }
             catch { publishPlexState(statusOverride: "error", messageOverride: error.localizedDescription) }
         case "servers": refreshPlexServers()
         case "selectServer":
@@ -642,6 +726,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         default: break
         }
     }
+    func attachStudioCover(_ target: DesktopArtworkTarget) {
+        let identity = playerController.artworkIdentity
+        activeStudioCover = (StudioArtworkKey(server: target.server, library: target.library, title: target.title), identity)
+        studioArtwork.playbackCover(target) { [weak self] data in self?.playerController.setArtwork(data, for: identity) }
+    }
     func publishPlayerState(overrideStatus: String? = nil) {
         let nativeStatus = lastPlayerState["status"] as? String ?? "idle"
         let mappedStatus: String
@@ -661,7 +750,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             "trackIndex": lastPlayerState["trackIndex"] ?? -1,
             "canPrevious": lastPlayerState["canPrevious"] ?? false,
             "canNext": lastPlayerState["canNext"] ?? false,
-            "tracks": playerTracks
+            "tracks": playerTracks, "queueEditingSupported": true,
+            "queueRevision": lastPlayerState["queueRevision"] ?? "",
+            "canUndoQueueEdit": lastPlayerState["canUndoQueueEdit"] ?? false
         ]
         if mappedStatus == "error" { state["error"] = lastPlayerState["message"] as? String ?? "Playback unavailable" }
         evaluateCallback("macPlayerState", state)
@@ -783,6 +874,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         case "next": playerController.next()
         case "seek":
             if let seconds = (request["seconds"] as? NSNumber)?.doubleValue, seconds.isFinite { playerController.seek(to: seconds) }
+        case "moveUpcoming":
+            if let index = integer(request["index"]), let destination = integer(request["destination"]), let raw = request["revision"] as? String, let revision = UUID(uuidString: raw) { playerController.moveUpcoming(index, to: destination, revision: revision) }
+        case "undoQueueEdit":
+            if let raw = request["revision"] as? String, let revision = UUID(uuidString: raw) { playerController.undoQueueEdit(revision: revision) }
+        case "removeUpcoming":
+            if let index = integer(request["index"]), let raw = request["revision"] as? String, let revision = UUID(uuidString: raw) { playerController.removeUpcoming(index, revision: revision) }
+        case "clearUpcoming":
+            if let raw = request["revision"] as? String, let revision = UUID(uuidString: raw) { playerController.clearUpcoming(revision: revision) }
         case "playTrack":
             if let index = integer(request["index"]) { playerController.selectTrack(index) }
         case "close":
@@ -941,6 +1040,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         } else if message.name == "picture" {
             guard ["blue-silhouette", "governors-ball"].contains(value) else { return }
             UserDefaults.standard.set(value, forKey: "frontRowPicture")
+        } else if message.name == "fieldAppearance", let data = payload(value) {
+            handleFieldAppearance(data)
         } else if message.name == "logo" {
             guard ["classic", "2006"].contains(value) else { return }
             UserDefaults.standard.set(value, forKey: "catalogLogo")
@@ -962,8 +1063,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             case "idle": playerController.setVisualizerActive(false)
             case "window": publishVisualizerWindowState()
             case "fullscreen": window.toggleFullScreen(nil)
+            case "lowPower":
+                if let enabled = request["enabled"] as? Bool { UserDefaults.standard.set(enabled, forKey: "iTool.visualizerLowPower") }
             case "preset":
-                if let id = request["id"] as? String, ["ember", "tidal", "prism", "tunnel"].contains(id) {
+                if let id = request["id"] as? String, supportedVisualizerIDs.contains(id) {
                     UserDefaults.standard.set(id, forKey: "visualizerPreset")
                 }
             default: break
@@ -993,12 +1096,75 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             startCatalogUpdate(); startAppUpdate()
             return
         }
+        var nativeFieldsOK = true
+        if #available(macOS 26.0, *) {
+            let sample = ClearGlassFields(frame: NSRect(x: 0, y: 0, width: 600, height: 160))
+            var received = [String]()
+            sample.change = { received.append($0 + ":" + $1) }
+            sample.update([
+                ["id": "field-1", "kind": "search", "x": 0.0, "y": 0.0, "width": 250.0, "height": 44.0, "value": "", "label": "Search"],
+                ["id": "field-2", "kind": "selection", "x": 0.0, "y": 60.0, "width": 250.0, "height": 44.0, "value": "b", "label": "Selection",
+                 "options": [["value": "a", "title": "Same"], ["value": "b", "title": "Same"]]]
+            ], scale: 1)
+            let boxes = sample.subviews.compactMap { $0 as? NSGlassEffectView }
+            nativeFieldsOK = boxes.count == 2 && boxes.allSatisfy { $0.style == .clear }
+            if let search = boxes.compactMap({ $0.contentView as? NSSearchField }).first,
+               let select = boxes.compactMap({ $0.contentView as? NSPopUpButton }).first {
+                search.stringValue = "Lateralus"
+                sample.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: search))
+                if let action = search.action {
+                    NSApp.sendAction(action, to: search.target, from: search)
+                    search.stringValue = ""
+                    NSApp.sendAction(action, to: search.target, from: search)
+                }
+                if let item = select.item(at: 0), let action = item.action { NSApp.sendAction(action, to: item.target, from: item) }
+                nativeFieldsOK = nativeFieldsOK && select.numberOfItems == 2 && received == ["field-1:Lateralus", "field-1:", "field-2:a"]
+            } else { nativeFieldsOK = false }
+            sample.update([], scale: 1)
+            nativeFieldsOK = nativeFieldsOK && sample.subviews.isEmpty
+        }
         web.evaluateJavaScript("""
         (() => {
           const assert = (value, message) => { if (!value) throw Error(message); };
           const $ = id => document.getElementById(id);
           assert(window.CATALOG.shows.length === 1299, 'Catalog count');
           assert(document.querySelectorAll('.show-row').length === 40, 'Initial page');
+          assert($('discovery-picks').querySelectorAll('[data-open]').length === 6, 'Discovery suggestions');
+          assert($('explorer-song').options.length > 0, 'Song explorer titles');
+          $('explorer-song').value = 'Sober'; $('explorer-song').dispatchEvent(new Event('change'));
+          assert($('explorer-results').querySelectorAll('[data-open]').length > 0, 'Song performances');
+          assert($('open-studio') && $('studio-dialog'), 'Desktop album entry point');
+          const fieldBridge=window.toolMac.fieldAppearance; window.toolMac.fieldAppearance=()=>{};
+          const oldSearch=document.documentElement.dataset.searchStyle, oldSelection=document.documentElement.dataset.selectionStyle;
+          window.setFieldAppearance('search','ocean'); window.setFieldAppearance('selection','rose');
+          assert(document.documentElement.dataset.searchStyle==='ocean' && document.documentElement.dataset.selectionStyle==='rose', 'Independent field colors');
+          assert([...$('selection-appearance').options].some(o=>o.value==='clear-glass'), 'Apple clear field choice');
+          window.setFieldAppearance('search',oldSearch);window.setFieldAppearance('selection',oldSelection); window.toolMac.fieldAppearance=fieldBridge;
+          const logoBridge=window.toolMac.setLogo; window.toolMac.setLogo=()=>{};
+          const firstLogo=$('logo-choice').value;
+          document.querySelector('.wordmark').click();assert($('logo-choice').value!==firstLogo,'Header logo cycles');
+          const heroLogo=document.querySelector('.hero-copy h1 .tool-logo');
+          (heroLogo || document.querySelector('.wordmark')).dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+          assert($('logo-choice').value===firstLogo,'Logo cycles back');window.toolMac.setLogo=logoBridge;
+          window.macStudioState({artworkSupported:true,offlineSupported:true,offlineEntries:[{id:'a'.repeat(64),title:'Ænima',originalTitle:'Ænima (pbthal)',tracks:2,bytes:2048,available:true}],servers:[{id:'s',name:'Fixture server'}],libraries:[{id:'7',name:'Music'}],serverId:'s',libraryId:'7',busy:false,
+            detail:{editionId:'2',title:'Ænima <edition>',tracks:[{index:0,id:'90',disc:1,number:1,title:'Stinkfist <live>',durationSeconds:300,format:'flac',bitDepth:24,sampleRate:96000}]},
+            editions:[{id:'1',originalTitle:'Salival [HDCD]',canonical:'Salival',preferred:true},{id:'2',originalTitle:'Ænima <edition>',canonical:'Ænima',preferred:true}]});
+          const coverCanvas=document.createElement('canvas');coverCanvas.width=16;coverCanvas.height=16;coverCanvas.getContext('2d').fillRect(0,0,16,16);
+          window.macStudioArtworkState({references:{'online:s:7:Ænima':'b'.repeat(64),['offline:'+'a'.repeat(64)]:'b'.repeat(64)},covers:{['b'.repeat(64)]:{image:coverCanvas.toDataURL('image/jpeg'),sourceName:'Cover <fixture>.jpg'}}});
+          assert($('studio-albums').querySelector('[data-studio-action="ArtworkChoose"]'), 'Native cover picker action');
+          assert($('studio-offline-list').querySelector('img')?.src.startsWith('data:image/jpeg;base64,'), 'Saved album uses local cover bytes');
+          assert(!$('studio-albums').querySelector('fixture'), 'Cover provenance escaped');
+          assert($('studio-albums').textContent.includes('Salival · Special release'), 'Salival included');
+          assert(!$('studio-offline').hidden && $('studio-offline-list').textContent.includes('Play offline'), 'Saved albums surface without Plex');
+          assert($('studio-albums').querySelector('[data-studio-action="Download"]'), 'Download edition action');
+          assert($('studio-remove-dialog') && $('studio-cancel-download'), 'Download cancellation and removal controls');
+          assert($('studio-albums').querySelectorAll('[data-studio-action="Play"]:not([data-shuffle])').length===4, 'Preferred and explicit edition playback');
+          assert($('studio-albums').querySelectorAll('[data-shuffle="true"]').length===2, 'Explicit edition shuffle actions');
+          assert(!$('studio-albums').querySelector('edition'), 'Original metadata escaped');
+          assert($('studio-server').value==='s' && $('studio-library').value==='7', 'Independent album selectors');
+          assert(!$('studio-detail').hidden && $('studio-tracks').textContent.includes('96 kHz'), 'Track details and quality');
+          assert($('studio-tracks').querySelector('button').dataset.trackId==='90', 'Original track identity');
+          assert(!$('studio-tracks').querySelector('live'), 'Track metadata escaped');
           $('search').value = 'THIS_SHOW_DOES_NOT_EXIST'; $('search').dispatchEvent(new Event('input'));
           assert(document.querySelectorAll('.show-row').length === 0, 'Search filter');
           $('reset-filters').click();
@@ -1014,15 +1180,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           assert(!$('mac-player').hidden && $('mac-player-title').textContent === 'Fixture track', 'Native player state');
           window.macPlayerState({visible:false,status:'closed',tracks:[]});
           $('close-dialog').click();
-          $('year-from').value = '2020'; $('year-to').value = '1990'; $('year-to').dispatchEvent(new Event('change'));
+          $('year-from').value = $('year-from').options[$('year-from').options.length - 1].value; $('year-to').value = $('year-to').options[1].value; $('year-to').dispatchEvent(new Event('change'));
           assert(document.querySelectorAll('.show-row').length === 0, 'Invalid year range');
           $('reset-filters').click(); $('random-show').click(); assert($('show-dialog').open, 'Random show');
           return 'Catalog, search, save, details, year filters, random show passed';
         })()
         """) { result, error in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            self.web.evaluateJavaScript("""
+              window.__fieldTestRestore={style:document.documentElement.dataset.searchStyle,bridge:window.toolMac.fieldAppearance};
+              window.toolMac.fieldAppearance=value=>{if(value.action!=='style')window.__fieldTestRestore.bridge(value);};
+              document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
+              document.getElementById('search').scrollIntoView({block:'center'});
+              window.setFieldAppearance('search','clear-glass');
+            """, completionHandler: nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                var overlayOK = true
+                if #available(macOS 26.0, *), !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
+                   !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
+                    overlayOK = self.clearFieldView?.subviews.contains(where: { ($0 as? NSGlassEffectView)?.style == .clear }) == true
+                }
+                self.web.evaluateJavaScript("window.setFieldAppearance('search',window.__fieldTestRestore.style); window.toolMac.fieldAppearance=window.__fieldTestRestore.bridge;", completionHandler: nil)
                 let persisted = (try? Data(contentsOf: self.savedURL)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String] }
-                self.finish(error == nil && persisted?.isEmpty == false, error?.localizedDescription ?? String(describing: result))
+                let success = nativeFieldsOK && overlayOK && error == nil && persisted?.isEmpty == false
+                self.finish(success, !nativeFieldsOK ? "Native clear control fixture failed" : !overlayOK ? "Native clear search overlay missing" : error.map { String(describing: ($0 as NSError).userInfo) } ?? String(describing: result))
             }
         }
     }

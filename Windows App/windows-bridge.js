@@ -46,7 +46,7 @@
     theme, lastStandardTheme: lastStandard, liquidGlassAvailable: true, liquidGlassEnabled: enabled, nativeGlassToolbar: false,
     picture: preferences.picture || 'blue-silhouette', logo: preferences.logo || 'classic',
     wallpaper: photo, wallpaperChoice: shuffle ? 'shuffle' : photo,
-    tracklistPosition: preferences.tracklistPosition || 'bottom', visualizerPreset: preferences.visualizerPreset || 'ember',
+    tracklistPosition: preferences.tracklistPosition || 'bottom', visualizerPreset: preferences.visualizerPreset || 'ember', visualizerLowPower: preferences.visualizerLowPower === true,
     catalog: initial.catalog || null,
     load: () => saved,
     save(value) {
@@ -81,7 +81,8 @@
     setPicture(value) { if (['blue-silhouette','governors-ball'].includes(value)) remember({picture: value}); },
     setTracklistPosition(value) { if (['left','bottom','right'].includes(value)) remember({tracklistPosition: value}); },
     visualizer(value) {
-      if (value.action === 'preset' && ['ember','tidal','prism','tunnel'].includes(value.id)) remember({visualizerPreset: value.id});
+      if(value.action === 'lowPower' && typeof value.enabled === 'boolean')remember({visualizerLowPower:value.enabled});
+      if (value.action === 'preset' && (window.IToolVisualizerPresets || [{id:'ember'},{id:'tidal'},{id:'prism'},{id:'tunnel'}]).some(p=>p.id===value.id)) remember({visualizerPreset: value.id});
       window.windowsMedia.send('visualizer', value);
     }
   };

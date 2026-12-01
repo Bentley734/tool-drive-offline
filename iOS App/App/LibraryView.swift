@@ -9,6 +9,7 @@ struct LibraryView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var importing = false
     @State private var plex = false
+    @State private var studio = false
     @State private var removing: LibraryRecord?
     @State private var importError: String?
 
@@ -19,6 +20,7 @@ struct LibraryView: View {
                     Button { importing = true } label: { Label("Import audio from Files", systemImage: "folder.badge.plus") }
                         .disabled(library.activity != nil)
                     Button { plex = true } label: { Label("Plex music library", systemImage: "server.rack") }
+                    Button { studio = true } label: { Label("Saved studio albums", systemImage: "opticaldisc") }
                 }
                 .listRowBackground(ArchiveRowBackground())
                 Section("On this device") {
@@ -80,7 +82,8 @@ struct LibraryView: View {
             .archivePage(wallpaperID: archive.wallpaperID)
             .navigationTitle("Library")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .sheet(isPresented: $plex) { PlexView() }
+            .sheet(isPresented: $studio) { StudioLibraryView() }
+        .sheet(isPresented: $plex) { PlexView() }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let files): library.importFiles(files)

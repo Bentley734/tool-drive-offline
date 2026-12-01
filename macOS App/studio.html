@@ -1,0 +1,30 @@
+<dialog id="studio-dialog" aria-labelledby="studio-title">
+<div class="dialog-top"><h2 id="studio-title">TOOL Albums</h2><button id="studio-close" class="dialog-close" aria-label="Close albums">×</button></div>
+<div class="dialog-content"><p class="muted">Studio albums and Salival. Server and library choices are separate from Live Plex. Sign in through Plex first; account credentials stay in the native app.</p>
+<section id="studio-offline" aria-labelledby="studio-offline-title" hidden>
+<h3 id="studio-offline-title">Saved albums on this device</h3>
+<p id="studio-offline-storage" class="muted small"></p>
+<div class="field"><label for="studio-offline-budget">Studio storage budget</label><select id="studio-offline-budget"><option value="0">No limit</option><option value="1">1 GiB</option><option value="2">2 GiB</option><option value="5">5 GiB</option><option value="10">10 GiB</option><option value="20">20 GiB</option><option value="50">50 GiB</option><option value="100">100 GiB</option></select></div>
+<p class="small muted">Applies to new studio saves. Existing albums are never deleted automatically.</p>
+<p id="studio-offline-message" role="status"></p><p id="studio-offline-activity"></p>
+<progress id="studio-offline-progress" max="1" value="0" hidden aria-label="Album download progress"></progress>
+<button id="studio-cancel-download" hidden>Cancel album operation</button><div id="studio-offline-list"></div>
+</section>
+<p id="studio-artwork-message" role="status" class="muted small"></p>
+<p id="studio-message" role="status" aria-live="polite"></p>
+<button id="studio-servers">Refresh servers</button>
+<div class="field"><label for="studio-server">Album server</label><select id="studio-server"></select></div>
+<div class="field"><label for="studio-library">Album music library</label><select id="studio-library"></select></div>
+<button id="studio-refresh">Refresh albums</button>
+<div id="studio-albums"></div>
+<section id="studio-detail" aria-labelledby="studio-detail-title" hidden>
+<h3 id="studio-detail-title"></h3><p id="studio-detail-summary" class="muted small"></p>
+<ol id="studio-tracks" class="setlist"></ol>
+</section>
+<details><summary>Manual album matching</summary><p class="muted small">Match unfamiliar titles without editing Plex. Original titles remain visible.</p><div id="studio-manual"></div></details>
+</div></dialog>
+
+<dialog id="studio-remove-dialog" aria-labelledby="studio-remove-title"><div class="dialog-content">
+<h3 id="studio-remove-title">Remove saved album?</h3><p>Only this device's studio copy is removed. Plex and the live recording library are unchanged. Playback of this copy will stop.</p>
+<button id="studio-remove-confirm">Remove saved copy</button><button id="studio-remove-cancel">Keep album</button>
+</div></dialog>
