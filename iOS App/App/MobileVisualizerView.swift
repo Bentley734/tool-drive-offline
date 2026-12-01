@@ -7,13 +7,14 @@ struct MobileVisualizerView: View {
     @Environment(\.scenePhase) private var scene
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("visualizerPreset") private var preset = "tunnel"
+    @AppStorage("iTool.visualizerLowPower") private var lowPower = false
     private let styles = [("tunnel", "Infinite Filigree"), ("ember", "Ember Bloom"), ("tidal", "Tidal Glass"), ("prism", "Prism Veil"), ("orbits", "Golden Orbits"), ("lattice", "Neon Lattice"), ("rosette", "Verdant Rosette")]
     private var animating: Bool { player.phase == .playing && !reduceMotion && scene == .active }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                VisualizerCanvas(preset: preset, animate: animating, player: player)
+                VisualizerCanvas(preset: preset, animate: animating, lowPower: lowPower, player: player)
                     .accessibilityHidden(true)
                 VStack(spacing: 10) {
                     Text(player.currentTrack?.title ?? player.collection).font(.headline)
@@ -41,6 +42,7 @@ struct MobileVisualizerView: View {
                         Picker("Visualizer", selection: $preset) {
                             ForEach(styles, id: \.0) { Text($0.1).tag($0.0) }
                         }
+                        Toggle("Low power", isOn: $lowPower)
                     } label: { Label("Choose visualizer", systemImage: "sparkles") }
                 }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
@@ -54,12 +56,14 @@ struct MobileVisualizerView: View {
 private struct VisualizerCanvas: UIViewRepresentable {
     let preset: String
     let animate: Bool
+    let lowPower: Bool
     let player: AudioPlayer
 
     @MainActor
     final class Coordinator {
         var preset: String?
         var animate: Bool?
+        var lowPower: Bool?
         var updates: Task<Void, Never>?
     }
 
@@ -69,17 +73,19 @@ private struct VisualizerCanvas: UIViewRepresentable {
 
     func updateUIView(_ view: TDVisualizerSurface, context: Context) {
         let coordinator = context.coordinator
-        guard preset != coordinator.preset || animate != coordinator.animate else { return }
+        guard preset != coordinator.preset || animate != coordinator.animate || lowPower != coordinator.lowPower else { return }
         coordinator.preset = preset
         coordinator.animate = animate
-        view.configurePreset(preset, animating: animate)
+        coordinator.lowPower = lowPower
+        view.configurePreset(preset, animating: animate, lowPower: lowPower)
         coordinator.updates?.cancel()
         if animate {
+            let sampleInterval = Duration.milliseconds(lowPower ? 160 : 80)
             coordinator.updates = Task { [weak view, weak player] in
                 while !Task.isCancelled {
                     guard let player, let view else { return }
                     view.updateBands(player.visualizerLevels().map(NSNumber.init(value:)))
-                    do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+                    do { try await Task.sleep(for: sampleInterval) } catch { return }
                 }
             }
         }

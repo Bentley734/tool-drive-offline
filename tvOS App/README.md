@@ -1,18 +1,18 @@
 # iTool for Apple TV
 
-Version 3.0.0 (development).
+Version 3.0.3.
 
 Browse 1,299 documented TOOL shows on Apple TV. The catalog, concert photos, and theme artwork are bundled with the app. Use the Siri Remote to move between the catalog controls and show list. Select a show to see its recordings and setlist. Press Back to return.
 
 ## Appearance
 
-Liquid Glass is the default on first launch. An existing theme choice takes precedence. Open **Appearance** on the catalog screen and choose **Front Row**, **Night Shift**, **Graphite**, **Laser Grid**, or **Liquid Glass**. Choose the **Classic** or **2006** logo. Front Row has two stage photos. Liquid Glass has nine wallpapers and a **Shuffle** option for a different concert photo on the next launch. Your Apple TV remembers these choices.
+Liquid Glass is the default on first launch. An existing theme choice takes precedence. Open **Appearance** on the catalog screen and choose **Front Row**, **Night Shift**, **Graphite**, **Laser Grid**, or **Liquid Glass**. Choose from 22 logos in the scrollable **Logo** grid. Front Row has two stage photos. Liquid Glass has nine wallpapers and a **Shuffle** option for a different concert photo on the next launch. Your Apple TV remembers these choices.
 
 **Liquid Glass controls** also works with the four standard themes. Turning it off while using the Liquid Glass theme takes you back to your preceding standard theme. The app uses native Liquid Glass controls on tvOS 26 or later and translucent materials on earlier supported versions. Reduce Transparency uses solid surfaces.
 
 ## Listening
 
-Choose an available recording to stream audio from the Tool Drive Project. Now Playing includes a track queue, seeking, an equalizer and a full-screen audio visualizer. Bookmark a show to find it under **Saved**. **Library** lets you play recordings saved for offline listening or refresh the catalog. Apple TV can reclaim cached audio when it needs storage space. Streaming and new downloads need an internet connection.
+Choose an available recording to stream audio from the Tool Drive Project. Now Playing includes a track queue, seeking, an equalizer and a full-screen audio visualizer. Choose **Ripple Rings** (the original visualizer), **Golden Orbits**, **Neon Lattice** or **Verdant Rosette** in the visualizer. Apple TV remembers the choice. Bookmark a show to find it under **Saved**. **Library** lets you play recordings saved for offline listening or refresh the catalog. Apple TV can reclaim cached audio when it needs storage space. Streaming and new downloads need an internet connection.
 
 ## Run the app
 

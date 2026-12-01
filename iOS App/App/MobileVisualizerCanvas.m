@@ -7,6 +7,7 @@
 @property (nonatomic, strong) WKWebView *web;
 @property (nonatomic, copy) NSString *preset;
 @property (nonatomic) BOOL animating;
+@property (nonatomic) BOOL lowPower;
 @property (nonatomic) BOOL ready;
 @property (nonatomic) BOOL sendingBands;
 @end
@@ -38,12 +39,13 @@
     }
 }
 
-- (void)configurePreset:(NSString *)preset animating:(BOOL)animating {
+- (void)configurePreset:(NSString *)preset animating:(BOOL)animating lowPower:(BOOL)lowPower {
     _preset = [preset copy];
     _animating = animating;
+    _lowPower = lowPower;
     if (_ready) {
-        [_web callAsyncJavaScript:@"window.mobileVisual(preset, animate)"
-                        arguments:@{@"preset": _preset, @"animate": @(_animating)}
+        [_web callAsyncJavaScript:@"window.mobileVisual(preset, animate, lowPower)"
+                        arguments:@{@"preset": _preset, @"animate": @(_animating), @"lowPower": @(_lowPower)}
                           inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
     }
 }
@@ -59,7 +61,7 @@
 
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
     _ready = YES;
-    [self configurePreset:_preset animating:_animating];
+    [self configurePreset:_preset animating:_animating lowPower:_lowPower];
 }
 
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {

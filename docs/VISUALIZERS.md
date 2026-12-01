@@ -1,6 +1,6 @@
-# Visualizers in iTool 3.0.1
+# Visualizers in iTool 3.0.3
 
-Mac, Windows and iPhone/iPad now have seven presets. Open Visualizer from the player and choose:
+Mac, Windows and iPhone/iPad have seven presets. Open Visualizer from the player and choose:
 
 | Stable ID | Preset | Rendering |
 | --- | --- | --- |
@@ -26,18 +26,18 @@ All art is rendered locally with no new downloaded images, accounts or services.
 
 iPhone/iPad uses the same geometry source and catalog, while preserving its existing
 960-pixel tunnel / 1,000-pixel Canvas bounds and native pause/scene/Reduce Motion bridge.
-Apple TV retains its existing native Canvas visualizer; its separate preset expansion
-and reaching 30 presets remain roadmap work. Real
-Windows playback, hardware frame-time/memory and physical-device accessibility tests
-are still needed. Existing theme, wallpaper, icon, audio and EQ choices are preserved.
+On Apple TV, open **Visualizer** from Now Playing and choose **Ripple Rings** (the
+original visualizer), **Golden Orbits**, **Neon Lattice** or **Verdant Rosette**. Your choice is
+remembered. Apple TV renders all four in native Canvas with audio bands and honors
+pause, scene changes and Reduce Motion. Physical-device remote and hardware
+performance testing remain open.
 
 
 ## Low power
 
-The desktop visualizer toolbar now has a remembered **Low power** checkbox. It caps
-the tunnel at 30 fps and other presets at 15 fps, with an 800-pixel longest canvas
-edge. Turn it off to return to normal scheduling/resolution bounds; the tunnel can
-still adapt downward under load. Preset, theme, artwork and audio/EQ choices stay
-unchanged. Reduce Motion, pause and hidden-window suspension take priority in both
-modes. These limits reduce requested rendering work; battery savings need hardware
-measurement. Native mobile low-power controls remain pending.
+**Low power** is available in the desktop toolbar and the iPhone/iPad visualizer
+menu. The setting is remembered. It caps the canvas at 800 pixels along the longest
+edge, with an animation target of 30 fps for the GPU tunnel and 15 fps for geometric
+and filament modes. On iPhone and iPad, it also requests audio levels about half
+as often. Reduce Motion, pause and background suspension still apply. Battery
+savings need hardware measurement.

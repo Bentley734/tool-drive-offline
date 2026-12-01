@@ -164,12 +164,31 @@ private struct TVEqualizerView: View {
     }
 }
 
+private enum TVVisualizerPreset: String, CaseIterable, Identifiable {
+    case rings
+    case orbits
+    case lattice
+    case rosette
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .rings: "Ripple Rings"
+        case .orbits: "Golden Orbits"
+        case .lattice: "Neon Lattice"
+        case .rosette: "Verdant Rosette"
+        }
+    }
+}
+
 private struct TVVisualizerView: View {
     @EnvironmentObject private var player: AudioPlayer
     @EnvironmentObject private var archive: ArchiveStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scene
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("iTool.tvVisualizerPreset") private var preset: TVVisualizerPreset = .rings
     @State private var playbackAnchor = Date()
     private var moving: Bool { scene == .active && !reduceMotion && player.phase == .playing }
 
@@ -181,37 +200,117 @@ private struct TVVisualizerView: View {
                 let interpolation = moving ? min(0.65, max(0, timeline.date.timeIntervalSince(playbackAnchor))) : 0
                 let time = reduceMotion ? 0.0 : player.elapsed + interpolation
                 Canvas { context, size in
-                    let center = CGPoint(x: size.width / 2, y: size.height * 0.46)
-                    let reach = min(size.width, size.height) * 0.39
-                    for ring in 0..<32 {
-                        let depth = Double(ring) / 31
-                        let radius = reach * (0.1 + 0.9 * depth)
-                        var path = Path()
-                        for point in 0...132 {
-                            let angle = Double(point) * 2 * .pi / 132
-                            let bass = sin(3 * angle + time * 0.24 + depth * 5) * (0.06 + levels[0] * 0.15)
-                            let mid = sin(7 * angle - time * 0.16 - depth * 4) * (0.028 + levels[1] * 0.08)
-                            let treble = sin(13 * angle + depth * 5) * levels[2] * 0.05
-                            let distance = radius * (1 + bass + mid + treble)
-                            let location = CGPoint(x: center.x + cos(angle) * distance * 1.3, y: center.y + sin(angle) * distance)
-                            if point == 0 { path.move(to: location) } else { path.addLine(to: location) }
-                        }
-                        path.closeSubpath()
-                        let color = ring.isMultiple(of: 4) ? archive.theme.accent : Color(hue: 0.54 + depth * 0.26, saturation: 0.75, brightness: 0.95)
-                        context.stroke(path, with: .color(color.opacity(0.38 + depth * 0.54)), lineWidth: 1.3 + levels[2] * 1.8)
+                    switch preset {
+                    case .rings: drawRings(in: context, size: size, time: time, levels: levels)
+                    case .orbits: drawOrbits(in: context, size: size, time: time, levels: levels)
+                    case .lattice: drawLattice(in: context, size: size, time: time, levels: levels)
+                    case .rosette: drawRosette(in: context, size: size, time: time, levels: levels)
                     }
                 }
             }.accessibilityHidden(true)
-            HStack(spacing: 30) {
-                Text(player.currentTrack?.title ?? player.collection).font(.headline).lineLimit(1)
-                Button(player.isPlaying ? "Pause" : "Play") { player.toggle() }.disabled(!player.canToggle)
-                Button("Done") { dismiss() }
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 24) {
+                    Text(player.currentTrack?.title ?? player.collection).font(.headline).lineLimit(1)
+                    Spacer(minLength: 12)
+                    Button(player.isPlaying ? "Pause" : "Play") { player.toggle() }.disabled(!player.canToggle)
+                    Button("Done") { dismiss() }
+                }.focusSection()
+                HStack(spacing: 16) {
+                    ForEach(TVVisualizerPreset.allCases) { choice in
+                        Button { preset = choice } label: {
+                            Label(choice.title, systemImage: preset == choice ? "checkmark.circle.fill" : "circle")
+                        }
+                        .accessibilityLabel(choice.title)
+                        .accessibilityAddTraits(preset == choice ? .isSelected : [])
+                        .accessibilityIdentifier("tv.visualizer." + choice.id)
+                    }
+                }.focusSection()
             }
             .padding(20).archiveControl().padding(36)
         }
         .buttonStyle(TVActionStyle())
+        .onExitCommand { dismiss() }
         .onChange(of: player.elapsed) { _, _ in playbackAnchor = Date() }
         .onChange(of: moving, initial: true) { _, active in player.setVisualizerActive(active) }
         .onDisappear { player.setVisualizerActive(false) }
+    }
+
+    private func drawRings(in context: GraphicsContext, size: CGSize, time: Double, levels: [Double]) {
+        let center = CGPoint(x: size.width / 2, y: size.height * 0.46)
+        let reach = min(size.width, size.height) * 0.39
+        for ring in 0..<32 {
+            let depth = Double(ring) / 31
+            let radius = reach * (0.1 + 0.9 * depth)
+            var path = Path()
+            for point in 0...132 {
+                let angle = Double(point) * 2 * .pi / 132
+                let bass = sin(3 * angle + time * 0.24 + depth * 5) * (0.06 + levels[0] * 0.15)
+                let mid = sin(7 * angle - time * 0.16 - depth * 4) * (0.028 + levels[1] * 0.08)
+                let treble = sin(13 * angle + depth * 5) * levels[2] * 0.05
+                let distance = radius * (1 + bass + mid + treble)
+                let location = CGPoint(x: center.x + cos(angle) * distance * 1.3, y: center.y + sin(angle) * distance)
+                if point == 0 { path.move(to: location) } else { path.addLine(to: location) }
+            }
+            path.closeSubpath()
+            let color = ring.isMultiple(of: 4) ? archive.theme.accent : Color(hue: 0.54 + depth * 0.26, saturation: 0.75, brightness: 0.95)
+            context.stroke(path, with: .color(color.opacity(0.38 + depth * 0.54)), lineWidth: 1.3 + levels[2] * 1.8)
+        }
+    }
+
+    private func drawOrbits(in context: GraphicsContext, size: CGSize, time: Double, levels: [Double]) {
+        for orbit in 0..<12 {
+            let layer = Double(orbit)
+            let radius = 0.2 + layer * 0.065
+            let tilt = layer * 0.24 + time * 0.035
+            let tiltCos = cos(tilt), tiltSin = sin(tilt)
+            let color = Color(hue: (35 + layer * 6) / 360, saturation: 0.85, brightness: 0.88)
+            strokeCurve(in: context, size: size, color: color, levels: levels) { progress in
+                let angle = progress * 2 * .pi
+                let x = cos(angle) * radius * (1 + levels[0] * 0.08)
+                let y = sin(angle) * radius * (0.3 + levels[1] * 0.12)
+                return CGPoint(x: x * tiltCos - y * tiltSin, y: x * tiltSin + y * tiltCos)
+            }
+        }
+    }
+
+    private func drawLattice(in context: GraphicsContext, size: CGSize, time: Double, levels: [Double]) {
+        for line in 0..<24 {
+            let layer = Double(line)
+            let baseline = (layer / 23 * 2 - 1) * 0.9
+            let color = Color(hue: (180 + layer * 5) / 360, saturation: 0.85, brightness: 0.85)
+            strokeCurve(in: context, size: size, color: color, levels: levels) { progress in
+                let x = (progress * 2 - 1) * 1.5
+                let y = baseline + sin(x * 4 + time * 0.45 + layer * 0.3) * (0.07 + levels[0] * 0.12)
+                let offset = sin(y * 3 - time * 0.25) * (0.03 + levels[2] * 0.04)
+                return CGPoint(x: x + offset, y: y)
+            }
+        }
+    }
+
+    private func drawRosette(in context: GraphicsContext, size: CGSize, time: Double, levels: [Double]) {
+        for ring in 0..<8 {
+            let layer = Double(ring)
+            let base = 0.42 + layer * 0.065
+            let color = Color(hue: (110 + layer * 16) / 360, saturation: 0.75, brightness: 0.9)
+            strokeCurve(in: context, size: size, color: color, levels: levels) { progress in
+                let angle = progress * 2 * .pi
+                let radius = base * (1 + (0.17 + levels[0] * 0.12) * cos(angle * 7 + time * 0.25))
+                let rotation = angle + time * 0.025
+                return CGPoint(x: cos(rotation) * radius, y: sin(rotation) * radius)
+            }
+        }
+    }
+
+    private func strokeCurve(in context: GraphicsContext, size: CGSize, color: Color, levels: [Double],
+                             point: (Double) -> CGPoint) {
+        let center = CGPoint(x: size.width / 2, y: size.height * 0.42)
+        let scale = min(size.width, size.height) * 0.34
+        var path = Path()
+        for sample in 0...128 {
+            let coordinate = point(Double(sample) / 128)
+            let location = CGPoint(x: center.x + coordinate.x * scale, y: center.y + coordinate.y * scale)
+            if sample == 0 { path.move(to: location) } else { path.addLine(to: location) }
+        }
+        context.stroke(path, with: .color(color.opacity(0.66 + levels[1] * 0.25)), lineWidth: 1.4 + levels[2] * 1.6)
     }
 }

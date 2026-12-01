@@ -26,7 +26,25 @@ for platform in ['iOS App', 'tvOS App']:
     project = next((root / platform).glob('*.xcodeproj/project.pbxproj'))
     scrub = lambda s: re.sub(r'(MARKETING_VERSION|CURRENT_PROJECT_VERSION) = "[^"]+"', r'\1 = "VERSION"', s)
     current_project = project.read_text()
-    # Only the two new discovery source references/build entries may differ here.
+    # tvOS copies these shared resources from their real files so the app is
+    # installable outside the source tree. Require the same resource and file ID.
+    if platform == 'tvOS App':
+        tv_resources = {
+            'DDC8C1E4344A54CAB15B6C7B': '../iOS App/Resources/ThemeArt',
+            '904B9D266A6A400494BC2E98': '../macOS App/Themes/Wallpapers',
+            '45315392E2648C58D500CF8C': '../macOS App/Themes/glass-wallpapers.json',
+            '9DCEE3BE1071FC197DFFDC15': '../catalog.json',
+            '67A2821470D64CF75C7D788D': '../NOTICE.md',
+        }
+        for resource_id, direct_path in tv_resources.items():
+            name = Path(direct_path).name
+            assert (root / platform / 'Resources' / name).resolve(strict=True) == (root / platform / direct_path).resolve(strict=True), name
+            line = next(line for line in current_project.splitlines() if line.startswith(resource_id + ' = {isa = PBXFileReference;'))
+            direct_reference = f'path = "{direct_path}"; sourceTree = SOURCE_ROOT;'
+            assert direct_reference in line, name
+            original_reference = f'path = "{name}"; sourceTree = "<group>";'
+            current_project = current_project.replace(line, line.replace(direct_reference, original_reference), 1)
+    # Allow only the listed source and build entries for added features.
     discovery_paths = ['Shared/Discovery.swift', 'App/DiscoveryView.swift' if platform == 'iOS App' else 'Shared/DiscoveryView.swift']
     if platform == 'iOS App':
         discovery_paths += ['Shared/StudioOffline.swift', 'Shared/StudioOfflineLibrary.swift', 'Shared/StudioArtwork.swift', 'App/StudioArtworkView.swift']

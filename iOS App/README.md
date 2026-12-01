@@ -104,6 +104,6 @@ See the [queue guide](../docs/PLAYBACK_QUEUE.md).
 Version 3.0.1 adds Golden Orbits, Neon Lattice and Verdant Rosette alongside the original
 four choices. Existing saved preset IDs remain valid. The three new Canvas modes use
 the same original geometry source as desktop, render locally, and honor pause,
-Reduce Motion and scene/background suspension. Desktop low-power controls are not
-exposed on iPhone/iPad yet. The source project is simulator-validated; device releases
-require signing and physical-device QA.
+Reduce Motion and scene/background suspension. Use **Low power** in the Visualizer
+menu to reduce canvas size, animation frequency and audio-level polling. The app
+remembers this setting. Unsigned device builds require signing before installation.

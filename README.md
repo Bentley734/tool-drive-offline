@@ -1,7 +1,8 @@
-# iTool 3.0.2
+# iTool 3.0.3
 
-This patch restores all 22 catalog logo choices and polishes the song explorer, continuing the iTool 3.0 upgrade. Existing
-icons, install identities, user files and update asset names are retained.
+Version 3.0.3 adds three Apple TV visualizers, a scrollable Apple TV logo picker,
+and a Low power setting for the iPhone and iPad visualizer. The 22-logo catalog and
+polished Song Explorer from 3.0.2 are included.
 
 New here: desktop/offline and native iPhone/iPad/Apple TV discovery with explained
 suggestions and a song explorer;
@@ -24,15 +25,16 @@ eight explicit spelling-alias groups, with original catalog spellings shown in r
 Mac/iPhone/iPad also support [editing upcoming queue entries](docs/PLAYBACK_QUEUE.md)
 without changing saved audio or album metadata.
 
-Desktop and iPhone/iPad visualizers now include seven presets, with three new geometric modes.
-See the [visualizer guide](docs/VISUALIZERS.md) for scope and validation limits.
+Desktop and iPhone/iPad have seven visualizer presets. Apple TV has four, including
+its original visualizer and the three geometry presets. See the
+[visualizer guide](docs/VISUALIZERS.md).
 
 See [ROADMAP.md](ROADMAP.md), [architecture/migration notes](docs/ARCHITECTURE.md) and
 [validation results](docs/VALIDATION.md). The platform guide below describes the shared app and its supported capabilities.
 
 A Windows, macOS, iPhone, iPad and Apple TV show browser for finding a Tool recording. The included catalog contains **1,299 documented shows**, captured on **November 21, 2026**.
 
-Windows/Mac builds and Apple source projects use version **3.0.2**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
+Windows/Mac builds and Apple source projects use version **3.0.3**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
 
 ## Features
 
