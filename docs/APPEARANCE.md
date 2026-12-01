@@ -38,3 +38,20 @@ This changes the in-app logo, not the app icon. All existing icon artwork, alter
 icon choices, selected icon, themes and wallpapers remain intact. Field preferences
 use new keys and default to Follow theme, so existing installations keep their
 appearance until a field choice is explicitly selected.
+
+
+## Restored logo catalog in 3.0.2
+
+The release checkout exposed only Classic and 2006, while the older local app copy
+contained a 22-entry catalog absent from that checkout. The original catalog and all
+20 additional PNGs were recovered without changing their bytes. Classic and 2006
+keep their existing artwork/IDs; added choices keep their original IDs and titles.
+Mac/Windows logo pickers, native Mac Appearance, iPhone/iPad/TV pickers and click-to-
+cycle now include the same complete catalog and wrap around every choice. Existing
+saved logo IDs remain valid. App-icon selection is independent and unchanged.
+
+Choices: Classic, 2006, Opiate, Opiate², Fear Inoculum, Multicolor, Marbled, Spectrum,
+Block, Sawblade, Reflection, Framed, Orbit, Static, Erosion, Afterimage, Light Trail,
+Flare, Blue Mist, 1992, Ænima and Bone. Original full-color artwork stays in color;
+Classic/2006 retain their theme-tinted behavior. Frozen artwork hashes and picker/
+asset parity tests guard against silently losing the larger collection again.

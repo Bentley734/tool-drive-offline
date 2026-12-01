@@ -121,7 +121,7 @@ final class LiquidGlassToolbar: NSView, NSMenuDelegate {
                             ("violet", "Violet"), ("amber", "Amber"), ("rose", "Rose"), ("clear-glass", "Clear Liquid Glass")]
         addChoices("Search fields", action: "searchStyle", choices: fieldChoices, to: menu)
         addChoices("Drop-down boxes", action: "selectionStyle", choices: fieldChoices, to: menu)
-        addChoices("Logo", action: "logo", choices: [("classic", "Classic"), ("2006", "2006")], to: menu)
+        addChoices("Logo", action: "logo", choices: CatalogLogo.choices, to: menu)
         pictureSection = addChoices("Front Row Picture", action: "picture", choices: [
             ("blue-silhouette", "Blue Silhouette"), ("governors-ball", "Governors Ball")
         ], to: menu)

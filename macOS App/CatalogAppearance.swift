@@ -184,3 +184,16 @@ extension AppDelegate {
         }
     }
 }
+
+
+enum CatalogLogo {
+    static var choices: [(String, String)] {
+        guard let url = Bundle.main.url(forResource: "catalog-logos", withExtension: "json"),
+              let data = try? Data(contentsOf: url), let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: String]],
+              rows.count <= 100 else { return [("classic", "Classic"), ("2006", "2006")] }
+        return rows.compactMap { row in
+            guard let id = row["id"], let title = row["title"], id.range(of: "^[a-z0-9-]{1,40}$", options: .regularExpression) != nil else { return nil }
+            return (id, title)
+        }
+    }
+}

@@ -497,3 +497,21 @@ The bridge stays Objective-C/WebKit without new framework or deployment requirem
 Band payloads are normalized to exactly three finite values. Mobile canvas/fps limits,
 scene/Reduce Motion handling and tunnel fallback remain in the existing lifecycle.
 Version 3.0.1 advances all marketing/file versions without altering identities or paths.
+
+
+## Restored 22-choice catalog and explorer polish
+
+The authoritative recovered catalog is `iOS App/Resources/ThemeArt/catalog-logos.json`,
+with the original extra PNGs in ThemeArt/Logos (also used by tvOS's existing shared
+resource folder). Desktop preparation embeds the exact images as SVG image symbols,
+generates every picker option and bundles the catalog for native Mac menu/validation.
+Legacy Classic/2006 symbols remain unchanged. Windows validates against the embedded
+catalog; native MobileLogo cases and labels are tested against it. Original new-art
+hashes are frozen in tests/logo-artwork-sha256.json. No raster image was regenerated,
+no old asset/ID was removed, and no app-icon preference or library data is touched.
+
+Explorer changes are presentation-only: bounded twelve-result pages, optional reversed
+view order over copied results, semantic card markup, scoped responsive CSS and separate
+matching provenance. Counts/IDs and engine ranking stay unchanged. Tests cover ordering,
+paging, escaping, empty state and raw metadata preservation. A self-test-only snapshot
+hook uses an isolated profile and a disabled logo persistence bridge for visual review.

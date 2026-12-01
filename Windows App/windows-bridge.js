@@ -77,7 +77,7 @@
       remember({photo, shuffle});
       syncTheme();
     },
-    setLogo(value) { if (['classic','2006'].includes(value)) remember({logo: value}); },
+    setLogo(value) { if ((window.IToolLogoChoices || [{id:'classic'},{id:'2006'}]).some(p=>p.id===value)) remember({logo: value}); },
     setPicture(value) { if (['blue-silhouette','governors-ball'].includes(value)) remember({picture: value}); },
     setTracklistPosition(value) { if (['left','bottom','right'].includes(value)) remember({tracklistPosition: value}); },
     visualizer(value) {

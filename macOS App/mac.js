@@ -68,7 +68,7 @@
 
   function applyLogo(id) {
     const variant = availableValue(logoPicker, id);
-    const symbolId = variant === '2006' ? 'tool-logo-2006' : 'tool-logo';
+    const symbolId = variant === 'classic' ? 'tool-logo' : 'tool-logo-' + variant;
     const {width, height} = document.getElementById(symbolId).viewBox.baseVal;
     logoPicker.value = variant;
     document.documentElement.dataset.logo = variant;
