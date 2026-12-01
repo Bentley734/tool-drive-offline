@@ -1043,7 +1043,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         } else if message.name == "fieldAppearance", let data = payload(value) {
             handleFieldAppearance(data)
         } else if message.name == "logo" {
-            guard ["classic", "2006"].contains(value) else { return }
+            guard CatalogLogo.choices.contains(where: { $0.0 == value }) else { return }
             UserDefaults.standard.set(value, forKey: "catalogLogo")
         } else if message.name == "liquidGlass", ["on", "off"].contains(value) {
             setLiquidGlassEnabled(value == "on", focusAppearance: true)
@@ -1145,7 +1145,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           document.querySelector('.wordmark').click();assert($('logo-choice').value!==firstLogo,'Header logo cycles');
           const heroLogo=document.querySelector('.hero-copy h1 .tool-logo');
           (heroLogo || document.querySelector('.wordmark')).dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
-          assert($('logo-choice').value===firstLogo,'Logo cycles back');window.toolMac.setLogo=logoBridge;
+          for(let i=2;i<$('logo-choice').options.length;i++)document.querySelector('.wordmark').click();
+          assert($('logo-choice').value===firstLogo,'Logo cycles through every recovered option and wraps');window.toolMac.setLogo=logoBridge;
           window.macStudioState({artworkSupported:true,offlineSupported:true,offlineEntries:[{id:'a'.repeat(64),title:'Ænima',originalTitle:'Ænima (pbthal)',tracks:2,bytes:2048,available:true}],servers:[{id:'s',name:'Fixture server'}],libraries:[{id:'7',name:'Music'}],serverId:'s',libraryId:'7',busy:false,
             detail:{editionId:'2',title:'Ænima <edition>',tracks:[{index:0,id:'90',disc:1,number:1,title:'Stinkfist <live>',durationSeconds:300,format:'flac',bitDepth:24,sampleRate:96000}]},
             editions:[{id:'1',originalTitle:'Salival [HDCD]',canonical:'Salival',preferred:true},{id:'2',originalTitle:'Ænima <edition>',canonical:'Ænima',preferred:true}]});
@@ -1206,7 +1207,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             }
         }
     }
-    func finish(_ success: Bool, _ message: String) { print("\(success ? "PASS" : "FAIL") macOS: \(message)"); fflush(stdout); exit(success ? 0 : 1) }
+    func finish(_ success: Bool, _ message: String) {
+        print("\(success ? "PASS" : "FAIL") macOS: \(message)"); fflush(stdout)
+        guard success, testing, let path = ProcessInfo.processInfo.environment["ITOOL_REVIEW_SNAPSHOT"] else { exit(success ? 0 : 1) }
+        window.setContentSize(NSSize(width: 1280, height: 1050))
+        web.evaluateJavaScript("""
+          window.toolMac.setLogo=()=>{};
+          window.toolMac.nativeClearFields=false;window.dispatchEvent(new Event('resize'));
+          document.getElementById('toast')?.setAttribute('hidden','');
+          document.getElementById('logo-choice').value='fear-inoculum';document.getElementById('logo-choice').dispatchEvent(new Event('change'));
+          document.getElementById('song-explorer').open=true;
+          document.getElementById('explorer-query').value='Forty';document.getElementById('explorer-query').dispatchEvent(new Event('input'));
+          document.getElementById('explorer-order').value='newest';document.getElementById('explorer-order').dispatchEvent(new Event('change'));
+          window.scrollTo(0,Math.max(0,document.getElementById('discovery').offsetTop-75));
+        """) { _, error in
+            guard error == nil else { exit(1) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                self.web.takeSnapshot(with: nil) { image, error in
+                    guard let image = image, let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                          let data = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else { exit(1) }
+                    do { try data.write(to: URL(fileURLWithPath: path), options: .atomic); exit(0) } catch { exit(1) }
+                }
+            }
+        }
+    }
     func applicationWillTerminate(_ notification: Notification) {
         plexAuthorizationGeneration += 1
         liveLinkService.cancelAll()

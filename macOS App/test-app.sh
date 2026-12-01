@@ -100,3 +100,4 @@ node "$ROOT/tests/queue-editor.test.cjs"
 
 node "$ROOT/tests/visualizer-geometry.test.cjs"
 node "$ROOT/tests/mobile-visualizers.test.cjs"
+node "$ROOT/tests/logo-catalog.test.cjs"

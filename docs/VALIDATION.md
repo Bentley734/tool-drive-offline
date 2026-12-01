@@ -711,3 +711,29 @@ The user explicitly authorized publishing the release. Windows native CI, final
 asset digests and source identity are checked before public publication. Remaining
 real Plex-server, populated-profile upgrades, physical controls/accessibility and
 hardware/gapless measurements are documented in the guides and release notes.
+
+
+## Restore missing logo catalog and polish explorer — 3.0.2 patch
+
+The 3.0.1 checkout only included Classic/2006 catalog logos. Investigation found an
+older local iPlex app copy containing the 22-entry catalog and 20 additional original
+PNG files absent from that checkout. All catalog IDs/titles and those exact bytes
+were recovered; Classic/2006, OS app icons and all saved keys remain unchanged.
+Desktop/header/hero cycling and native Mac/iPhone/iPad/TV menus now include all 22.
+The prior claim of preserving the checked-in icons did not cover this missing external
+catalog; a frozen hash inventory and cross-platform picker parity tests now guard it.
+
+Explorer polish adds aligned fields, oldest/newest ordering, twelve-result pages,
+date/venue/location cards, a concise summary, collapsible matching notes, empty-state
+feedback and whole-card discovery picks. Matching/ranking/counts/source IDs are intact.
+
+Actual checks: universal Mac 3.0.2 build and complete GUI/regression suite pass; packaged
+theme tests exercise every logo across all themes, menu persistence and 22-step cycling.
+Windows adapter fixtures persist every recovered ID. New logo tests validate 22 IDs,
+20 exact PNG hashes/dimensions and native picker parity. Explorer fixtures pass sort,
+pagination, location/escaping, selection retention and empty states. An isolated native
+WebKit snapshot was visually inspected; its nonpersistent test hook does not modify
+user appearance settings. iOS/tvOS unsigned device Release builds succeeded; bundle
+checks confirm 3.0.2 and all 22 choices with original PNG bytes in both apps.
+Compatibility audit still passes all 36 original protected files/identities; catalog
+and whitespace checks pass. CI and release asset hashes are verified before publication.

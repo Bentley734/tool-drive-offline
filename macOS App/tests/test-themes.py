@@ -92,6 +92,7 @@ function launch(initial, initialPicture, initialLogo, glassEnabled, previousThem
   class MutationObserver { constructor(sync) { state.syncChrome = sync; } observe() {} }
   ids['tool-logo'] = {viewBox: {baseVal: {width: 178, height: 71}}};
   ids['tool-logo-2006'] = {viewBox: {baseVal: {width: 930, height: 216}}};
+  for(const id of logoIDs.filter(id=>!['classic','2006'].includes(id)))ids['tool-logo-'+id]={viewBox:{baseVal:{width:900,height:240}}};
   const picker = ids['theme-choice'];
   const pictures = ids['picture-choice'];
   const logos = ids['logo-choice'];
@@ -201,7 +202,7 @@ function launch(initial, initialPicture, initialLogo, glassEnabled, previousThem
     assert(ids['picture-picker'].hidden === (id !== 'front-row'), 'Picture picker visibility: ' + id);
     assert(!logos.hidden && document.documentElement.dataset.logo === logos.value, 'Logo picker mismatch');
     for (const mark of liveLogos()) {
-      assert(mark.querySelector('use').getAttribute('href') === (logos.value === 'classic' ? '#tool-logo' : '#tool-logo-2006'),
+      assert(mark.querySelector('use').getAttribute('href') === (logos.value === 'classic' ? '#tool-logo' : '#tool-logo-'+logos.value),
              'Wrong logo symbol: ' + id);
     }
     const picture = id === 'front-row' ? pictures.value : undefined;
@@ -467,7 +468,12 @@ def main():
     preset_manifest=json.loads((path.parent / 'visualizers.json').read_text())
     assert page.select_options['mac-visualizer-preset'] == [p['id'] for p in preset_manifest], 'Preset registry and picker must agree'
     pictures = ['blue-silhouette', 'governors-ball']
-    logos = ['classic', '2006']
+    logo_manifest=json.loads((path.parent/'catalog-logos.json').read_text())
+    logos = [row['id'] for row in logo_manifest]
+    assert len(logos)==22 and logos[:2]==['classic','2006']
+    for row in logo_manifest[2:]:
+        asset=(mac.parent/'iOS App/Resources/ThemeArt/Logos'/('logo-'+row['id']+'.png')).read_bytes()
+        assert 'data:image/png;base64,'+base64.b64encode(asset).decode() in page.logo_images, row['id']
     assert page.select_options['picture-choice'] == pictures, 'Unexpected Front Row picture list or default'
     assert page.select_options['logo-choice'] == logos and 'sleeve-choice' not in page.ids
     required_ids = ['glass-wallpaper-control', 'glass-wallpaper-picker', 'theme-choice', 'picture-choice', 'picture-picker', 'logo-choice',

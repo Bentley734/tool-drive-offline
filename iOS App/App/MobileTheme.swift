@@ -72,9 +72,35 @@ private struct ThemePalette {
 }
 
 enum MobileLogo: String, CaseIterable, Identifiable {
-    case classic, era2006 = "2006"
+    case classic
+    case era2006 = "2006"
+    case opiate
+    case opiate2
+    case fearInoculum = "fear-inoculum"
+    case multicolor
+    case marbled
+    case spectrum
+    case block
+    case sawblade
+    case reflection
+    case framed
+    case orbit
+    case staticLogo = "static"
+    case erosion
+    case afterimage
+    case lightTrail = "light-trail"
+    case flare
+    case blueMist = "blue-mist"
+    case era1992 = "1992"
+    case aenima
+    case bone
     var id: String { rawValue }
-    var title: String { self == .classic ? "Classic" : "2006" }
+    var title: String { Self.titles[rawValue] ?? rawValue }
+    private static let titles: [String: String] = {
+        guard let url = Bundle.main.url(forResource: "catalog-logos", withExtension: "json", subdirectory: "ThemeArt"),
+              let data = try? Data(contentsOf: url), let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: String]] else { return ["classic":"Classic", "2006":"2006"] }
+        return Dictionary(rows.compactMap { row in guard let id = row["id"], let title = row["title"] else { return nil }; return (id, title) }, uniquingKeysWith: { first, _ in first })
+    }()
 }
 
 enum FrontRowPicture: String, CaseIterable, Identifiable {
@@ -225,17 +251,19 @@ struct ArchiveRowBackground: View {
 
 struct ArchiveBrandLogo: View {
     let logo: MobileLogo
-    private static let classic = image(.classic)
-    private static let era2006 = image(.era2006)
+    private static let images = Dictionary(uniqueKeysWithValues: MobileLogo.allCases.compactMap { logo -> (MobileLogo, UIImage)? in
+        guard let image = image(logo) else { return nil }; return (logo, image)
+    })
     private static func image(_ logo: MobileLogo) -> UIImage? {
-        guard let url = Bundle.main.url(forResource: "tool-logo-\(logo.rawValue)", withExtension: "png", subdirectory: "ThemeArt") else { return nil }
+        let legacy = logo == .classic || logo == .era2006
+        guard let url = Bundle.main.url(forResource: (legacy ? "tool-logo-" : "logo-") + logo.rawValue, withExtension: "png", subdirectory: legacy ? "ThemeArt" : "ThemeArt/Logos") else { return nil }
         return UIImage(contentsOfFile: url.path)
     }
 
     var body: some View {
         Group {
-            if let mark = logo == .classic ? Self.classic : Self.era2006 {
-                Image(uiImage: mark).resizable().renderingMode(.template).scaledToFit()
+            if let mark = Self.images[logo] {
+                Image(uiImage: mark).resizable().renderingMode(logo == .classic || logo == .era2006 ? .template : .original).scaledToFit()
             } else {
                 Text("TOOL").font(.headline)
             }

@@ -10,12 +10,12 @@ const shows=[{id:1,date:'2001-01-01',venue:'Fixture',songs:['Jerk Off','Jerk-Off
 const context={window:{},$:element,shows,escapeHtml:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')};
 vm.createContext(context);
 vm.runInContext(html.match(/<script id="itool-discovery-engine">([\s\S]*?)<\/script>/)[1],context);
-const start=html.indexOf('let explorerLimit = 20;'),end=html.indexOf('function readFilters()',start);
+const start=html.indexOf('let explorerLimit = 12;'),end=html.indexOf('function readFilters()',start);
 vm.runInContext(html.slice(start,end),context);
 vm.runInContext("explorerTitles=['Jerk-Off','Sober'];renderSongChoices();",context);
 assert.equal(element('explorer-song').value,'Jerk-Off');
-assert.match(element('explorer-summary').textContent,/1 documented performances/);
-assert.match(element('explorer-summary').textContent,/Catalog spellings: Jerk Off \/ Jerk-Off/);
+assert.match(element('explorer-summary').textContent,/1 documented performance/);
+assert.match(element('explorer-spellings').textContent,/Catalog spellings: Jerk Off \/ Jerk-Off/);
 element('explorer-song').value='Sober';vm.runInContext('renderSongChoices()',context);
 assert.equal(element('explorer-song').value,'Sober','A still-matching selection is retained');
 element('explorer-query').value='jerk off';element('explorer-query').events.input();
@@ -26,6 +26,18 @@ assert.equal(element('explorer-results').innerHTML,'');assert.equal(element('exp
 assert.equal(element('explorer-summary').textContent,'No documented performances.');
 element('explorer-query').value='';element('explorer-query').events.input();
 assert.match(element('explorer-song').innerHTML,/Sober/);
-assert.equal(vm.runInContext('explorerLimit',context),20);
+assert.equal(vm.runInContext('explorerLimit',context),12);
 assert.deepEqual(shows[0].songs,['Jerk Off','Jerk-Off']);
 console.log('PASS song explorer UI: alias filtering, raw spelling disclosure, per-show counts, selection retention, empty/reset states');
+
+shows.push({id:3,date:'2025-01-01',venue:'Venue <unsafe>',city:'City',country:'Country',songs:['Jerk-Off'],sources:[]});
+element('explorer-query').value='jerk';element('explorer-query').events.input();
+element('explorer-order').value='newest';element('explorer-order').events.change();
+assert.ok(element('explorer-results').innerHTML.indexOf('2025-01-01')<element('explorer-results').innerHTML.indexOf('2001-01-01'));
+assert.match(element('explorer-results').innerHTML,/Venue &lt;unsafe>/);assert.match(element('explorer-results').innerHTML,/explorer-location/);
+assert.match(element('explorer-count').textContent,/Showing 2 of 2/);
+for(let i=0;i<15;i++)shows.push({id:10+i,date:'2024-01-'+String(i+1).padStart(2,'0'),venue:'Fixture',songs:['Jerk-Off'],sources:[]});
+vm.runInContext('explorerLimit=12;renderExplorer()',context);assert.equal((element('explorer-results').innerHTML.match(/data-open=/g)||[]).length,12);assert.equal(element('explorer-more').hidden,false);
+element('explorer-more').events.click();assert.equal((element('explorer-results').innerHTML.match(/data-open=/g)||[]).length,17);assert.equal(element('explorer-more').hidden,true);
+element('explorer-query').value='no match';element('explorer-query').events.input();assert.equal(element('explorer-song').disabled,true);
+console.log('PASS explorer polish: responsive card markup, dates/locations, newest sorting, twelve-result paging and disabled empty selector');

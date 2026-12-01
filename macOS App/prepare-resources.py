@@ -39,7 +39,7 @@ html = html.replace('Find your next<br>live listen.', 'Find your next live liste
 html = html.replace('window.CATALOG = ', 'window.CATALOG = window.toolMac.catalog || ', 1)
 html = html.replace('const catalog = window.CATALOG', 'let catalog = window.CATALOG').replace('const shows = catalog.shows;', 'let shows = catalog.shows;')
 start = html.index('for(const show of shows)')
-end = html.index('let explorerLimit = 20;', start)
+end = html.index('let explorerLimit = ', start)
 initialization = html[start:end]
 html = html[:start] + 'function initializeCatalog(){' + initialization + '}\ninitializeCatalog();\n' + html[end:]
 apply = """
@@ -59,6 +59,11 @@ updates = '<section class="updates" aria-label="Updates">' + ''.join(
 html = html.replace('<div class="workspace">', updates + '<div class="workspace">', 1)
 
 mac = root / 'macOS App'
+logo_root = root / 'iOS App/Resources/ThemeArt'
+logo_choices = json.loads((logo_root / 'catalog-logos.json').read_text(encoding='utf-8'))
+assert [p['id'] for p in logo_choices[:2]] == ['classic', '2006']
+assert len({p['id'] for p in logo_choices}) == len(logo_choices)
+shutil.copyfile(logo_root / 'catalog-logos.json', output / 'catalog-logos.json')
 # Build the two reusable marks once. Both use the ink color of their surface.
 logo = ElementTree.parse(mac / 'Themes/tool-logo.svg').getroot()
 view_box = logo.attrib['viewBox']
@@ -74,6 +79,16 @@ sprite = ('<svg class="brand-symbols" aria-hidden="true" focusable="false" width
           f'<image href="data:image/png;base64,{logo_2006}" width="930" height="216"/></mask>'
           '<symbol id="tool-logo-2006" viewBox="0 0 930 216">'
           '<rect width="930" height="216" fill="currentColor" mask="url(#tool-2006-alpha)"/></symbol></svg>')
+# Restore recovered artwork byte-for-byte, keeping the two legacy symbols intact.
+import struct
+extra_symbols = ''
+for choice in logo_choices[2:]:
+    image = (logo_root / 'Logos' / ('logo-' + choice['id'] + '.png')).read_bytes()
+    assert image[:8] == b'\x89PNG\r\n\x1a\n'
+    w, h = struct.unpack('>II', image[16:24])
+    encoded = base64.b64encode(image).decode('ascii')
+    extra_symbols += f'<symbol id="tool-logo-{escape(choice["id"])}" viewBox="0 0 {w} {h}"><image href="data:image/png;base64,{encoded}" width="{w}" height="{h}" preserveAspectRatio="xMidYMid meet"/></symbol>'
+sprite = sprite.replace('</svg>', extra_symbols + '</svg>')
 mark = (f'<svg class="tool-logo" role="img" aria-label="TOOL" focusable="false" viewBox="0 0 {width} {height}">'
         '<use href="#tool-logo" width="100%" height="100%"></use></svg>')
 wordmark = '<span class="wordmark">iTool</span>'
@@ -109,7 +124,7 @@ picker = (
     f'<select id="theme-choice">{options(themes)}</select></div>'
     '<template id="glass-theme-option"><option value="liquid-glass">Liquid Glass</option></template>'
     '<div class="theme-picker"><label for="logo-choice">Logo</label>'
-    '<select id="logo-choice"><option value="classic">Classic</option><option value="2006">2006</option></select></div>'
+    + '<select id="logo-choice">' + ''.join('<option value="'+escape(p['id'])+'">'+escape(p['title'])+'</option>' for p in logo_choices) + '</select></div>'
     '<div class="theme-picker" id="picture-picker" hidden>'
     '<label for="picture-choice">Picture</label>'
     f'<select id="picture-choice">{options(pictures)}</select></div>'
@@ -266,7 +281,7 @@ for name, original, arguments, hook in [
     assert html.count(anchor) == 1, 'Expected catalog renderer: ' + name
     wrapper = f'function {name}({arguments}){{{original}({arguments}); {hook};}}\n'
     html = html.replace(anchor, wrapper + f'function {original}(', 1)
-html = html.replace('</body>', '<script>window.IToolVisualizerPresets='+json.dumps(visualizers)+';</script></body>', 1)
+html = html.replace('</body>', '<script>window.IToolLogoChoices='+json.dumps(logo_choices)+';window.IToolVisualizerPresets='+json.dumps(visualizers)+';</script></body>', 1)
 scripts = [mac / 'visualizer-geometry.js', mac / 'Themes/night-shift.js', mac / 'visualizer-art.js', mac / 'visualizer-tunnel.js',
            mac / 'visualizer-tunnel-fallback.js', mac / 'visualizer.js', mac / 'equalizer.js', mac / 'mac.js', mac / 'studio.js', mac / 'field-appearance.js']
 html = html.replace('</head>', '<style>' + (mac / 'field-appearance.css').read_text(encoding='utf-8') + '</style></head>')

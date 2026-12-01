@@ -14,6 +14,7 @@ function launch(initial = {}) {
     chrome: {webview: {postMessage: x => messages.push(x)}},
     windowsMedia: {send: (name, payload) => media.push([name, payload])},
     toolWindowsInitial: initial,
+    IToolLogoChoices:JSON.parse(fs.readFileSync(path.join(__dirname,'../../iOS App/Resources/ThemeArt/catalog-logos.json'),'utf8')),
     IToolVisualizerPresets:JSON.parse(fs.readFileSync(path.join(__dirname,'../../macOS App/visualizers.json'),'utf8')),
     macLiquidGlassEnabled(enabled, theme, photo, choice) {
       Object.assign(window.toolMac, {liquidGlassEnabled:enabled, theme, wallpaper:photo, wallpaperChoice:choice});
@@ -75,3 +76,5 @@ console.log('Windows appearance, saved shows, media dispatch and 20 cold launche
 
 bridge.visualizer({action:'lowPower',enabled:true});assert.equal(launch().bridge.visualizerLowPower,true);
 bridge.visualizer({action:'lowPower',enabled:'false'});assert.equal(launch().bridge.visualizerLowPower,true);
+
+for(const row of JSON.parse(fs.readFileSync(path.join(__dirname,'../../iOS App/Resources/ThemeArt/catalog-logos.json'),'utf8'))){bridge.setLogo(row.id);assert.equal(launch().bridge.logo,row.id);}

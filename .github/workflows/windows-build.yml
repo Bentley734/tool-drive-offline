@@ -46,6 +46,9 @@ jobs:
       - name: Check mobile visualizer lifecycle
         shell: pwsh
         run: node tests/mobile-visualizers.test.cjs
+      - name: Check recovered logo catalog
+        shell: pwsh
+        run: node tests/logo-catalog.test.cjs
       - name: Upload development Windows build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

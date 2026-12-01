@@ -81,3 +81,14 @@ Opiate², and titles with live/edition suffixes. There is no fuzzy matching or a
 studio/live recording association. Original catalog, setlists and Plex metadata are
 unchanged. These spelling rules do not establish that a recording is available or
 complete. User-managed aliases and reviewed studio/live links remain roadmap work.
+
+
+## Explorer layout in 3.0.2
+
+Search, song selection and date order now have separate aligned fields. The selected
+song and count/date range sit above a responsive grid of performance cards with date,
+venue and location. Results load twelve at a time and can be sorted oldest/newest.
+Matching details are in a disclosure rather than a long summary line. Empty searches
+disable the song selector and show a clear message. Every result opens the same
+original show details; matching/count/ranking logic and catalog data are unchanged.
+Discovery picks use single clickable cards instead of nested bordered buttons.
