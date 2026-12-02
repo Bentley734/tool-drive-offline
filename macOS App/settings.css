@@ -68,6 +68,33 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+:root {
+  --settings-edge-slate: #96a6ba;
+  --settings-edge-ocean: #83d4ff;
+  --settings-edge-forest: #9cdec0;
+  --settings-edge-violet: #d2b6ff;
+  --settings-edge-amber: #f5ce82;
+  --settings-edge-rose: #f4b7d0;
+}
+:root[data-border-style="slate"] { --settings-choice-border: var(--settings-edge-slate); }
+:root[data-border-style="ocean"] { --settings-choice-border: var(--settings-edge-ocean); }
+:root[data-border-style="forest"] { --settings-choice-border: var(--settings-edge-forest); }
+:root[data-border-style="violet"] { --settings-choice-border: var(--settings-edge-violet); }
+:root[data-border-style="amber"] { --settings-choice-border: var(--settings-edge-amber); }
+:root[data-border-style="rose"] { --settings-choice-border: var(--settings-edge-rose); }
+:root[data-border-style="clear-glass"] {
+  --settings-choice-border: #a5a5a5;
+}
+:root[data-border-style="clear-glass"]:where(:not([data-glass-reduce-transparency="true"], [data-glass-increase-contrast="true"])) {
+  --settings-choice-border: rgb(255 255 255 / 43%);
+  --settings-choice-glint: rgb(255 255 255 / 69%);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-border-style="clear-glass"] {
+    --settings-choice-border: #a5a5a5;
+    --settings-choice-glint: var(--settings-choice-border);
+  }
+}
 .settings-choice-card {
   position: relative;
   display: grid;
@@ -76,13 +103,15 @@
   min-block-size: 40px;
   gap: 7px;
   padding: 7px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--settings-choice-border, var(--line));
+  border-block-start-color: var(--settings-choice-glint, var(--settings-choice-border, var(--line)));
   border-radius: 8px;
   background: var(--bg);
   color: var(--muted);
 }
 .settings-choice:hover .settings-choice-card {
-  border-color: var(--rim, var(--muted));
+  border-color: var(--settings-choice-border, var(--rim, var(--muted)));
+  border-block-start-color: var(--settings-choice-glint, var(--settings-choice-border, var(--rim, var(--muted))));
   background: var(--raised);
   color: var(--text);
 }
@@ -195,15 +224,24 @@
   border: 1px solid var(--sample-edge, var(--amber));
   background: var(--sample-fill, var(--raised));
 }
-.settings-choices--color [data-value="slate"] { --sample-fill: #25313d; --sample-edge: #96a6ba; }
-.settings-choices--color [data-value="ocean"] { --sample-fill: #123e59; --sample-edge: #83d4ff; }
-.settings-choices--color [data-value="forest"] { --sample-fill: #184333; --sample-edge: #9cdec0; }
-.settings-choices--color [data-value="violet"] { --sample-fill: #413259; --sample-edge: #d2b6ff; }
-.settings-choices--color [data-value="amber"] { --sample-fill: #503a17; --sample-edge: #f5ce82; }
-.settings-choices--color [data-value="rose"] { --sample-fill: #522c3d; --sample-edge: #f4b7d0; }
+:is(.settings-choices--color, .settings-choices--border) [data-value="slate"] { --sample-fill: #25313d; --sample-edge: var(--settings-edge-slate); }
+:is(.settings-choices--color, .settings-choices--border) [data-value="ocean"] { --sample-fill: #123e59; --sample-edge: var(--settings-edge-ocean); }
+:is(.settings-choices--color, .settings-choices--border) [data-value="forest"] { --sample-fill: #184333; --sample-edge: var(--settings-edge-forest); }
+:is(.settings-choices--color, .settings-choices--border) [data-value="violet"] { --sample-fill: #413259; --sample-edge: var(--settings-edge-violet); }
+:is(.settings-choices--color, .settings-choices--border) [data-value="amber"] { --sample-fill: #503a17; --sample-edge: var(--settings-edge-amber); }
+:is(.settings-choices--color, .settings-choices--border) [data-value="rose"] { --sample-fill: #522c3d; --sample-edge: var(--settings-edge-rose); }
 .settings-choices--color [data-value="clear-glass"] {
   --sample-fill: linear-gradient(142deg, #272727 18%, #7b7b7b 48%, #3d3d3d 52%, #191919 82%);
   --sample-edge: #a5a5a5;
+}
+.settings-choices--border .settings-preview {
+  block-size: 28px;
+  border: 2px solid var(--sample-edge, var(--line));
+  background: var(--bg);
+}
+.settings-choices--border [data-value="clear-glass"] .settings-preview {
+  border-color: rgb(255 255 255 / 43%);
+  border-block-start-color: rgb(255 255 255 / 69%);
 }
 .settings-toggle {
   display: flex;

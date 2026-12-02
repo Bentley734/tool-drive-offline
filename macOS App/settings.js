@@ -123,7 +123,8 @@
     ['search-appearance', 'Search fields', 'color'],
     ['selection-appearance', 'Drop-down boxes', 'color'],
     ['table-appearance', 'Table background', 'color'],
-    ['panel-appearance', 'Panel color', 'color']
+    ['panel-appearance', 'Panel color', 'color'],
+    ['border-appearance', 'Option border color', 'border']
   ]);
   if(document.getElementById('windows-layout'))addSection('Display', [
     ['windows-layout', 'Show list', 'option'],

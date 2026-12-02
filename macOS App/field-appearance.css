@@ -79,7 +79,7 @@
 
 /* Panel color tints surface backgrounds. The archive rows and the search
    and selection fields keep their own colors. */
-:root[data-panel-style]:not([data-panel-style="theme"]) {
+:root[data-panel-style]:where(:not([data-panel-style="theme"])) {
   --panel-deep:var(--panel-color);
   --panel-stroke:var(--panel-edge);
   --panel-pane:var(--panel-deep);
@@ -93,23 +93,48 @@
 :root[data-panel-style="rose"] { --panel-color:#522c3d; --panel-edge:#f4b7d0; }
 
 @supports (background:color-mix(in srgb, black, white)) {
-  :root[data-panel-style]:not([data-panel-style="theme"]) {
+  :root[data-panel-style]:where(:not([data-panel-style="theme"])) {
     --panel-deep:color-mix(in srgb, var(--panel-color) 67%, #101215);
     --panel-stroke:color-mix(in srgb, var(--panel-color) 66%, var(--panel-edge));
   }
-  :root[data-panel-style]:not([data-panel-style="theme"]):where([data-theme="liquid-glass"][data-liquid-glass="true"]) {
+  :root[data-panel-style]:where(:not([data-panel-style="theme"], [data-panel-style="clear-glass"])[data-theme="liquid-glass"][data-liquid-glass="true"]) {
     --panel-pane:color-mix(in srgb, var(--panel-deep) 90%, transparent);
     --panel-card:color-mix(in srgb, var(--panel-color) 94%, transparent);
+  }
+}
+:root[data-panel-style="clear-glass"] {
+  --panel-color:#262626;
+  --panel-deep:#1a1a1a;
+  --panel-edge:#b8b8b8;
+  --panel-stroke:#777;
+  --panel-backdrop:none;
+  --panel-shine:none;
+  --panel-reflection:none;
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  :root[data-panel-style="clear-glass"] {
+    --panel-pane:rgb(0 0 0 / 26%);
+    --panel-card:rgb(255 255 255 / 8%);
+    --panel-stroke:rgb(255 255 255 / 30%);
+    --panel-backdrop:blur(18px) brightness(.35);
+    --panel-shine:inset 0 1px rgb(255 255 255 / 16%);
+    --panel-reflection:linear-gradient(145deg, rgb(255 255 255 / 7%), transparent 48%);
   }
 }
 :root[data-panel-style]:not([data-panel-style="theme"]):is([data-glass-reduce-transparency="true"],[data-glass-increase-contrast="true"]) {
   --panel-pane:var(--panel-deep);
   --panel-card:var(--panel-color);
+  --panel-backdrop:none;
+  --panel-shine:none;
+  --panel-reflection:none;
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   :root[data-panel-style]:not([data-panel-style="theme"]) {
     --panel-pane:var(--panel-deep);
     --panel-card:var(--panel-color);
+    --panel-backdrop:none;
+    --panel-shine:none;
+    --panel-reflection:none;
   }
 }
 
@@ -153,7 +178,8 @@
   background-color:var(--panel-card);
   border-color:var(--panel-stroke);
 }
-:root[data-panel-style]:not([data-panel-style="theme"]):where(:not([data-liquid-glass="true"])) :is(.mac-player, .mac-tracklist-panel, .mac-player-tracks, #mac-eq-panel) {
+:root[data-panel-style]:not([data-panel-style="theme"]):where(:not([data-liquid-glass="true"])) :is(.mac-tracklist-panel, .mac-player-tracks, #mac-eq-panel),
+:root[data-panel-style]:not([data-panel-style="theme"]):where(:not([data-liquid-glass="true"], [data-panel-style="clear-glass"])) .mac-player {
   background-color:var(--panel-pane);
   border-color:var(--panel-stroke);
 }
@@ -170,4 +196,53 @@
 :root[data-panel-style]:not([data-panel-style="theme"])[data-liquid-glass="true"][data-native-glass="false"] .topbar {
   background-color:var(--panel-pane);
   border-color:var(--panel-stroke);
+}
+
+/* Filter the backdrop once per pane. Nested cards use a light reflection
+   over the same surface, so the archive field and table palettes stay separate. */
+:root[data-panel-style="clear-glass"] :is(
+  .catalog-stats, .catalog-tabs, .filters, .mobile-filter-toggle, .footer, .settings-section,
+  dialog, #library-dialog, #plex-dialog, .dialog-top, .empty, .manual-copy,
+  #song-explorer, #recording-coverage, .studio-surface, .studio-browse,
+  #discovery-picks .discovery-pick, #mac-eq-panel, .mac-tracklist-panel, .visualizer-toolbar
+),
+:root[data-panel-style="clear-glass"]:where(:not([data-table-style="clear-glass"])) .results,
+:root[data-panel-style="clear-glass"][data-liquid-glass="true"][data-native-glass="false"] .topbar {
+  --muted:#d6d6d6;
+  --faint:#c8c8c8;
+  -webkit-backdrop-filter:var(--panel-backdrop);
+  backdrop-filter:var(--panel-backdrop);
+  box-shadow:var(--panel-shine);
+}
+:root[data-panel-style="clear-glass"] #discovery-picks .discovery-pick {
+  background:var(--panel-reflection), var(--panel-pane);
+}
+:root[data-panel-style="clear-glass"] #mac-player {
+  /* Keep the fixed side queue relative to the viewport. */
+  isolation:isolate;
+  background:transparent;
+  border-color:var(--panel-stroke);
+}
+:root[data-panel-style="clear-glass"] #mac-player::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:0;
+  pointer-events:none;
+  background:var(--panel-reflection), var(--panel-pane);
+  -webkit-backdrop-filter:var(--panel-backdrop);
+  backdrop-filter:var(--panel-backdrop);
+  box-shadow:var(--panel-shine);
+}
+:root[data-panel-style="clear-glass"][data-liquid-glass="true"] :is(
+  .topbar, .mac-player, .mac-tracklist-panel, #mac-eq-panel, .visualizer-toolbar
+) {
+  --glass-shine:var(--panel-reflection);
+  --glass-blur:var(--panel-backdrop);
+  --glass-edge:var(--panel-stroke);
+  --glass-line:var(--panel-stroke);
+  --glass-shadow:var(--panel-shine);
+}
+:root[data-panel-style="clear-glass"] .field input[type="number"] {
+  background-color:var(--panel-card);
 }

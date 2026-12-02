@@ -2,24 +2,23 @@
 (() => {
   const root=document.documentElement, host=window.toolMac, windows=window.toolWindows;
   const choices=[['theme','Follow theme'],['slate','Slate'],['ocean','Ocean blue'],['forest','Forest green'],['violet','Violet'],['amber','Amber'],['rose','Rose']];
+  if(!windows)choices.push(['clear-glass','Clear Liquid Glass']);
   const allowed=new Set(choices.map(x=>x[0]));
-  const validChoice=(kind,value)=>allowed.has(value)||(!windows&&kind!=='panel'&&value==='clear-glass');
   const picks=Object.create(null);
   const group=document.getElementById('settings-source-controls');
-  for(const [kind,label] of [['search','Search fields'],['selection','Drop-down boxes'],['table','Table background'],['panel','Panel color']]){
+  for(const [kind,label] of [['search','Search fields'],['selection','Drop-down boxes'],['table','Table background'],['panel','Panel color'],['border','Option border color']]){
     const wrap=document.createElement('div');wrap.className='theme-picker';
     const caption=document.createElement('label');caption.htmlFor=kind+'-appearance';caption.textContent=label;
     const picker=document.createElement('select');picker.id=caption.htmlFor;
-    const options=validChoice(kind,'clear-glass')?[...choices,['clear-glass','Clear Liquid Glass']]:choices;
-    for(const [value,title] of options){const option=document.createElement('option');option.value=value;option.textContent=title;picker.append(option);}
+    for(const [value,title] of choices){const option=document.createElement('option');option.value=value;option.textContent=title;picker.append(option);}
     wrap.append(caption,picker);group.append(wrap);picks[kind]=picker;
     const saved=windows?.preferences[kind+'Style'] ?? host?.[kind+'Style'];
-    const value=validChoice(kind,saved)?saved:'theme';
+    const value=allowed.has(saved)?saved:'theme';
     root.dataset[kind+'Style']=value;picker.value=value;
     picker.addEventListener('change',()=>window.setFieldAppearance(kind,picker.value));
   }
   window.setFieldAppearance=(kind,value)=>{
-    if(!picks[kind]||!validChoice(kind,value))return;
+    if(!picks[kind]||!allowed.has(value))return;
     root.dataset[kind+'Style']=value;picks[kind].value=value;
     if(windows)windows.remember({[kind+'Style']:value});
     else host?.fieldAppearance?.({action:'style',kind,value});

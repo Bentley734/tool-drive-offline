@@ -12,7 +12,7 @@ function run(windows=false,saved={},surfaces=[]){
   vm.runInNewContext(source,context);
   return {root,map,messages,window,frames,document,context,resizes};
 }
-const mac=run(false,{searchStyle:'violet',selectionStyle:'ocean',tableStyle:'forest',panelStyle:'amber'});
+const mac=run(false,{searchStyle:'violet',selectionStyle:'ocean',tableStyle:'forest',panelStyle:'amber',borderStyle:'slate'});
 assert.equal(mac.root.dataset.searchStyle,'violet');assert.equal(mac.root.dataset.selectionStyle,'ocean');
 assert.ok(mac.map['search-appearance'].options.some(o=>o.value==='clear-glass'));
 mac.window.setFieldAppearance('search','rose');assert.equal(mac.root.dataset.selectionStyle,'ocean');assert.equal(mac.messages.at(-1).value,'rose');
@@ -23,21 +23,33 @@ assert.equal(mac.root.dataset.searchStyle,'rose');
 assert.equal(mac.root.dataset.selectionStyle,'ocean');
 assert.equal(mac.root.dataset.tableStyle,'clear-glass');
 assert.equal(mac.root.dataset.panelStyle,'amber');
-assert.deepEqual(mac.map['panel-appearance'].options.map(o=>o.value),['theme','slate','ocean','forest','violet','amber','rose']);
+const macColors=['theme','slate','ocean','forest','violet','amber','rose','clear-glass'];
+assert.deepEqual(mac.map['panel-appearance'].options.map(o=>o.value),macColors);
+assert.deepEqual(mac.map['border-appearance'].options.map(o=>o.value),macColors);
 mac.window.setFieldAppearance('panel','violet');
 assert.deepEqual({...mac.messages.at(-1)},{action:'style',kind:'panel',value:'violet'});
 assert.equal(mac.root.dataset.searchStyle,'rose');
 assert.equal(mac.root.dataset.selectionStyle,'ocean');
 assert.equal(mac.root.dataset.tableStyle,'clear-glass');
 mac.window.setFieldAppearance('panel','clear-glass');
-assert.equal(mac.root.dataset.panelStyle,'violet');
+assert.deepEqual({...mac.messages.at(-1)},{action:'style',kind:'panel',value:'clear-glass'});
+assert.equal(mac.root.dataset.panelStyle,'clear-glass');
+assert.equal(mac.root.dataset.borderStyle,'slate');
+mac.window.setFieldAppearance('border','clear-glass');
+assert.deepEqual({...mac.messages.at(-1)},{action:'style',kind:'border',value:'clear-glass'});
+assert.equal(mac.root.dataset.borderStyle,'clear-glass');
+assert.equal(mac.root.dataset.panelStyle,'clear-glass');
+assert.equal(mac.root.dataset.tableStyle,'clear-glass');
 mac.window.setFieldAppearance('panel','theme');
 assert.equal(mac.root.dataset.panelStyle,'theme');
-assert.equal(run(false,{panelStyle:'clear-glass'}).root.dataset.panelStyle,'theme');
+assert.equal(mac.root.dataset.borderStyle,'clear-glass');
+const macRestored=run(false,{panelStyle:'clear-glass',borderStyle:'clear-glass'});
+assert.equal(macRestored.map['panel-appearance'].value,'clear-glass');
+assert.equal(macRestored.map['border-appearance'].value,'clear-glass');
 mac.window.setFieldAppearance('selection','invalid');assert.equal(mac.root.dataset.selectionStyle,'ocean');
 assert.equal(run(false,{searchStyle:'invalid'}).root.dataset.searchStyle,'theme');
 assert.equal(run(false,{tableStyle:'invalid'}).root.dataset.tableStyle,'theme');
-const win=run(true,{searchStyle:'forest',panelStyle:'slate'});
+const win=run(true,{searchStyle:'forest',panelStyle:'slate',borderStyle:'violet'});
 assert.ok(!win.map['search-appearance'].options.some(o=>o.value==='clear-glass'));
 win.window.setFieldAppearance('selection','amber');assert.equal(win.messages.at(-1).selectionStyle,'amber');
 win.window.setFieldAppearance('search','clear-glass');assert.equal(win.root.dataset.searchStyle,'forest');
@@ -51,6 +63,15 @@ assert.equal(win.root.dataset.panelStyle,'rose');
 assert.equal(win.root.dataset.tableStyle,'ocean');
 assert.equal(win.root.dataset.searchStyle,'forest');
 assert.equal(win.root.dataset.selectionStyle,'amber');
+for(const kind of ['panel','border']){
+  assert.deepEqual(win.map[kind+'-appearance'].options.map(o=>o.value),macColors.slice(0,-1));
+  const previous=win.root.dataset[kind+'Style'];
+  win.window.setFieldAppearance(kind,'clear-glass');assert.equal(win.root.dataset[kind+'Style'],previous);
+}
+win.window.setFieldAppearance('border','ocean');
+assert.equal(win.messages.at(-1).borderStyle,'ocean');
+assert.equal(win.root.dataset.borderStyle,'ocean');
+assert.equal(win.root.dataset.panelStyle,'rose');
 const rect=(x,y,width,height)=>({x,y,left:x,top:y,right:x+width,bottom:y+height,width,height});
 const surface=(position,frame)=>({
  position,frame,children:[],animations:[],contains(el){return this.children.includes(el);},
@@ -125,6 +146,6 @@ for(const rgb of ['25313d','123e59','184333','413259','503a17','522c3d']){
  const luminance=[0,2,4].map(i=>parseInt(rgb.slice(i,i+2),16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((sum,c,i)=>sum+c*[.2126,.7152,.0722][i],0);
  assert.ok(1.05/(luminance+.05)>=7,rgb+' text contrast');
 }
-console.log('PASS appearance: saved values, independent field, table and panel colors, validation, Apple-only clear options and palette contrast');
+console.log('PASS appearance: saved values, independent field, table, panel and border colors, validation, Apple-only clear options and palette contrast');
 console.log('PASS native field visibility: player and sticky header overlap, closed disclosures, dialog ownership, and animated drawer geometry');
 console.log('PASS explicit native layout refresh without animation frames');
