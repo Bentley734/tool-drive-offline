@@ -17,9 +17,14 @@
     return node;
   }
 
-  function preview(type, value) {
+  function preview(type, option) {
+    const value = option.value;
     const frame = element('span', 'settings-preview');
     frame.setAttribute('aria-hidden', 'true');
+    if(type === 'tab-text'){
+      frame.textContent = 'Aa';
+      frame.style.setProperty('--tab-text-sample', option.dataset.textColor);
+    }
     if(type === 'logo'){
       const symbolID = value === 'classic' ? 'tool-logo' : 'tool-logo-' + value;
       const symbol = document.getElementById(symbolID);
@@ -111,7 +116,7 @@
           const radio = element('input');
           radio.type = 'radio'; radio.name = 'setting-' + id; radio.value = option.value;
           const card = element('span', 'settings-choice-card');
-          if(type !== 'option')card.append(preview(type, option.value));
+          if(type !== 'option')card.append(preview(type, option));
           card.append(element('span', 'settings-choice-label', option.textContent));
           label.append(radio, card);
           radio.addEventListener('change', () => {
@@ -189,7 +194,9 @@
     ['table-appearance', 'Table background', 'color'],
     ['panel-appearance', 'Panel color', 'color'],
     ['border-appearance', 'Option border color', 'border'],
-    ['option-appearance', 'Option background color', 'color']
+    ['option-appearance', 'Option background color', 'color'],
+    ['unselectedTabText-appearance', 'Unselected tab text color', 'tab-text'],
+    ['selectedTabText-appearance', 'Selected tab text color', 'tab-text']
   ]);
   if(document.getElementById('windows-layout'))addSection('Display', [
     ['windows-layout', 'Show list', 'option'],

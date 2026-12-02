@@ -195,6 +195,11 @@ extension AppDelegate {
             setCatalogPanelColor(value)
             return
         }
+        if action == "style", let kind = payload["kind"] as? String,
+           let tab = CatalogTabTextColor(rawValue: kind), let value = payload["value"] as? String {
+            tab.set(value)
+            return
+        }
         if payload["action"] as? String == "style", let kind = payload["kind"] as? String,
            ["search", "selection", "rating", "table", "border", "option"].contains(kind), let value = payload["value"] as? String,
            CatalogPanelColor.supports(value) {

@@ -1,4 +1,4 @@
-# iTool 3.0.19 roadmap
+# iTool 3.0.20 roadmap
 
 The checklist includes released and in-development work. Preserve existing
 icons, alternate icon choices, selected icon, identities, credentials and user files.

@@ -28,6 +28,10 @@ previews. **Option background color** changes the fill inside those outlines.
 Each has its own saved choice, preview, and **Follow theme** option. Selected
 and keyboard-focused tiles keep their theme indicators.
 
+**Selected tab text color** and **Unselected tab text color** independently color
+the catalog tab labels on Mac and Windows. Both groups offer live previews,
+including White, OLED Black, and **Follow theme**.
+
 On Mac and Windows, select **Liquid Glass** under **Settings → Appearance → Theme**.
 The **Theme transparency** slider adjusts the theme's default glass surfaces
 and remembers its value when you switch themes or reopen iTool. The default

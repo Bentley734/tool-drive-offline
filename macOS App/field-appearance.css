@@ -301,3 +301,18 @@
     --rating-backdrop:none;
   }
 }
+.catalog-tabs > button[role="tab"][aria-selected="false"] {
+  color: var(--unselected-tab-text, var(--muted));
+}
+.catalog-tabs > button[role="tab"][aria-selected="false"]:hover {
+  color: var(--unselected-tab-text, var(--text));
+}
+.catalog-tabs > button[role="tab"][aria-selected="true"] {
+  color: var(--selected-tab-text, var(--amber));
+}
+/* Keep black lettering readable against dark panels without changing tab fills. */
+:root[data-unselected-tab-text-style="oled-black"] .catalog-tabs > button[role="tab"][aria-selected="false"],
+:root[data-selected-tab-text-style="oled-black"] .catalog-tabs > button[role="tab"][aria-selected="true"],
+.settings-choices--tab-text [data-value="oled-black"] .settings-preview {
+  text-shadow: -1px 0 #ededed, 1px 0 #ededed, 0 -1px #ededed, 0 1px #ededed;
+}

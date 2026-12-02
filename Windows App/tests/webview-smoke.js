@@ -274,6 +274,18 @@ function(phase) {
       select('panel-appearance','violet');
       expect(root.dataset.panelStyle === 'violet' && root.dataset.tableStyle === 'ocean' &&
         getComputedStyle(id('archive-tab').parentElement).backgroundColor !== tabBackground, 'Panel color recolors tabs independently');
+      const selectedTabFill = getComputedStyle(id('settings-tab')).backgroundColor;
+      select('selectedTabText-appearance','violet');
+      select('unselectedTabText-appearance','white');
+      expect(getComputedStyle(id('settings-tab')).color==='rgb(210, 182, 255)' &&
+        getComputedStyle(id('archive-tab')).color==='rgb(255, 255, 255)' &&
+        getComputedStyle(id('settings-tab')).backgroundColor===selectedTabFill &&
+        getComputedStyle(tile('selectedTabText-appearance','violet').nextElementSibling.querySelector('.settings-preview')).color==='rgb(210, 182, 255)',
+        'Tab text colors and swatches are independent of tab fill');
+      id('archive-tab').click();
+      expect(getComputedStyle(id('archive-tab')).color==='rgb(210, 182, 255)' &&
+        getComputedStyle(id('settings-tab')).color==='rgb(255, 255, 255)', 'Tab text color follows selection');
+      id('settings-tab').click();
       expect(root.dataset.ratingStyle === 'theme', 'Default minimum rating box color');
       select('rating-appearance','forest');
       expect(root.dataset.ratingStyle === 'forest' && root.dataset.panelStyle === 'violet', 'Minimum rating color is independent of the panel');
@@ -316,6 +328,9 @@ function(phase) {
         'Theme transparency is restored on relaunch and hidden on the standard theme');
       expect(tile('table-appearance','ocean').checked && root.dataset.tableStyle === 'ocean', 'Restored table background');
       expect(tile('panel-appearance','violet').checked && root.dataset.panelStyle === 'violet', 'Restored panel color');
+      expect(tile('selectedTabText-appearance','violet').checked && tile('unselectedTabText-appearance','white').checked &&
+        getComputedStyle(id('settings-tab')).color==='rgb(210, 182, 255)' && getComputedStyle(id('archive-tab')).color==='rgb(255, 255, 255)',
+        'Restored both tab text colors after relaunch and theme change');
       expect(tile('border-appearance','violet').checked && root.dataset.borderStyle === 'violet', 'Restored option border color');
       expect(tile('option-appearance','forest').checked && root.dataset.optionStyle === 'forest', 'Restored option background color');
       expect(tile('rating-appearance','forest').checked && root.dataset.ratingStyle === 'forest', 'Restored minimum rating box color');

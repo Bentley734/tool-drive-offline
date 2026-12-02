@@ -1,4 +1,4 @@
-# iTool 3.0.19
+# iTool 3.0.20
 
 On Mac and Windows, open **History** to opt in to on-device listening history.
 View recent live and studio tracks, see listening totals, export a JSON copy,
