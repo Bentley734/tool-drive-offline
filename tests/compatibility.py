@@ -64,11 +64,25 @@ for platform in ['iOS App', 'tvOS App']:
         current_project = current_project.replace(file_id + ', ', '').replace(build_id + ', ', '')
     current_project = re.sub(r'objects = \{\n+', 'objects = {\n', current_project, count=1)
     assert scrub(current_project) == scrub(baseline(str(project.relative_to(root))).decode()), project
-# Existing credential stores/download manifests/update verification are untouched.
-for path in ['macOS App/Updates.swift', 'macOS App/UpdateController.swift', 'macOS App/install-update.sh',
-             'macOS App/LibraryController.swift', 'iOS App/App/MobileLibrary.swift',
-             'Windows App/AppUpdates.cs', 'Windows App/WindowsMediaLibrary.cs']:
+# Existing credential stores, download manifests and release verification are untouched.
+for path in ['macOS App/Updates.swift', 'macOS App/LibraryController.swift', 'iOS App/App/MobileLibrary.swift',
+             'Windows App/WindowsMediaLibrary.cs']:
     assert (root / path).read_bytes() == baseline(path), path
+mac_update = 'macOS App/UpdateController.swift'
+def without_helper_launch(source):
+    start = source.index(b'            let process = Process()')
+    end = source.index(b'            process.standardInput', start)
+    return source[:start] + source[end:]
+assert without_helper_launch((root / mac_update).read_bytes()) == without_helper_launch(baseline(mac_update)), mac_update
+win_update = 'Windows App/AppUpdates.cs'
+old_update, new_update = baseline(win_update), (root / win_update).read_bytes()
+def update_checks(source):
+    start = source.index(b'        private static async Task<string> FetchMetadataAsync(')
+    end = source.index(b'        private static void StartUpdatedApp(', start)
+    return source[start:end]
+assert update_checks(new_update) == update_checks(old_update), win_update
+update_identity = rb'private const string (?:ApiUrl|ProjectUrl|AssetName) = "[^"]+";'
+assert re.findall(update_identity, new_update) == re.findall(update_identity, old_update), win_update
 # Live Plex routing adds studio dispatch/reset only; credentials and all live behavior remain unchanged.
 win_plex = 'Windows App/WindowsMediaPlex.cs'
 current = (root / win_plex).read_text()
@@ -77,6 +91,7 @@ current = current.replace('                else if (action == "connect")\n      
 current = current.replace('                    ResetStudio();\n', '')
 current = current.replace('                    var studioPreferences = plexPrefs.Where(kv => kv.Key.StartsWith("studio.", StringComparison.Ordinal)).ToArray();\n', '')
 current = current.replace('                    foreach (var kv in studioPreferences) plexPrefs[kv.Key] = kv.Value;\n', '')
+current = current.replace('                StudioState();\n', '')
 assert current.encode() == baseline(win_plex), 'Live Windows Plex and credential implementation'
 plex_path = 'macOS App/PlexService.swift'
 assert baseline(plex_path).split(b'final class PlexService')[0] == (root / plex_path).read_bytes().split(b'final class PlexService')[0], 'Apple credential store and live parser'

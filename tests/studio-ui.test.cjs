@@ -5,7 +5,10 @@ const read=relative=>fs.readFileSync(path.join(root,relative),'utf8');
 const elements=new Map();
 function element(id){if(!elements.has(id))elements.set(id,{id,innerHTML:'',textContent:'',value:'',disabled:false,events:{},setAttribute(){},append(x){this.child=x},addEventListener(n,f){this.events[n]=f},showModal(){this.open=true},close(){this.open=false;this.events.close?.()},focus(){this.focused=true}});return elements.get(id);}
 const messages=[];
-const context={window:{windowsMedia:{send:(channel,body)=>messages.push({channel,body})}},document:{getElementById:element,createElement:()=>element('button'),querySelector:()=>element('toolbar')}};
+const documentEvents={};
+const context={window:{windowsMedia:{send:(channel,body)=>messages.push({channel,body})}},document:{
+  getElementById:element,querySelectorAll:()=>[],addEventListener(name,callback){documentEvents[name]=callback;}
+}};
 vm.runInNewContext(read('macOS App/studio.js'),context);
 const state={servers:[{id:'server',name:'Music'}],libraries:[{id:'2',name:'Albums'}],serverId:'server',libraryId:'2',editions:[
 {id:'1',originalTitle:'Salival (HDCD)',canonical:'Salival',preferred:true},
@@ -18,7 +21,7 @@ context.window.macStudioState(state);
 assert.match(element('studio-albums').innerHTML,/Salival · Special release/);
 assert.match(element('studio-albums').innerHTML,/2 editions/);
 assert.match(element('studio-albums').innerHTML,/data-shuffle="true"[^>]*>Shuffle tracks/);
-element('studio-dialog').events.click({target:{closest:()=>({disabled:false,dataset:{studioAction:'Play',id:'3',shuffle:'true'}})}});
+element('studio-panel').events.click({target:{closest:()=>({disabled:false,dataset:{studioAction:'Play',id:'3',shuffle:'true'}})}});
 assert.equal(messages.at(-1).body.shuffle,true);assert.equal(messages.at(-1).body.action,'studioPlay');
 assert.match(element('studio-albums').innerHTML,/data-id="3"[^>]*>Play preferred edition/);
 assert.match(element('studio-albums').innerHTML,/Ænima &lt;script&gt;/);
@@ -31,10 +34,27 @@ assert.match(element('studio-tracks').innerHTML,/24 bit · 96 kHz/);
 assert.match(element('studio-tracks').innerHTML,/Unknown duration/);
 assert.match(element('studio-tracks').innerHTML,/data-track-id="502"/);
 assert.match(element('studio-detail-summary').textContent,/some durations unavailable/);
-context.document.querySelectorAll=()=>[{dataset:{group:'Ænima'}}];
+assert.equal(element('studio-absent-control').hidden,true);
+assert.doesNotMatch(element('studio-albums').innerHTML,/Absent from this scan/);
+context.window.macStudioState({...state,connected:true,scanComplete:true});
+assert.equal(element('studio-connect').hidden,true);
+assert.equal(element('studio-absent-control').hidden,false);
+assert.match(element('studio-albums').innerHTML,/data-studio-absent[^>]*hidden><h3>Undertow/);
+const fixtureCards=[['Ænima PBTHAL','data-studio-album'],['Salival','data-studio-album'],['Lateralus','data-studio-absent']].map(([label,kind])=>({
+  dataset:{studioSearch:label},hasAttribute:name=>name===kind
+}));
+context.document.querySelectorAll=selector=>selector==='#studio-panel [data-studio-search]'?fixtureCards:[];
+element('studio-query').value='aenima pbthal';element('studio-query').events.input();
+assert.deepEqual(fixtureCards.map(card=>card.hidden),[false,true,true]);
+assert.equal(element('studio-filter-status').textContent,'1 Plex release matches');
+element('studio-query').value='';element('studio-show-absent').checked=true;element('studio-show-absent').events.change();
+assert.deepEqual(fixtureCards.map(card=>card.hidden),[false,false,false]);
+context.window.macStudioState({...state,editions:[],scanComplete:true});
+assert.match(element('studio-albums').innerHTML,/data-studio-absent/,'An empty completed scan can report absence');
+context.document.querySelectorAll=selector=>selector==='#studio-albums details[open]'?[{dataset:{group:'Ænima'}}]:[];
 context.window.macStudioState({...state,message:'Updated state'});
 assert.match(element('studio-albums').innerHTML, /data-group="Ænima" open/);
-element('studio-dialog').events.click({target:{closest:()=>({disabled:false,dataset:{studioAction:'Play',id:'3',index:'1',trackId:'502'}})}});
+element('studio-panel').events.click({target:{closest:()=>({disabled:false,dataset:{studioAction:'Play',id:'3',index:'1',trackId:'502'}})}});
 assert.equal(messages.at(-1).body.trackIndex,1);assert.equal(messages.at(-1).body.trackId,'502');
 context.window.macStudioState({...state,editions:[]});
 assert.equal(element('studio-detail').hidden,true);assert.equal(element('studio-tracks').innerHTML,'');
@@ -43,9 +63,13 @@ context.window.macStudioState({...state,busy:true});
 assert.equal(element('studio-refresh').disabled,true);
 assert.equal(element('studio-server').disabled,true);
 assert.match(element('studio-manual').innerHTML,/disabled/);
-element('button').events.click();assert.equal(messages.at(-1).body.action,'studioStatus');
+element('studio-panel').hidden=false;documentEvents.catalogtabchange();
+assert.equal(messages.at(-1).body.action,'studioStatus');
+const entered=messages.length;documentEvents.catalogtabchange();assert.equal(messages.length,entered,'Status sent once per entry');
 element('studio-refresh').events.click();assert.equal(messages.at(-1).body.action,'studioRefresh');
-element('studio-dialog').events.close();assert.equal(messages.at(-1).body.action,'studioCancel');
+element('studio-panel').hidden=true;documentEvents.catalogtabchange();
+assert.equal(messages.at(-1).body.action,'studioCancel');
+assert.ok(!messages.some(message=>message.body.action==='studioCancelDownload'),'Leaving the tab leaves downloads running');
 const offlineID='a'.repeat(64);
 const offlineState={...state,offlineSupported:true,offlineBudgetGiB:5,offlineStoredBytes:2048,offlineBusy:false,offlineEntries:[{id:offlineID,title:'Ænima <copy>',originalTitle:'Ænima (pbthal)',tracks:2,bytes:2048,available:true}]};
 context.window.macStudioState(offlineState);
@@ -56,14 +80,14 @@ element('studio-offline-budget').value='10';element('studio-offline-budget').eve
 assert.equal(messages.at(-1).body.action,'studioBudget');assert.equal(messages.at(-1).body.budgetGiB,10);
 assert.match(element('studio-offline-list').innerHTML,/Ænima &lt;copy&gt;/);
 assert.match(element('studio-offline-list').innerHTML,/Shuffle offline tracks/);
-element('studio-dialog').events.click({target:{closest:()=>({disabled:false,dataset:{studioAction:'PlayOffline',id:offlineID,shuffle:'true'}})}});
+element('studio-panel').events.click({target:{closest:()=>({disabled:false,dataset:{studioAction:'PlayOffline',id:offlineID,shuffle:'true'}})}});
 assert.equal(messages.at(-1).body.shuffle,true);assert.equal(messages.at(-1).body.action,'studioPlayOffline');
 assert.match(element('studio-albums').innerHTML,/Save offline/);
 const beforeRemove=messages.length;
-element('studio-dialog').events.click({target:{closest:()=>({disabled:false,dataset:{studioAction:'AskRemoveOffline',id:offlineID}})}});
+element('studio-panel').events.click({target:{closest:()=>({disabled:false,dataset:{studioAction:'AskRemoveOffline',id:offlineID}})}});
 assert.equal(element('studio-remove-dialog').open,true);assert.equal(messages.length,beforeRemove);
 element('studio-remove-cancel').events.click();assert.equal(messages.length,beforeRemove);
-element('studio-dialog').events.click({target:{closest:()=>({disabled:false,dataset:{studioAction:'AskRemoveOffline',id:offlineID}})}});
+element('studio-panel').events.click({target:{closest:()=>({disabled:false,dataset:{studioAction:'AskRemoveOffline',id:offlineID}})}});
 element('studio-remove-confirm').events.click();assert.equal(messages.at(-1).body.action,'studioRemoveOffline');assert.equal(messages.at(-1).body.editionId,offlineID);
 context.window.macStudioState({...offlineState,busy:true,offlineBusy:true,offlineCanCancel:true,offlineProgress:.25});
 const unchanged=element('studio-albums').innerHTML;
@@ -82,7 +106,7 @@ context.window.macStudioArtworkState({references:{[onlineRef]:coverID,['offline:
 assert.match(artworkNodes[0].innerHTML,/Replace local cover/);
 assert.match(artworkNodes[0].innerHTML,/Cover &lt;script&gt;.png/);
 assert.match(artworkNodes[1].innerHTML,/data:image\/jpeg;base64,/);
-element('studio-dialog').events.click({target:{closest:()=>({disabled:false,dataset:{studioAction:'ArtworkChoose',scopeId:coverID}})}});
+element('studio-panel').events.click({target:{closest:()=>({disabled:false,dataset:{studioAction:'ArtworkChoose',scopeId:coverID}})}});
 assert.equal(messages.at(-1).body.scopeId,coverID);assert.equal(messages.at(-1).body.action,'studioArtworkChoose');
 artworkNodes[0].dataset.artworkRef='online:other:9:Ænima';
 context.window.macStudioArtworkState({references:{[onlineRef]:coverID},covers:{[coverID]:{image:'data:image/jpeg;base64,/9j/2Q==',sourceName:'Cover.png'}}});

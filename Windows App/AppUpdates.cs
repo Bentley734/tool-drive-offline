@@ -33,6 +33,8 @@ namespace ToolDriveOffline
         private const string ApiUrl = "https://api.github.com/repos/Bentley734/tool-drive-offline/releases/latest";
         private const string ProjectUrl = "https://github.com/Bentley734/tool-drive-offline";
         private const string AssetName = "Tool.Drive.Offline.exe";
+        private const string UpdateLaunchToken = "ITOOL_UPDATE_LAUNCH_TOKEN";
+        private const string HealthyEventPrefix = @"Local\ToolDriveOffline.Update.Healthy.";
         private const int MaximumMetadataBytes = 2 * 1024 * 1024;
         private const long MaximumExecutableBytes = 64 * 1024 * 1024;
         private static readonly Regex TagPattern = new Regex(@"^v?(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?$", RegexOptions.CultureInvariant);
@@ -293,7 +295,8 @@ namespace ToolDriveOffline
                 }
                 RequireNoOtherInstance(manifest.Target, Process.GetCurrentProcess().Id);
                 // This hash is checked again immediately before each atomic replacement attempt.
-                InstallFilesCore(manifest.Target, manifest.Candidate, release, StartUpdatedApp, manifest.CurrentSha256);
+                InstallFilesCore(manifest.Target, manifest.Candidate, release,
+                    path => StartUpdatedApp(path, id), manifest.CurrentSha256, id, StagingRoot);
                 DeleteOwnFile(manifestPath);
             }
             catch (Exception error)
@@ -313,9 +316,10 @@ namespace ToolDriveOffline
         // Test seam: no process waiting, GUI, real profile paths, or implicit application launch.
         public static void InstallFiles(string target, string candidate, AppRelease release, Action<string> startProcess)
         {
-            InstallFilesCore(target, candidate, release, startProcess, FileHash(target));
+            InstallFilesCore(target, candidate, release, startProcess, FileHash(target), Guid.NewGuid().ToString("N"), null);
         }
-        private static void InstallFilesCore(string target, string candidate, AppRelease release, Action<string> startProcess, string expectedCurrentHash)
+        private static void InstallFilesCore(string target, string candidate, AppRelease release, Action<string> startProcess,
+            string expectedCurrentHash, string id, string cleanupDirectory)
         {
             if (startProcess == null) throw new ArgumentNullException("startProcess");
             ValidateRelease(release);
@@ -324,8 +328,8 @@ namespace ToolDriveOffline
             RequireTargetIdentity(target);
             if (Normalize(AssemblyName.GetAssemblyName(target).Version).CompareTo(Normalize(release.Version)) >= 0) throw new InvalidDataException("The installed executable is already this version or newer.");
             VerifyCandidate(candidate, release);
-            string incoming = target + ".update-" + Guid.NewGuid().ToString("N") + ".incoming";
-            string backup = target + ".update-" + Guid.NewGuid().ToString("N") + ".bak";
+            string incoming = target + ".update-" + id + ".incoming";
+            string backup = BackupPath(target, id);
             bool replaced = false;
             try
             {
@@ -344,7 +348,6 @@ namespace ToolDriveOffline
                 }
                 VerifyCandidate(target, release);
                 startProcess(target);
-                DeleteOwnFile(backup);
             }
             catch (Exception error)
             {
@@ -352,6 +355,8 @@ namespace ToolDriveOffline
                 {
                     try
                     {
+                        RejectReparsePath(backup, Path.GetDirectoryName(backup));
+                        if (!SameHash(FileHash(backup), expectedCurrentHash)) throw new IOException("The rollback backup no longer matched its original hash.");
                         if (File.Exists(target)) File.Replace(backup, target, null, true);
                         else File.Move(backup, target);
                         if (!SameHash(FileHash(target), expectedCurrentHash)) throw new IOException("The restored executable did not match its original hash.");
@@ -364,6 +369,110 @@ namespace ToolDriveOffline
                 throw;
             }
             finally { DeleteOwnFile(incoming); }
+            RetireBackup(target, id, expectedCurrentHash, release.Sha256, cleanupDirectory);
+        }
+
+        private static string BackupPath(string target, string id) { return target + ".update-" + id + ".bak"; }
+
+        // A cleanup receipt is written only after the replacement acknowledges startup.
+        // An interrupted or rolled-back transaction never authorizes later backup deletion.
+        private static void RetireBackup(string target, string id, string previousHash, string currentHash, string directory)
+        {
+            string receipt = null;
+            if (directory != null)
+            {
+                try
+                {
+                    RejectReparsePath(directory, directory);
+                    string path = Path.Combine(directory, "retired-" + id + ".json");
+                    var record = new RetiredBackup { Target = target, PreviousSha256 = previousHash, CurrentSha256 = currentHash };
+                    byte[] data = Encoding.UTF8.GetBytes(Serializer().Serialize(record));
+                    using (FileStream file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        file.Write(data, 0, data.Length);
+                        file.Flush(true);
+                    }
+                    receipt = path;
+                }
+                catch (IOException) { }
+                catch (InvalidDataException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            string backup = BackupPath(target, id);
+            for (int attempt = 0; attempt < 12; attempt++)
+            {
+                if (TryDeleteBackup(backup, previousHash))
+                {
+                    if (receipt != null) DeleteOwnFile(receipt);
+                    break;
+                }
+                if (attempt < 11) Thread.Sleep(250);
+            }
+        }
+
+        private static bool TryDeleteBackup(string backup, string expectedHash)
+        {
+            try
+            {
+                RejectReparsePath(backup, Path.GetDirectoryName(backup));
+                if ((File.GetAttributes(backup) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0) return false;
+                if (!SameHash(FileHash(backup), expectedHash)) return false;
+                File.Delete(backup);
+                return true;
+            }
+            catch (FileNotFoundException) { return true; }
+            catch (DirectoryNotFoundException) { return true; }
+            catch (IOException) { return false; }
+            catch (InvalidDataException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        private static void CleanupRetiredBackups(string target, string directory)
+        {
+            try
+            {
+                if (!Directory.Exists(directory)) return;
+                RejectReparsePath(directory, directory);
+                foreach (string path in Directory.EnumerateFiles(directory, "retired-*.json"))
+                {
+                    try
+                    {
+                        string name = Path.GetFileNameWithoutExtension(path);
+                        Guid id;
+                        if (!name.StartsWith("retired-", StringComparison.Ordinal) || !Guid.TryParseExact(name.Substring(8), "N", out id)) continue;
+                        RejectReparsePath(path, directory);
+                        if (new FileInfo(path).Length > 16384) continue;
+                        var record = Serializer().Deserialize<RetiredBackup>(File.ReadAllText(path, new UTF8Encoding(false, true)));
+                        if (record == null || String.IsNullOrEmpty(record.Target) || !SamePath(record.Target, target) ||
+                            !HashPattern.IsMatch(record.CurrentSha256 ?? "") || !HashPattern.IsMatch(record.PreviousSha256 ?? "")) continue;
+                        if (SameHash(FileHash(target), record.CurrentSha256) && TryDeleteBackup(BackupPath(target, id.ToString("N")), record.PreviousSha256))
+                            DeleteOwnFile(path);
+                    }
+                    catch (IOException) { }
+                    catch (InvalidDataException) { }
+                    catch (UnauthorizedAccessException) { }
+                    catch (ArgumentException) { }
+                    catch (InvalidOperationException) { }
+                    catch (NotSupportedException) { }
+                }
+            }
+            catch (IOException) { }
+            catch (InvalidDataException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        internal static void AcknowledgeHealthyLaunch()
+        {
+            string id = Environment.GetEnvironmentVariable(UpdateLaunchToken);
+            Guid token;
+            if (Guid.TryParseExact(id, "N", out token))
+            {
+                Environment.SetEnvironmentVariable(UpdateLaunchToken, null);
+                try { using (EventWaitHandle healthy = EventWaitHandle.OpenExisting(HealthyEventPrefix + token.ToString("N"))) healthy.Set(); }
+                catch (WaitHandleCannotBeOpenedException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            Task.Run(() => CleanupRetiredBackups(Application.ExecutablePath, StagingRoot));
         }
 
         private static async Task<string> FetchMetadataAsync(Uri address, CancellationToken token)
@@ -520,12 +629,33 @@ namespace ToolDriveOffline
             try { using (FileStream stream = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None)) stream.Flush(true); }
             finally { DeleteOwnFile(probe); }
         }
-        private static void StartUpdatedApp(string path)
+        private static void StartUpdatedApp(string path, string id)
         {
-            ProcessStartInfo start = new ProcessStartInfo(path) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(path) };
-            Process process = Process.Start(start);
-            if (process == null) throw new IOException("Windows could not launch the updated app.");
-            process.Dispose();
+            bool created;
+            using (var healthy = new EventWaitHandle(false, EventResetMode.ManualReset, HealthyEventPrefix + id, out created))
+            {
+                if (!created) throw new IOException("The update's startup signal was already in use.");
+                var start = new ProcessStartInfo(path) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(path) };
+                start.EnvironmentVariables[UpdateLaunchToken] = id;
+                using (Process process = Process.Start(start))
+                {
+                    if (process == null) throw new IOException("Windows could not launch the updated app.");
+                    Stopwatch elapsed = Stopwatch.StartNew();
+                    while (elapsed.Elapsed < TimeSpan.FromSeconds(60))
+                    {
+                        if (healthy.WaitOne(200)) return;
+                        if (process.HasExited) break;
+                    }
+                    if (healthy.WaitOne(0)) return;
+                    if (!process.HasExited)
+                    {
+                        try { process.Kill(); }
+                        catch (InvalidOperationException) { if (!process.HasExited) throw; }
+                        process.WaitForExit(10000);
+                    }
+                    throw new IOException("The updated app did not finish starting.");
+                }
+            }
         }
         private static string QuotePath(string path)
         {
@@ -552,6 +682,13 @@ namespace ToolDriveOffline
             catch (UnauthorizedAccessException) { }
         }
         private static JavaScriptSerializer Serializer() { return new JavaScriptSerializer { MaxJsonLength = 16384, RecursionLimit = 12 }; }
+        private sealed class RetiredBackup
+        {
+            public RetiredBackup() { }
+            public string Target { get; set; }
+            public string PreviousSha256 { get; set; }
+            public string CurrentSha256 { get; set; }
+        }
         private sealed class UpdateManifest
         {
             public UpdateManifest() { }

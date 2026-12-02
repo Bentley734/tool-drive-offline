@@ -8,6 +8,7 @@ private final class FixtureService: DesktopStudioService {
     var pending: ((Result<StudioAlbumDetails, Error>) -> Void)?
     var details: StudioAlbumDetails!
     var failRefresh = false
+    var emptyRefresh = false
     var status: PlexStatus {
         PlexStatus(phase: connected ? "connected" : "disconnected", connected: connected, serverCount: 2,
             selectedServerID: server, selectedServerName: server, selectedLibraryID: library,
@@ -25,6 +26,7 @@ private final class FixtureService: DesktopStudioService {
     func selectLibrary(id: String) throws { library = id }
     func studioAlbums(completion: @escaping (Result<[StudioEdition], Error>) -> Void) {
         if failRefresh { completion(.failure(PlexServiceError("Fixture refresh failed"))); return }
+        if emptyRefresh { completion(.success([])); return }
         completion(.success([
             StudioEdition(id: "101", originalTitle: "Ænima (pbthal)", artist: "TOOL", albumArtist: "", originalMetadata: [:]),
             StudioEdition(id: "102", originalTitle: "Ænima [CD]", artist: "TOOL", albumArtist: "", originalMetadata: [:]),
@@ -73,8 +75,17 @@ struct DesktopStudioChecks {
         }
         func editions() -> [[String: Any]] { state["editions"] as? [[String: Any]] ?? [] }
         func selected(_ id: String) -> [String: Any] { editions().first { $0["id"] as? String == id } ?? [:] }
-        send("Servers"); send("Library", ["libraryId": "7"]); send("Refresh")
-        check(editions().count == 4, "Albums loaded")
+        func scanComplete() -> Bool { state["scanComplete"] as? Bool == true }
+        service.connected = false; send("Status")
+        check(state["connected"] as? Bool == false && !scanComplete(), "Disconnected status exposes no completed scan")
+        service.connected = true; send("Servers"); send("Library", ["libraryId": "7"])
+        check(state["connected"] as? Bool == true && !scanComplete(), "Album library selection alone does not complete a scan")
+        service.failRefresh = true; send("Refresh")
+        check(editions().isEmpty && !scanComplete(), "First failed refresh does not complete a scan")
+        service.failRefresh = false; send("Refresh")
+        check(editions().count == 4 && scanComplete(), "Completed scan publishes loaded albums")
+        send("Library", ["libraryId": "7"]); send("Server", ["serverId": "one"])
+        check(editions().count == 4 && scanComplete(), "Reselecting the same library and server retains the completed scan")
         check(selected("103")["canonical"] as? String == "Salival", "Salival remains available")
         send("Prefer", ["editionId": "102", "title": "Ænima"])
         send("Match", ["editionId": "104", "title": "Salival"])
@@ -98,21 +109,26 @@ struct DesktopStudioChecks {
         send("Play", ["editionId": "102", "shuffle": true, "trackIndex": 1, "trackId": "502"])
         check(plays.count == countBeforeConflict, "Shuffle cannot conflict with a selected starting track")
         send("Library", ["libraryId": "8"])
-        check((state["detail"] as? [String: Any])?.isEmpty == true && editions().isEmpty, "Library switch clears details and albums")
-        send("Refresh")
+        check((state["detail"] as? [String: Any])?.isEmpty == true && editions().isEmpty && !scanComplete(), "Library switch clears details, albums and completed scan")
+        service.emptyRefresh = true; send("Refresh")
+        check(editions().isEmpty && scanComplete(), "An empty successful response completes a scan")
+        service.emptyRefresh = false; send("Refresh")
         check(selected("104")["canonical"] as? String == "" && selected("101")["preferred"] as? Bool == true, "Library scopes manual matches and edition preferences")
         send("Library", ["libraryId": "7"]); send("Refresh")
         check(selected("104")["canonical"] as? String == "Salival" && selected("102")["preferred"] as? Bool == true, "Choices restored on original library")
         service.failRefresh = true; send("Refresh")
-        check(editions().count == 4, "Failed refresh preserves successful catalog")
+        check(editions().count == 4 && scanComplete(), "Failed refresh preserves successful catalog and scan status")
         service.failRefresh = false; service.deferred = true
         let playsBeforeCancel = plays.count
         send("Tracks", ["editionId": "102"]); send("Cancel")
+        check(editions().count == 4 && scanComplete(), "Canceling metadata work keeps the last completed scan")
         send("Library", ["libraryId": "8"])
         service.pending?(.success(service.details))
         check((state["detail"] as? [String: Any])?.isEmpty == true && plays.count == playsBeforeCancel, "Cancelled stale completion cannot cross libraries")
         service.deferred = false
-        send("Server", ["serverId": "two"]); send("Library", ["libraryId": "7"]); send("Refresh")
+        send("Server", ["serverId": "two"])
+        check(!scanComplete(), "Server switch clears completed scan")
+        send("Library", ["libraryId": "7"]); send("Refresh")
         check(selected("104")["canonical"] as? String == "" && selected("101")["preferred"] as? Bool == true, "Server scopes manual matches and edition preferences")
         // Recreate the controller using the same isolated preferences, as on app relaunch.
         let reopened = DesktopStudio(defaults: defaults, makeService: { service })
@@ -127,7 +143,7 @@ struct DesktopStudioChecks {
         let serialized = String(data: try JSONSerialization.data(withJSONObject: state), encoding: .utf8)!
         check(!serialized.contains("private-native-token") && !serialized.contains("plex.direct") && !serialized.contains("/library/parts"), "Only safe track summaries leave native code")
         reopened.handle(["action": "studioReset"])
-        check(editions().isEmpty && (state["detail"] as? [String: Any])?.isEmpty == true, "Account reset clears cached album access")
+        check(editions().isEmpty && !scanComplete() && (state["detail"] as? [String: Any])?.isEmpty == true, "Account reset clears cached album access and completed scan")
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("iTool-controller-offline-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let offline = StudioOfflineLibrary(directory: root, defaults: defaults, makeTransfer: { StudioOfflineTransfer(fetcher: OfflineAudioFetcher()) })
@@ -157,7 +173,7 @@ struct DesktopStudioChecks {
         localController.playOffline = { entry, tracks in offlinePlayed = entry.id == offlineID && tracks.allSatisfy { $0.url.isFileURL } }
         localController.handle(["action":"studioPlayOffline", "editionId":offlineID])
         waitFor { offlinePlayed && !offline.busy }
-        check((state["offlineEntries"] as? [[String:Any]])?.count == 1, "Disconnect preserves downloaded album")
+        check(state["connected"] as? Bool == false && !scanComplete() && (state["offlineEntries"] as? [[String:Any]])?.count == 1, "Disconnect clears scan status and preserves downloaded album")
         var removedFolder: URL?
         localController.beforeRemoveOffline = { removedFolder = $0 }
         localController.handle(["action":"studioRemoveOffline", "editionId":offlineID])

@@ -142,19 +142,55 @@ public static class AppUpdateChecks
             {
                 var parameters = new CompilerParameters { GenerateExecutable = true, OutputAssembly = target, CompilerOptions = "/target:winexe /optimize+", IncludeDebugInformation = false };
                 parameters.ReferencedAssemblies.Add("System.dll");
-                var result = compiler.CompileAssemblyFromSource(parameters, "using System.Reflection; [assembly:AssemblyVersion(\"1.0.0.0\")][assembly:AssemblyFileVersion(\"1.0.0.0\")][assembly:AssemblyTitle(\"Tool Drive Offline\")] class Program { static void Main() {} }");
+                var result = compiler.CompileAssemblyFromSource(parameters, @"
+                    using System;
+                    using System.IO;
+                    using System.Reflection;
+                    using System.Threading;
+                    [assembly: AssemblyVersion(""1.0.0.0"")]
+                    [assembly: AssemblyFileVersion(""1.0.0.0"")]
+                    [assembly: AssemblyTitle(""Tool Drive Offline"")]
+                    class Program
+                    {
+                        static void Main()
+                        {
+                            if (!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ""fixture-ready""))) return;
+                            string id = Environment.GetEnvironmentVariable(""ITOOL_UPDATE_LAUNCH_TOKEN"");
+                            using (var signal = EventWaitHandle.OpenExisting(@""Local\ToolDriveOffline.Update.Healthy."" + id)) signal.Set();
+                        }
+                    }");
                 if (result.Errors.HasErrors) throw new Exception("Old executable fixture failed to compile: " + String.Join(";", result.Errors.Cast<CompilerError>().Select(error => error.ToString())));
             }
+            var startUpdatedApp = updaterType.GetMethod("StartUpdatedApp", BindingFlags.Static | BindingFlags.NonPublic);
+            string readySignal = Path.Combine(scratch, "fixture-ready");
+            File.WriteAllText(readySignal, "");
+            startUpdatedApp.Invoke(null, new object[] { target, Guid.NewGuid().ToString("N") });
+            Assert(true, "the helper accepts startup acknowledgement from the launched process");
+            File.Delete(readySignal);
+            Assert(Fails(() => startUpdatedApp.Invoke(null, new object[] { target, Guid.NewGuid().ToString("N") })),
+                "starting a process that exits without acknowledgement does not count as a healthy launch");
             byte[] oldBytes = File.ReadAllBytes(target);
             var install = updaterType.GetMethod("InstallFiles", new Type[] { typeof(string), typeof(string), releaseType, typeof(Action<string>) });
             bool started = false;
-            Action<string> start = path => { Assert(Path.GetFullPath(path) == Path.GetFullPath(target), "restart targets the installed EXE without shell commands"); started = true; };
+            string manualCopy = target + ".update-" + Guid.NewGuid().ToString("N") + ".bak";
+            File.Copy(target, manualCopy);
+            string ownedBackup = null;
+            Action<string> start = path => {
+                Assert(Path.GetFullPath(path) == Path.GetFullPath(target), "restart targets the installed EXE without shell commands");
+                ownedBackup = Directory.GetFiles(scratch, "*.bak").Single(value => value != manualCopy);
+                Assert(File.ReadAllBytes(ownedBackup).SequenceEqual(oldBytes), "the prior executable remains available until startup succeeds");
+                started = true;
+            };
             install.Invoke(null, new object[] { target, candidate, candidateRelease, start });
             Assert(started && Hash(target) == digest, "verified app replacement installs the new bytes before restart");
+            Assert(!File.Exists(ownedBackup) && File.ReadAllBytes(manualCopy).SequenceEqual(oldBytes), "healthy startup removes only the updater-owned backup");
             Assert(Fails(() => install.Invoke(null, new object[] { target, candidate, candidateRelease, start })) && Hash(target) == digest, "an already current executable cannot be downgraded or replaced again");
             File.WriteAllBytes(target, oldBytes);
             Action<string> failStart = path => { throw new IOException("Fixture restart failure"); };
             Assert(Fails(() => install.Invoke(null, new object[] { target, candidate, candidateRelease, failStart })) && File.ReadAllBytes(target).SequenceEqual(oldBytes), "a failed restart restores the previous working executable");
+            Assert(Directory.GetFiles(scratch, "*.bak").SequenceEqual(new[] { manualCopy }), "rollback does not disturb unrelated previous copies");
+            CheckDeferredBackupCleanup(scratch, target, candidate, candidateRelease, oldBytes, manualCopy);
+            File.WriteAllBytes(target, oldBytes);
             File.AppendAllText(candidate, "corrupt");
             Assert(Fails(() => install.Invoke(null, new object[] { target, candidate, candidateRelease, start })) && File.ReadAllBytes(target).SequenceEqual(oldBytes), "an invalid staged download cannot replace the installed app");
             Assert(!(bool)updaterType.GetMethod("HandleCommandLine").Invoke(null, new object[] { new string[0] }), "ordinary launches do not enter updater helper mode");
@@ -168,6 +204,35 @@ public static class AppUpdateChecks
                 Directory.Delete(resolved, true);
         }
         Console.WriteLine("PASS " + assertions + " application-update assertions; only isolated fixture files were replaced.");
+    }
+
+    static void CheckDeferredBackupCleanup(string scratch, string target, string candidate, object release, byte[] oldBytes, string manualCopy)
+    {
+        string id = Guid.NewGuid().ToString("N");
+        string backup = target + ".update-" + id + ".bak";
+        string receipt = Path.Combine(scratch, "retired-" + id + ".json");
+        const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+        var core = updaterType.GetMethod("InstallFilesCore", flags);
+        var retry = updaterType.GetMethod("CleanupRetiredBackups", flags);
+        FileStream scan = null;
+        Action<string> lockBackup = path => { scan = new FileStream(backup, FileMode.Open, FileAccess.Read, FileShare.Read); };
+        try
+        {
+            core.Invoke(null, new object[] { target, candidate, release, lockBackup, Hash(target), id, scratch });
+            Assert(File.Exists(backup) && File.Exists(receipt), "an exclusive delete lock defers backup cleanup without failing the update");
+        }
+        finally { if (scan != null) scan.Dispose(); }
+
+        File.AppendAllText(backup, "changed");
+        retry.Invoke(null, new object[] { target, scratch });
+        Assert(File.Exists(backup) && File.Exists(receipt), "cleanup leaves a backup whose contents have changed");
+        File.WriteAllBytes(backup, oldBytes);
+        File.AppendAllText(target, "changed");
+        retry.Invoke(null, new object[] { target, scratch });
+        Assert(File.Exists(backup) && File.Exists(receipt), "cleanup requires the installed executable that acknowledged startup");
+        File.Copy(candidate, target, true);
+        retry.Invoke(null, new object[] { target, scratch });
+        Assert(!File.Exists(backup) && !File.Exists(receipt) && File.Exists(manualCopy), "a later healthy launch retires the proven backup after the lock clears");
     }
 
     public static int Main(string[] args)

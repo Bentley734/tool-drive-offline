@@ -1,14 +1,14 @@
 # Mac and Windows album libraries
 
-Open **Albums** beside the catalog controls. The browser includes TOOL studio
+Open **Studio Albums** in the desktop tab bar. The browser includes TOOL studio
 albums, the Opiate EP, **Salival** as a special release, and Opiate² separately.
 
-1. Sign in using the existing **Plex** controls if needed.
-2. In **Albums**, choose **Refresh servers**.
+1. Use **Open Plex sign-in** if needed.
+2. Choose **Refresh servers**.
 3. Choose an **Album server** and **Album music library**. These choices do not
    select or replace the Live Plex server/library.
 4. Choose **Refresh albums**. Only exact TOOL artist or album artist matches appear.
-5. Use **Play preferred edition**, or expand the editions to play a specific copy.
+5. Search by release or original edition title. Use **Play preferred edition** or expand the editions to play a specific copy.
    **Use this edition** remembers the choice for that canonical release.
 6. Choose **View tracks** to inspect the edition without starting playback. The list
    shows original disc/track numbers, names, durations and available format/bit-depth/
@@ -23,6 +23,10 @@ albums, the Opiate EP, **Salival** as a special release, and Opiate² separately
 Original edition titles remain visible. Unknown titles stay in manual matching until
 assigned. Canonical titles include Ænima, 10,000 Days and Salival; edition labels such
 as `(pbthal)` and `[HDCD]` are display-only metadata. Opiate² never groups with Opiate.
+
+After a successful scan, **Show releases absent from this scan** lists canonical
+releases with no assigned edition in the selected Plex library. Unmatched editions
+can still be assigned manually. An absent entry reflects library coverage only.
 
 The account is shared with Live Plex; independent Plex accounts are not implemented.
 Refresh servers after changing accounts. Credentials and authenticated media URLs
@@ -45,7 +49,7 @@ management and guaranteed gapless playback remain pending.
 - Scans use bounded pagination. Repeated pages, mismatched offsets and incomplete
   lists fail. Playback validates album/library membership, duplicate track positions,
   media paths, supported formats and complete tracklists. Disc order is preserved.
-- Closing Albums cancels metadata requests and pending playback verification; an
+- Leaving Studio Albums cancels metadata requests and pending playback verification. An
   active offline download continues while the app stays open. Live and Albums have separate request jobs.
   Explicitly playing an album replaces the player queue through the normal native path.
 

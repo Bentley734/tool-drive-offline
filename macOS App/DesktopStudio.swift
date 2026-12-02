@@ -32,6 +32,7 @@ final class DesktopStudio {
     private var libraries = [PlexLibrary]()
     private var editions = [StudioEdition]()
     private var detail: [String: Any] = [:]
+    private var scanComplete = false
     private var generation = 0
     private var busy = false
     private var message = "Sign in through Plex, then refresh album servers."
@@ -75,7 +76,8 @@ final class DesktopStudio {
     }
     func state() {
         let status = service.status
-        publish?(["busy": busy || (offline?.busy ?? false), "message": message, "detail": detail,
+        publish?(["connected": status.connected, "scanComplete": scanComplete,
+            "busy": busy || (offline?.busy ?? false), "message": message, "detail": detail,
             "offlineSupported": offline != nil,
             "offlineBudgetGiB": offline?.budgetGiB ?? 0,
             "offlineStoredBytes": offline?.storedBytes ?? -1,
@@ -106,8 +108,11 @@ final class DesktopStudio {
         do { try success(result.get()) } catch { message = error.localizedDescription }
         state()
     }
+    private func clearAlbumScan() {
+        editions = []; detail = [:]; scanComplete = false
+    }
     private func loadLibraries() {
-        libraries = []; editions = []; detail = [:]
+        libraries = []; clearAlbumScan()
         let id = begin("Finding album music libraries…")
         service.refreshLibraries { [weak self] result in
             self?.finish(result, id) { list in
@@ -120,7 +125,7 @@ final class DesktopStudio {
         if action == "studioReset" {
             offline?.cancelDownload()
             generation += 1; service.cancelSearch(); service = makeService()
-            busy = false; servers = []; libraries = []; editions = []; detail = [:]
+            busy = false; servers = []; libraries = []; clearAlbumScan()
             message = "Refresh album servers after signing in through Plex."; state(); return
         }
         if action == "studioCancel" { offline?.cancelVerification(); generation += 1; service.cancelSearch(); busy = false; state(); return }
@@ -144,7 +149,7 @@ final class DesktopStudio {
             switch action {
             case "studioServers":
                 generation += 1; service.cancelSearch(); service = makeService()
-                servers = []; libraries = []; editions = []; detail = [:]
+                servers = []; libraries = []; clearAlbumScan()
                 guard service.status.connected else { message = "Sign in through Plex first, then refresh album servers."; state(); return }
                 let id = begin("Finding album servers…")
                 service.refreshServers { [weak self] result in
@@ -159,17 +164,22 @@ final class DesktopStudio {
                     }
                 }
             case "studioServer":
-                guard let server = request["serverId"] as? String, servers.contains(where: { $0.id == server }) else { return }
+                guard let server = request["serverId"] as? String, server != service.status.selectedServerID,
+                      servers.contains(where: { $0.id == server }) else { return }
                 try service.selectServer(id: server)
                 defaults.set(server, forKey: "iTool.studio.preferredServer")
                 loadLibraries()
             case "studioLibrary":
-                guard let library = request["libraryId"] as? String, libraries.contains(where: { $0.id == library }) else { return }
-                try service.selectLibrary(id: library); editions = []; detail = [:]; message = "Album library selected. Refresh albums."; state()
+                guard let library = request["libraryId"] as? String, library != service.status.selectedLibraryID,
+                      libraries.contains(where: { $0.id == library }) else { return }
+                try service.selectLibrary(id: library); clearAlbumScan(); message = "Album library selected. Refresh albums."; state()
             case "studioRefresh":
                 let id = begin("Reading TOOL albums and Salival…")
                 service.studioAlbums { [weak self] result in
-                    self?.finish(result, id) { list in self?.editions = list; self?.detail = [:]; self?.message = "\(list.count) TOOL editions found." }
+                    self?.finish(result, id) { list in
+                        self?.editions = list; self?.detail = [:]; self?.scanComplete = true
+                        self?.message = "\(list.count) TOOL editions found."
+                    }
                 }
             case "studioMatch", "studioPrefer", "studioPlay", "studioTracks", "studioDownload":
                 guard let editionID = request["editionId"] as? String, let edition = editions.first(where: { $0.id == editionID }) else { return }

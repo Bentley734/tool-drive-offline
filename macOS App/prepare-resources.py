@@ -35,7 +35,9 @@ for before, after in replacements.items():
     html = html.replace(before, after)
 find_shortcut = """window.findCatalog = () => {
   if(document.querySelector('dialog[open]') || !$('settings-panel').hidden)return false;
-  if($('discover-panel').hidden){
+  if(!$('studio-panel').hidden){
+    $('studio-query').focus();
+  }else if($('discover-panel').hidden){
     $('search').focus();
   }else{
     $('song-explorer').open=true;
@@ -174,8 +176,12 @@ settings = (
 badge = '<span class="offline">Available offline</span>'
 assert html.count(badge) == 1, 'Expected the Mac toolbar'
 html = html.replace(badge, picker)
-html = html.replace('<!--desktop-settings-tab-->', '<button id="settings-tab" type="button" role="tab" aria-controls="settings-panel" aria-selected="false" tabindex="-1">Settings</button>', 1)
-html = html.replace('<!--desktop-settings-panel-->', settings, 1)
+desktop_tabs = (
+    '<button id="studio-tab" type="button" role="tab" aria-controls="studio-panel" aria-selected="false" tabindex="-1">Studio Albums</button>'
+    '<button id="settings-tab" type="button" role="tab" aria-controls="settings-panel" aria-selected="false" tabindex="-1">Settings</button>'
+)
+html = html.replace('<!--desktop-settings-tab-->', desktop_tabs, 1)
+html = html.replace('<!--desktop-settings-panel-->', (mac / 'studio.html').read_text(encoding='utf-8') + settings, 1)
 
 # Front Row and Laser Grid retain their embedded photo templates.
 gallery = []
@@ -309,7 +315,7 @@ dialog = ('<dialog id="updates-dialog" aria-labelledby="updates-title">'
           '<div class="dialog-top"><h2 id="updates-title">Updates</h2>'
           '<button class="dialog-close" id="close-updates" aria-label="Close updates">×</button>'
           '</div></dialog>')
-html = html.replace('<dialog id="show-dialog"', player + visualizer + equalizer + library + plex + (mac / 'studio.html').read_text(encoding='utf-8') + dialog + '<dialog id="show-dialog"', 1)
+html = html.replace('<dialog id="show-dialog"', player + visualizer + equalizer + library + plex + dialog + '<dialog id="show-dialog"', 1)
 # Supply the same filtered rows and freshly imported totals to the active skin.
 for name, original, arguments, hook in [
     ('render', 'renderRows', 'resetPage', 'window.refreshMacTheme?.()'),
@@ -324,7 +330,8 @@ scripts = [mac / 'visualizer-geometry.js', mac / 'Themes/night-shift.js', mac / 
            mac / 'visualizer-tunnel-fallback.js', mac / 'visualizer.js', mac / 'equalizer.js', mac / 'mac.js', mac / 'studio.js', mac / 'field-appearance.js']
 html = html.replace('</head>', '<style>' + (mac / 'field-appearance.css').read_text(encoding='utf-8') + '</style></head>')
 html = html.replace('</body>', ''.join('<script>' + path.read_text(encoding='utf-8') + '</script>' for path in scripts) + '</body>', 1)
-html = html.replace('</head>', '<style>' + (mac / 'settings.css').read_text(encoding='utf-8') + '</style></head>', 1)
+desktop_styles = '\n'.join((mac / path).read_text(encoding='utf-8') for path in ['settings.css', 'studio.css'])
+html = html.replace('</head>', '<style>' + desktop_styles + '</style></head>', 1)
 html = html.replace('</body>', '<!--platform-settings-init--><script>' + (mac / 'settings.js').read_text(encoding='utf-8') + '</script></body>', 1)
 html = html.replace('Ratings and catalog details are frozen at this snapshot.', 'Updates refresh this offline snapshot. Your library stays private.')
 if args.windows:

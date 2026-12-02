@@ -395,9 +395,9 @@ struct ArchiveThemeMasthead: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceTransparency) private var solid
 
-    private var headline: String {
+    private var headline: String? {
         switch theme {
-        case .frontRow, .liquidGlass: return "Drive Project"
+        case .frontRow, .liquidGlass: return nil
         case .graphite: return "Find your next live listen."
         case .laserGrid: return "Signal index"
         case .nightShift: return "Live recording index"
@@ -415,11 +415,13 @@ struct ArchiveThemeMasthead: View {
             } else {
                 mark
             }
-            Text(headline)
-                .font(.system(.title, design: .default, weight: theme == .frontRow ? .black : .bold))
-                .tracking(-0.9)
-                .frame(maxWidth: theme == .graphite && !typeSize.isAccessibilitySize ? 200 : .infinity, alignment: .leading)
-                .accessibilityAddTraits(.isHeader)
+            if let headline {
+                Text(headline)
+                    .font(.system(.title, design: .default, weight: .bold))
+                    .tracking(-0.9)
+                    .frame(maxWidth: theme == .graphite && !typeSize.isAccessibilitySize ? 200 : .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+            }
             if count > 0 && theme != .nightShift {
                 Text("\(count.formatted()) documented shows")
                     .font(.system(.subheadline, design: theme == .laserGrid ? .monospaced : .default, weight: .medium))

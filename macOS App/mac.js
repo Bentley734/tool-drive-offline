@@ -19,8 +19,8 @@
   const subtitle = heroCopy.querySelector('p:last-child');
   const graphiteCopy = [eyebrow.textContent, heading.textContent, subtitle.innerHTML];
   const copy = {
-    'front-row': ['Live recordings', 'TOOL', 'Drive Project'],
-    'liquid-glass': ['Live recordings', 'TOOL', 'Drive Project'],
+    'front-row': ['Live recordings', 'TOOL', ''],
+    'liquid-glass': ['Live recordings', 'TOOL', ''],
     'night-shift': ['Live recording index', 'TOOL DRIVE', ''],
     graphite: graphiteCopy,
     'laser-grid': ['Live recordings', 'Signal index', '']
@@ -119,6 +119,7 @@
     if (theme === 'night-shift') heading.replaceChildren(headerLogo.cloneNode(true), ' DRIVE');
     applyLogo('hero');
     subtitle.innerHTML = description;
+    subtitle.hidden = !description;
     const graphite = theme === 'graphite';
     updateButton.hidden = graphite;
     if (graphite && !updateDialog.open) workspace.before(updates);

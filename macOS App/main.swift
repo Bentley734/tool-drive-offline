@@ -459,7 +459,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                     self?.pollPlexConnection(pinID: pinID, generation: generation)
                 }
-            case .success(.connected): self.refreshPlexServers()
+            case .success(.connected):
+                self.studioController.handle(["action": "studioReset"])
+                self.refreshPlexServers()
             }
         }
     }
@@ -1090,7 +1092,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         syncLiquidGlassPage()
-        if let ack = updateAcknowledgment { try? Data("ready".utf8).write(to: ack, options: .atomic) }
+        if let ack = updateAcknowledgment {
+            webView.evaluateJavaScript("""
+                typeof window.applyMacCatalog === 'function' && typeof window.macStudioState === 'function' &&
+                Boolean(document.querySelector('#show-list .show-row, #show-list .empty'))
+                """) { result, error in
+                if error == nil, result as? Bool == true { try? Data("ready".utf8).write(to: ack, options: .atomic) }
+            }
+        }
         guard testing else {
             updateState("catalog", cacheNotice)
             startCatalogUpdate(); startAppUpdate()
@@ -1157,7 +1166,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           $('discover-tab').click();
           assert($('song-explorer').open && $('explorer-query').value === 'Sober' && $('explorer-song').value === 'Sober', 'Song search survives tab switching');
           $('archive-tab').click(); $('reset-filters').click();
-          assert($('open-studio') && $('studio-dialog'), 'Desktop album entry point');
+          assert($('studio-tab') && $('studio-panel').hidden, 'Desktop album tab is visible in navigation');
+          $('studio-tab').click();
+          assert(!$('studio-panel').hidden && $('archive-panel').hidden && $('discover-panel').hidden, 'Studio Albums opens in its own tab');
+          $('studio-tab').dispatchEvent(new KeyboardEvent('keydown',{key:'f',metaKey:true,bubbles:true,cancelable:true}));
+          assert(document.activeElement === $('studio-query'), 'Find targets Studio Albums search');
+          $('archive-tab').click();
           window.openIToolSettings();
           assert(!$('settings-panel').hidden && $('archive-panel').hidden && $('discover-panel').hidden &&
             document.activeElement === $('settings-tab'), 'Settings opens in its own tab and receives focus');
@@ -1193,7 +1207,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           window.toolMac.setLogo=(position,id)=>logoChanges.push({position,id});
           const originalTheme=$('theme-choice').value;
           window.macSyncCatalogTheme('front-row');
-          assert(document.querySelector('.hero-copy > p:last-child').textContent === 'Drive Project', 'Hero subtitle');
+          const subtitle=document.querySelector('.hero-copy > p:last-child');
+          assert(subtitle.textContent.trim()==='' && getComputedStyle(subtitle).display==='none', 'Hero subtitle removed');
           const headerPicker=$('logo-choice'), heroPicker=$('hero-logo-choice');
           const firstHeader=headerPicker.value, firstHero=heroPicker.value;
           document.querySelector('.wordmark').click();
@@ -1206,7 +1221,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           for(let i=1;i<heroPicker.options.length;i++)heroLogo.dispatchEvent(new MouseEvent('click',{bubbles:true}));
           assert(headerPicker.value===firstHeader && heroPicker.value===firstHero,'Both logos cycle through every option and wrap');
           window.macSyncCatalogTheme(originalTheme);window.toolMac.setLogo=logoBridge;
-          window.macStudioState({artworkSupported:true,offlineSupported:true,offlineEntries:[{id:'a'.repeat(64),title:'Ænima',originalTitle:'Ænima (pbthal)',tracks:2,bytes:2048,available:true}],servers:[{id:'s',name:'Fixture server'}],libraries:[{id:'7',name:'Music'}],serverId:'s',libraryId:'7',busy:false,
+          $('studio-tab').click();
+          window.macStudioState({connected:true,scanComplete:true,artworkSupported:true,offlineSupported:true,offlineEntries:[{id:'a'.repeat(64),title:'Ænima',originalTitle:'Ænima (pbthal)',tracks:2,bytes:2048,available:true}],servers:[{id:'s',name:'Fixture server'}],libraries:[{id:'7',name:'Music'}],serverId:'s',libraryId:'7',busy:false,
             detail:{editionId:'2',title:'Ænima <edition>',tracks:[{index:0,id:'90',disc:1,number:1,title:'Stinkfist <live>',durationSeconds:300,format:'flac',bitDepth:24,sampleRate:96000}]},
             editions:[{id:'1',originalTitle:'Salival [HDCD]',canonical:'Salival',preferred:true},{id:'2',originalTitle:'Ænima <edition>',canonical:'Ænima',preferred:true}]});
           const coverCanvas=document.createElement('canvas');coverCanvas.width=16;coverCanvas.height=16;coverCanvas.getContext('2d').fillRect(0,0,16,16);
@@ -1225,6 +1241,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           assert(!$('studio-detail').hidden && $('studio-tracks').textContent.includes('96 kHz'), 'Track details and quality');
           assert($('studio-tracks').querySelector('button').dataset.trackId==='90', 'Original track identity');
           assert(!$('studio-tracks').querySelector('live'), 'Track metadata escaped');
+          const unscanned=$('studio-albums').querySelector('[data-studio-absent]');
+          assert(unscanned?.hidden && !$('studio-absent-control').hidden, 'Absent releases are opt-in after a completed scan');
+          $('studio-show-absent').click();
+          assert(!unscanned.hidden, 'Absent release displayed on request');
+          $('studio-query').value='aenima edition'; $('studio-query').dispatchEvent(new Event('input'));
+          const matched=[...$('studio-albums').querySelectorAll('[data-studio-album]:not([hidden])')];
+          assert(matched.length===1 && matched[0].querySelector('h3').textContent==='Ænima', 'Album query matches canonical and original title');
+          $('archive-tab').click(); $('studio-tab').click();
+          assert($('studio-query').value==='aenima edition' && !matched[0].hidden, 'Studio search survives tab changes');
+          $('archive-tab').click();
           $('search').value = 'THIS_SHOW_DOES_NOT_EXIST'; $('search').dispatchEvent(new Event('input'));
           assert(document.querySelectorAll('.show-row').length === 0, 'Search filter');
           $('reset-filters').click();

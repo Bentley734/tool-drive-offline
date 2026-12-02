@@ -196,6 +196,7 @@ namespace ToolDriveOffline
                     case "ready":
                         if (ready) return;
                         ready = true;
+                        AppUpdater.AcknowledgeHealthyLaunch();
                         if (startupWarning != null) Notice(startupWarning);
                         Task catalogs = UpdateCatalog(); Task app = UpdateApplication();
                         await Task.WhenAll(catalogs, app);
