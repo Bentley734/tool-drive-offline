@@ -1,8 +1,7 @@
-# iTool 3.0.3
+# iTool 3.0.4
 
-Version 3.0.3 adds three Apple TV visualizers, a scrollable Apple TV logo picker,
-and a Low power setting for the iPhone and iPad visualizer. The 22-logo catalog and
-polished Song Explorer from 3.0.2 are included.
+Version 3.0.4 adds Phase Pendulums, Signal Wavefront and Eclipse Array to the
+visualizer on Mac, Windows, iPhone, iPad and Apple TV.
 
 New here: desktop/offline and native iPhone/iPad/Apple TV discovery with explained
 suggestions and a song explorer;
@@ -25,8 +24,7 @@ eight explicit spelling-alias groups, with original catalog spellings shown in r
 Mac/iPhone/iPad also support [editing upcoming queue entries](docs/PLAYBACK_QUEUE.md)
 without changing saved audio or album metadata.
 
-Desktop and iPhone/iPad have seven visualizer presets. Apple TV has four, including
-its original visualizer and the three geometry presets. See the
+Desktop and iPhone/iPad have ten visualizer presets. Apple TV has seven. See the
 [visualizer guide](docs/VISUALIZERS.md).
 
 See [ROADMAP.md](ROADMAP.md), [architecture/migration notes](docs/ARCHITECTURE.md) and
@@ -34,7 +32,7 @@ See [ROADMAP.md](ROADMAP.md), [architecture/migration notes](docs/ARCHITECTURE.m
 
 A Windows, macOS, iPhone, iPad and Apple TV show browser for finding a Tool recording. The included catalog contains **1,299 documented shows**, captured on **November 21, 2026**.
 
-Windows/Mac builds and Apple source projects use version **3.0.3**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
+Windows/Mac builds and Apple source projects use version **3.0.4**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
 
 ## Features
 
@@ -77,7 +75,7 @@ On macOS 26 or later, **View → Use Liquid Glass** gives every theme a native f
 
 New Mac installations open with a concert photo behind the catalog and its translucent controls. After switching themes, return to **Liquid Glass** using the theme picker. Older supported Macs offer glass-style panels and the wallpaper picker in the catalog toolbar. Open **Appearance → Wallpaper** to choose from nine bundled concert photos. Crimson Current is the default. Choose **Shuffle** for a different concert photo each time you open the app in Liquid Glass. The photo stays in place for that session. Choose a photo by name to keep it across launches. The wallpaper works offline and is remembered separately from the Front Row picture. Switching off glass returns to the preceding standard theme. The logo selection carries across both.
 
-On the Mac, **Visualizer** opens four original, locally rendered animations. **Infinite Filigree** takes a 48-second looping flight through a toroidal tunnel of ultraviolet crystal, emerald veins, and gold geometric tracery. The tunnel targets 60 frames per second and adjusts its rendering resolution during playback. A Canvas version is available on Macs without WebGL. **Ember Bloom**, **Tidal Glass**, and **Prism Veil** explore flowing fractal forms inspired by Electric Sheep. Each preset responds to bass, midrange, and treble when audio analysis is available. Pause holds the current frame. Reduce Motion uses a still image. The tracklist and transport are available in full screen.
+On the Mac, **Visualizer** offers ten locally rendered presets. **Infinite Filigree** takes a 48-second looping flight through a toroidal tunnel of ultraviolet crystal, emerald veins, and gold geometric tracery. The tunnel targets 60 frames per second and adjusts its rendering resolution during playback. A Canvas version is available on Macs without WebGL. **Ember Bloom**, **Tidal Glass**, and **Prism Veil** explore flowing fractal forms inspired by Electric Sheep. Each preset responds to bass, midrange, and treble when audio analysis is available. Pause holds the current frame. Reduce Motion uses a still image. The tracklist and transport are available in full screen.
 
 **EQ** provides the Tool Drive Project’s Bass Boost, Vocal, and Bright settings, three manual bands, and an independent eight-filter Magik effect. Magik layers with any tone preset, or it can run on its own. Flat resets all filters. Settings follow the current recording across tracks. The player starts the next recording flat and indicates when a track cannot use EQ.
 

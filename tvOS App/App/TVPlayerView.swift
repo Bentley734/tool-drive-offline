@@ -169,6 +169,9 @@ private enum TVVisualizerPreset: String, CaseIterable, Identifiable {
     case orbits
     case lattice
     case rosette
+    case pendulum
+    case wavefront
+    case eclipse
 
     var id: String { rawValue }
 
@@ -178,6 +181,9 @@ private enum TVVisualizerPreset: String, CaseIterable, Identifiable {
         case .orbits: "Golden Orbits"
         case .lattice: "Neon Lattice"
         case .rosette: "Verdant Rosette"
+        case .pendulum: "Phase Pendulums"
+        case .wavefront: "Signal Wavefront"
+        case .eclipse: "Eclipse Array"
         }
     }
 }
@@ -190,11 +196,11 @@ private struct TVVisualizerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("iTool.tvVisualizerPreset") private var preset: TVVisualizerPreset = .rings
     @State private var playbackAnchor = Date()
+    private let presetColumns = Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .leading), count: 4)
     private var moving: Bool { scene == .active && !reduceMotion && player.phase == .playing }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Color.black.ignoresSafeArea()
+        VStack(spacing: 16) {
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moving)) { timeline in
                 let levels = moving ? player.visualizerLevels() : [0, 0, 0]
                 let interpolation = moving ? min(0.65, max(0, timeline.date.timeIntervalSince(playbackAnchor))) : 0
@@ -205,9 +211,12 @@ private struct TVVisualizerView: View {
                     case .orbits: drawOrbits(in: context, size: size, time: time, levels: levels)
                     case .lattice: drawLattice(in: context, size: size, time: time, levels: levels)
                     case .rosette: drawRosette(in: context, size: size, time: time, levels: levels)
+                    case .pendulum: drawPendulums(in: context, size: size, time: time, levels: levels)
+                    case .wavefront: drawWavefront(in: context, size: size, time: time, levels: levels)
+                    case .eclipse: drawEclipse(in: context, size: size, time: time, levels: levels)
                     }
                 }
-            }.accessibilityHidden(true)
+            }.clipped().accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 24) {
                     Text(player.currentTrack?.title ?? player.collection).font(.headline).lineLimit(1)
@@ -215,10 +224,11 @@ private struct TVVisualizerView: View {
                     Button(player.isPlaying ? "Pause" : "Play") { player.toggle() }.disabled(!player.canToggle)
                     Button("Done") { dismiss() }
                 }.focusSection()
-                HStack(spacing: 16) {
+                LazyVGrid(columns: presetColumns, alignment: .leading, spacing: 16) {
                     ForEach(TVVisualizerPreset.allCases) { choice in
                         Button { preset = choice } label: {
                             Label(choice.title, systemImage: preset == choice ? "checkmark.circle.fill" : "circle")
+                                .lineLimit(1).minimumScaleFactor(0.8)
                         }
                         .accessibilityLabel(choice.title)
                         .accessibilityAddTraits(preset == choice ? .isSelected : [])
@@ -226,8 +236,9 @@ private struct TVVisualizerView: View {
                     }
                 }.focusSection()
             }
-            .padding(20).archiveControl().padding(36)
+            .padding(20).archiveControl().padding(.horizontal, 36).padding(.bottom, 24)
         }
+        .background(Color.black.ignoresSafeArea())
         .buttonStyle(TVActionStyle())
         .onExitCommand { dismiss() }
         .onChange(of: player.elapsed) { _, _ in playbackAnchor = Date() }
@@ -236,8 +247,8 @@ private struct TVVisualizerView: View {
     }
 
     private func drawRings(in context: GraphicsContext, size: CGSize, time: Double, levels: [Double]) {
-        let center = CGPoint(x: size.width / 2, y: size.height * 0.46)
-        let reach = min(size.width, size.height) * 0.39
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        let reach = min(size.width, size.height) * 0.34
         for ring in 0..<32 {
             let depth = Double(ring) / 31
             let radius = reach * (0.1 + 0.9 * depth)
@@ -301,16 +312,66 @@ private struct TVVisualizerView: View {
         }
     }
 
-    private func strokeCurve(in context: GraphicsContext, size: CGSize, color: Color, levels: [Double],
+    private func drawPendulums(in context: GraphicsContext, size: CGSize, time: Double, levels: [Double]) {
+        for strand in 0..<7 {
+            let layer = Double(strand)
+            let offset = layer * (0.22 + levels[2] * 0.05)
+            let color = Color(hue: (266 + layer * 10) / 360, saturation: 0.75, brightness: 0.95)
+            strokeCurve(in: context, size: size, color: color, levels: levels) { progress in
+                let phase = progress * 4 * .pi
+                let envelope = 1 - progress * 0.35
+                let horizontal = sin(3 * phase + time * 0.32 + offset)
+                let vertical = sin(4 * phase - time * 0.25 - offset)
+                let crossX = (0.22 + levels[0] * 0.12) * sin(5 * phase - time * 0.19)
+                let crossY = (0.19 + levels[1] * 0.11) * cos(3 * phase + time * 0.21)
+                return CGPoint(x: 0.74 * envelope * (horizontal + crossX), y: 0.74 * envelope * (vertical + crossY))
+            }
+        }
+    }
+
+    private func drawWavefront(in context: GraphicsContext, size: CGSize, time: Double, levels: [Double]) {
+        for line in 0..<13 {
+            let front = (time * 0.22 + Double(line) / 13).truncatingRemainder(dividingBy: 1)
+            let radius = 0.21 + front * 1.53
+            let spread = 0.95 + levels[1] * 0.09
+            let intensity = pow(sin(front * .pi), 0.7)
+            let color = Color(hue: (158 + front * 47) / 360, saturation: 0.84, brightness: 0.92)
+            strokeCurve(in: context, size: size, color: color, levels: levels, opacity: intensity) { progress in
+                let angle = (progress * 2 - 1) * spread
+                let ripple = sin(angle * 9 + front * 13 - time * 1.4) * (0.024 + levels[0] * 0.09)
+                let distance = radius * (1 + ripple)
+                return CGPoint(x: -0.8 + cos(angle) * distance, y: sin(angle) * distance * 0.74)
+            }
+        }
+    }
+
+    private func drawEclipse(in context: GraphicsContext, size: CGSize, time: Double, levels: [Double]) {
+        for arc in 0..<12 {
+            let layer = Double(arc) / 11
+            let radius = 0.35 + layer * 0.56 + levels[0] * 0.08 * layer
+            let rotation = time * 0.14 + layer * 0.88
+            let offset = 0.04 + layer * 0.18
+            let center = CGPoint(x: -cos(rotation) * offset, y: -sin(rotation) * offset)
+            let halfSpan = (0.65 + layer * 0.07 + levels[2] * 0.05) * Double.pi
+            let color = Color(hue: (372 - layer * 39).truncatingRemainder(dividingBy: 360) / 360,
+                              saturation: 0.77, brightness: 0.97)
+            strokeCurve(in: context, size: size, color: color, levels: levels) { progress in
+                let angle = rotation + (progress * 2 - 1) * halfSpan
+                return CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
+            }
+        }
+    }
+
+    private func strokeCurve(in context: GraphicsContext, size: CGSize, color: Color, levels: [Double], opacity: Double = 1,
                              point: (Double) -> CGPoint) {
-        let center = CGPoint(x: size.width / 2, y: size.height * 0.42)
-        let scale = min(size.width, size.height) * 0.34
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        let scale = min(size.width, size.height) * 0.41
         var path = Path()
         for sample in 0...128 {
             let coordinate = point(Double(sample) / 128)
             let location = CGPoint(x: center.x + coordinate.x * scale, y: center.y + coordinate.y * scale)
             if sample == 0 { path.move(to: location) } else { path.addLine(to: location) }
         }
-        context.stroke(path, with: .color(color.opacity(0.66 + levels[1] * 0.25)), lineWidth: 1.4 + levels[2] * 1.6)
+        context.stroke(path, with: .color(color.opacity(opacity * (0.66 + levels[1] * 0.25))), lineWidth: 1.4 + levels[2] * 1.6)
     }
 }

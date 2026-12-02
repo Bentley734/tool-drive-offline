@@ -1,6 +1,6 @@
-# iTool 3.0.3 roadmap
+# iTool 3.0.4 roadmap
 
-The 3.0.3 release ships the completed increments below; unchecked work remains planned. Preserve existing
+The 3.0.4 release ships the completed increments below; unchecked work remains planned. Preserve existing
 icons, alternate icon choices, selected icon, identities, credentials and user files.
 See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility rules.
 
@@ -73,6 +73,8 @@ See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility r
   geometry rendering. Arrange all 22 catalog logos in a scrollable Apple TV grid.
 - [x] Remember an optional iPhone/iPad Low power setting with smaller canvases,
   lower frame rates, and fewer audio-level updates.
+- [x] Add Phase Pendulums, Signal Wavefront and Eclipse Array. Desktop and iPhone/iPad
+  offer ten presets and Apple TV offers seven.
 - [ ] Grow to 30 presets and complete GPU, frame-time and memory tests on hardware.
   Preserve reduced-motion behavior.
 - [ ] Grow to 20 themes and more customization using stable theme IDs; preserve all
