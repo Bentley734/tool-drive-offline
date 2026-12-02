@@ -1410,6 +1410,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             } else { nativeFieldsOK = false }
             sample.update([], scale: 1)
             nativeFieldsOK = nativeFieldsOK && sample.subviews.isEmpty
+
+            var ratingRow: [String: Any] = ["id": "field-3", "kind": "rating", "x": 0.0, "y": 0.0,
+                                            "width": 185.0, "height": 48.0, "value": "6.5", "transparency": 100,
+                                            "label": "Minimum sound rating"]
+            sample.update([ratingRow], scale: 1)
+            sample.layoutSubtreeIfNeeded()
+            if let box = sample.subviews.first as? NSGlassEffectView, let content = box.contentView,
+               let field = content.subviews.compactMap({ $0 as? NSTextField }).first(where: { $0.identifier?.rawValue == "field-3" }),
+               let stepper = content.subviews.compactMap({ $0 as? NSStepper }).first,
+               let step = stepper.action {
+                nativeFieldsOK = nativeFieldsOK && box.style == .clear && box.tintColor == nil &&
+                    stepper.minValue == 0 && stepper.maxValue == 10 && stepper.increment == 0.5 && stepper.doubleValue == 6.5 &&
+                    content.subviews.compactMap({ $0 as? NSTextField }).contains { $0.stringValue == "/ 10" }
+                stepper.doubleValue = 7
+                NSApp.sendAction(step, to: stepper.target, from: stepper)
+                nativeFieldsOK = nativeFieldsOK && received.last == "field-3:7" && field.stringValue == "7"
+                let focusWindow = NSWindow(contentRect: sample.bounds, styleMask: [.titled], backing: .buffered, defer: true)
+                focusWindow.contentView = sample
+                if focusWindow.makeFirstResponder(field), let editor = field.currentEditor() as? NSTextView {
+                    let decimal = Locale.current.decimalSeparator ?? "."
+                    let input = Notification(name: NSControl.textDidChangeNotification, object: field)
+                    editor.string = "7" + decimal
+                    sample.controlTextDidChange(input)
+                    ratingRow["value"] = "7"
+                    sample.update([ratingRow], scale: 1)
+                    nativeFieldsOK = nativeFieldsOK && editor.string == "7" + decimal
+                    editor.string += "5"
+                    sample.controlTextDidChange(input)
+                    nativeFieldsOK = nativeFieldsOK && received.last == "field-3:7.5"
+                    let handled = sample.control(field, textView: editor, doCommandBy: #selector(NSResponder.moveUp(_:)))
+                    nativeFieldsOK = nativeFieldsOK && handled && received.last == "field-3:8" && editor.string == "8"
+                    editor.string = "12"
+                    sample.controlTextDidChange(input)
+                    nativeFieldsOK = nativeFieldsOK && received.last == "field-3:10"
+                    var navigation = [Bool]()
+                    sample.navigateFromRating = { id, backwards in if id == "field-3" { navigation.append(backwards) } }
+                    _ = sample.control(field, textView: editor, doCommandBy: #selector(NSResponder.insertTab(_:)))
+                    _ = sample.control(field, textView: editor, doCommandBy: #selector(NSResponder.insertBacktab(_:)))
+                    nativeFieldsOK = nativeFieldsOK && navigation == [false, true]
+                    focusWindow.makeFirstResponder(nil)
+                    nativeFieldsOK = nativeFieldsOK && field.stringValue == "10"
+                } else { nativeFieldsOK = false }
+                ratingRow["value"] = "0"
+                ratingRow["disabled"] = true
+                ratingRow["transparency"] = 75
+                sample.update([ratingRow], scale: 1)
+                nativeFieldsOK = nativeFieldsOK && field.stringValue == "0" && stepper.doubleValue == 0 &&
+                    !field.isEnabled && !stepper.isEnabled && abs((box.tintColor?.alphaComponent ?? 0) - 0.205) < 0.01
+            } else { nativeFieldsOK = false }
+            sample.update([], scale: 1)
+            nativeFieldsOK = nativeFieldsOK && sample.subviews.isEmpty
         }
         web.evaluateJavaScript("""
         (() => {
@@ -1810,18 +1861,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             'Released transparency slider saves its own value');
           $('archive-tab').click();
           if (!accessibilityMedia.some(query => matchMedia(query).matches)) {
+            const nativeClearFields = window.toolMac.nativeClearFields;
+            window.toolMac.nativeClearFields = false;
+            window.refreshFieldAppearance(true);
+            window.setFieldGlassTransparency('search',75);
             const ratingStyle = getComputedStyle(rating);
+            const searchStyle = getComputedStyle($('search'));
             const clearRating = ratingStyle.backgroundColor;
-            assert(clearRating.startsWith('rgba(0, 0, 0,') && ratingStyle.backdropFilter.includes('blur('),
-              'The rating box has a neutral translucent fill: '+clearRating+' / '+ratingStyle.backdropFilter);
+            assert(clearRating===searchStyle.backgroundColor && ratingStyle.backdropFilter===searchStyle.backdropFilter && ratingStyle.backdropFilter.includes('blur('),
+              'The rating field and search use the same web glass material: '+clearRating+' / '+ratingStyle.backdropFilter);
             window.setFieldGlassTransparency('rating',0);
-            assert(getComputedStyle(rating).backgroundColor!==clearRating, 'The rating slider changes the actual fill');
+            assert(getComputedStyle(rating).backgroundColor!==clearRating && getComputedStyle($('search')).backgroundColor===clearRating,
+              'The rating slider changes its fill independently');
+            window.toolMac.nativeClearFields = nativeClearFields;
           }
           appearance.glassReduceTransparency = 'true';
           assert(getComputedStyle(tabs).backdropFilter==='none' && getComputedStyle(tabs).backgroundColor==='rgb(26, 26, 26)' &&
             getComputedStyle(optionCard).borderLeftColor==='rgb(165, 165, 165)', 'Clear panels and borders use accessible solid colors');
           assert(getComputedStyle(optionCard).backgroundColor.startsWith('rgb('), 'Clear options use a solid fill when reducing transparency');
-          assert(getComputedStyle(rating).backgroundColor==='rgb(38, 38, 38)' && getComputedStyle(rating).backdropFilter==='none',
+          assert(getComputedStyle(rating).backgroundColor==='rgb(37, 49, 61)' && getComputedStyle(rating).backdropFilter==='none',
             'The rating box uses an accessible solid fill when reducing transparency');
           if (oldTransparency===undefined) delete appearance.glassReduceTransparency;
           else appearance.glassReduceTransparency=oldTransparency;
@@ -1936,14 +1994,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             }
             self.web.evaluateJavaScript("""
               (() => {
-                window.__fieldTestRestore={style:document.documentElement.dataset.searchStyle,bridge:window.toolMac.fieldAppearance};
+                const {searchStyle,ratingStyle}=document.documentElement.dataset;
+                window.__fieldTestRestore={searchStyle,ratingStyle,bridge:window.toolMac.fieldAppearance};
                 window.toolMac.fieldAppearance=value=>{if(value.action!=='style')window.__fieldTestRestore.bridge(value);};
                 document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
                 const search=document.getElementById('search');
+                const rating=document.getElementById('minimum-rating');
+                const filters=document.getElementById('filters');
+                filters.scrollTop=0;
                 search.scrollIntoView({block:'center'});
                 window.setFieldAppearance('search','clear-glass');
+                window.setFieldAppearance('rating','clear-glass');
                 window.refreshFieldAppearance(true);
-                return search.classList.contains('native-clear-field') ? search.dataset.nativeField : null;
+                const nativeId=element=>element.classList.contains('native-clear-field')?element.dataset.nativeField:'';
+                const ratingId=nativeId(rating);
+                if(ratingId){
+                  const count=document.getElementById('result-count');
+                  const original=count.textContent;
+                  window.applyNativeFieldValue(ratingId,'8.5');
+                  if(rating.value!=='8.5'||count.textContent===original)throw Error('Native rating changes the catalog results');
+                  document.getElementById('reset-filters').click();
+                  if(rating.value!=='0'||count.textContent!==original)throw Error('Reset clears the native rating filter');
+                  window.refreshFieldAppearance(true);
+                }
+                return {search:nativeId(search),rating:ratingId};
               })()
             """) { fieldID, fieldError in
                 if let fieldError {
@@ -1954,19 +2028,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                     var overlayOK = true
                     if #available(macOS 26.0, *), !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
                        !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
-                        overlayOK = (fieldID as? String).map { id in
-                            self.clearFieldView?.subviews.contains { view in
-                                guard let box = view as? NSGlassEffectView, box.style == .clear else { return false }
-                                return box.contentView?.subviews.contains { control in
-                                    (control as? NSSearchField)?.identifier?.rawValue == id
+                        let fields = fieldID as? [String: String] ?? [:]
+                        let boxes = self.clearFieldView?.subviews.compactMap { $0 as? NSGlassEffectView } ?? []
+                        overlayOK = ["search", "rating"].allSatisfy { kind in
+                            guard let id = fields[kind], !id.isEmpty else { return false }
+                            return boxes.contains { box in
+                                box.style == .clear && box.contentView?.subviews.contains { view in
+                                    (view as? NSTextField)?.identifier?.rawValue == id
                                 } == true
-                            } == true
-                        } ?? false
+                            }
+                        }
                     }
-                    self.web.evaluateJavaScript("window.setFieldAppearance('search',window.__fieldTestRestore.style); window.toolMac.fieldAppearance=window.__fieldTestRestore.bridge;", completionHandler: nil)
+                    self.web.evaluateJavaScript("window.setFieldAppearance('search',window.__fieldTestRestore.searchStyle); window.setFieldAppearance('rating',window.__fieldTestRestore.ratingStyle); window.toolMac.fieldAppearance=window.__fieldTestRestore.bridge;", completionHandler: nil)
                     let persisted = (try? Data(contentsOf: self.savedURL)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String] }
                     let success = nativeSettingsOK && nativeThemeGlassOK && nativeFieldsOK && overlayOK && persisted?.isEmpty == false
-                    self.finish(success, !nativeSettingsOK ? "Native Settings menu shortcut missing" : !nativeThemeGlassOK ? "Native theme transparency fixture failed" : !nativeFieldsOK ? "Native clear control fixture failed" : !overlayOK ? "Native clear search overlay missing" : persisted?.isEmpty != false ? "Saved show fixture was not persisted" : String(describing: result))
+                    self.finish(success, !nativeSettingsOK ? "Native Settings menu shortcut missing" : !nativeThemeGlassOK ? "Native theme transparency fixture failed" : !nativeFieldsOK ? "Native clear control fixture failed" : !overlayOK ? "Native clear search or rating overlay missing" : persisted?.isEmpty != false ? "Saved show fixture was not persisted" : String(describing: result))
                 }
             }
         }

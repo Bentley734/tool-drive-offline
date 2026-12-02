@@ -15,7 +15,12 @@
 :root[data-selection-style]:not([data-selection-style="theme"]) option { background:var(--select-fill); color:white; }
 :root[data-search-style="clear-glass"] input[type="search"] { --field-glass-transparency:var(--search-glass-transparency,1); }
 :root[data-selection-style="clear-glass"] select { --field-glass-transparency:var(--selection-glass-transparency,1); }
-:root[data-search-style="clear-glass"] input[type="search"], :root[data-selection-style="clear-glass"] select {
+:root[data-rating-style="clear-glass"] #minimum-rating { --field-glass-transparency:var(--rating-glass-transparency,1); }
+:root[data-rating-style="theme"][data-search-style="clear-glass"][data-theme="liquid-glass"][data-liquid-glass="true"] #minimum-rating {
+  --field-glass-transparency:var(--search-glass-transparency,1);
+}
+:root[data-search-style="clear-glass"] input[type="search"], :root[data-selection-style="clear-glass"] select,
+:root:is([data-rating-style="clear-glass"], [data-rating-style="theme"][data-search-style="clear-glass"][data-theme="liquid-glass"][data-liquid-glass="true"]) #minimum-rating {
   background-color:rgb(20 28 42 / calc(1 - .76 * var(--field-glass-transparency)))!important;
   border-color:rgb(255 255 255 / 50%)!important;
   backdrop-filter:var(--field-glass-backdrop,blur(20px) saturate(1.5));
@@ -25,13 +30,20 @@
 :root:is([data-glass-reduce-transparency="true"], [data-glass-increase-contrast="true"]) { --field-glass-backdrop:none; }
 :root:is([data-glass-reduce-transparency="true"], [data-glass-increase-contrast="true"]) input[type="search"] { background-color:var(--search-fill)!important; }
 :root:is([data-glass-reduce-transparency="true"], [data-glass-increase-contrast="true"]) select { background-color:var(--select-fill)!important; }
+:root:is([data-glass-reduce-transparency="true"], [data-glass-increase-contrast="true"]):is([data-rating-style="clear-glass"], [data-rating-style="theme"][data-search-style="clear-glass"][data-theme="liquid-glass"][data-liquid-glass="true"]) #minimum-rating {
+  background-color:#25313d!important;
+}
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  :root[data-search-style="clear-glass"] input[type="search"], :root[data-selection-style="clear-glass"] select { background-color:#25313d!important; backdrop-filter:none; -webkit-backdrop-filter:none; }
+  :root[data-search-style="clear-glass"] input[type="search"], :root[data-selection-style="clear-glass"] select,
+  :root:is([data-rating-style="clear-glass"], [data-rating-style="theme"][data-search-style="clear-glass"][data-theme="liquid-glass"][data-liquid-glass="true"]) #minimum-rating {
+    background-color:#25313d!important; backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
 }
 .logo-cycle { cursor:pointer; }
 .logo-cycle:focus-visible { outline:2px solid var(--amber); outline-offset:5px; border-radius:6px; }
 
 .search-wrap:has(input.native-clear-field) > svg, .search-wrap:has(input.native-clear-field) > button { visibility:hidden; }
+.rating-input-wrap:has(#minimum-rating.native-clear-field) > span { visibility:hidden; }
 
 /* One backdrop behind the rows keeps the archive readable while it scrolls. */
 :root:where([data-table-style]:not([data-table-style="theme"])) {
@@ -271,35 +283,6 @@
   background-color:var(--rating-fill);
   border-color:var(--rating-edge);
   color:#fff;
-}
-:root[data-rating-style="clear-glass"] {
-  --rating-fill:#262626;
-  --rating-edge:#b8b8b8;
-  --rating-glass-opacity:calc(1 - var(--rating-glass-transparency,.76));
-}
-@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
-  :root[data-rating-style="clear-glass"] {
-    --rating-fill:rgb(0 0 0 / var(--rating-glass-opacity));
-    --rating-edge:rgb(255 255 255 / 46%);
-    --rating-backdrop:blur(18px) brightness(.65);
-  }
-}
-:root[data-rating-style="clear-glass"] #minimum-rating {
-  -webkit-backdrop-filter:var(--rating-backdrop,none);
-  backdrop-filter:var(--rating-backdrop,none);
-  box-shadow:inset 0 1px rgb(255 255 255 / 13%);
-}
-:root[data-rating-style="clear-glass"]:is([data-glass-reduce-transparency="true"], [data-glass-increase-contrast="true"]) {
-  --rating-fill:#262626;
-  --rating-edge:#b8b8b8;
-  --rating-backdrop:none;
-}
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  :root[data-rating-style="clear-glass"] {
-    --rating-fill:#262626;
-    --rating-edge:#b8b8b8;
-    --rating-backdrop:none;
-  }
 }
 .catalog-tabs > button[role="tab"][aria-selected="false"] {
   color: var(--unselected-tab-text, var(--muted));

@@ -14,7 +14,7 @@
   const group=document.getElementById('settings-source-controls');
   const controls=[
     ['search','Search fields',100], ['selection','Drop-down boxes',100],
-    ['rating','Minimum rating box',76],
+    ['rating','Minimum rating box',100],
     ['table','Table background',42], ['panel','Panel color',74],
     ['border','Option border color',57], ['option','Option background color',76],
     ['unselectedTabText','Unselected tab text color',null,'--unselected-tab-text'],
@@ -67,7 +67,7 @@
       applyTransparency(kind,value);
       document.dispatchEvent(new Event('fieldglasstransparencychange'));
       if(!windows&&kind==='theme')host?.previewGlassThemeTransparency?.(value);
-      if(kind==='search'||kind==='selection')schedule();
+      if(kind==='search'||kind==='selection'||kind==='rating')schedule();
     }
     if(persist===true){
       if(windows)windows.remember({themeTransparency:value});
@@ -109,17 +109,27 @@
     const dialogs=[...document.querySelectorAll('dialog[open]')];const dialog=dialogs[dialogs.length-1];
     const covers = native ? blockers(dialog) : [];
     const rows=[];let budget=0,focusAfterLayout=null;fields=new Map();
-    for(const element of document.querySelectorAll('input[type="search"],select')){
-      const kind=element.tagName==='SELECT'?'selection':'search',rect=element.getBoundingClientRect();
+    for(const element of document.querySelectorAll('input[type="search"],select,#minimum-rating')){
+      const kind=element.id==='minimum-rating'?'rating':element.tagName==='SELECT'?'selection':'search';
+      const followsSearch=kind==='rating'&&root.dataset.ratingStyle==='theme'&&root.dataset.theme==='liquid-glass'&&root.dataset.liquidGlass==='true';
+      const styleKind=followsSearch?'search':kind;
+      const bounds=kind==='rating'?element.parentElement:element;
+      const rect=bounds.getBoundingClientRect();
       const visible=rect.width>0&&rect.height>0&&rect.top>=0&&rect.left>=0&&rect.bottom<=innerHeight&&rect.right<=innerWidth
         &&(!dialog||dialog.contains(element))&&getComputedStyle(element).visibility==='visible'&&!clippedByAncestor(element,rect);
       const label=element.getAttribute('aria-label')||element.labels?.[0]?.textContent||element.placeholder||element.id||'Selection';
       const options=kind==='selection'?[...element.options].map(o=>({value:o.value,title:o.textContent,disabled:o.disabled})):[];
       const size=new TextEncoder().encode(JSON.stringify(options)+element.value+label).length+600;
       const covered=covers.some(cover=>!cover.element.contains(element)&&intersects(rect,cover.rect));
-      const active=native&&visible&&!covered&&!element.closest('[inert]')&&root.dataset[kind+'Style']==='clear-glass'&&rows.length<80&&options.length<=2000&&budget+size<100000;
+      const active=native&&visible&&!covered&&!element.closest('[inert]')&&root.dataset[styleKind+'Style']==='clear-glass'&&rows.length<80&&options.length<=2000&&budget+size<100000;
       const wasNative=element.classList.contains('native-clear-field');
-      if(active&&!wasNative){element.dataset.fieldAria=element.getAttribute('aria-hidden')||'';element.dataset.fieldTab=element.getAttribute('tabindex')||'';element.setAttribute('aria-hidden','true');element.tabIndex=-1;}
+      if(active&&!wasNative){
+        element.dataset.fieldAria=element.getAttribute('aria-hidden')||'';
+        element.dataset.fieldTab=element.getAttribute('tabindex')||'';
+        element.setAttribute('aria-hidden','true');
+        // Keep the rating input in the page's tab order to reach the native editor.
+        if(kind!=='rating')element.tabIndex=-1;
+      }
       if(!active&&wasNative){for(const [name,value] of [['aria-hidden',element.dataset.fieldAria],['tabindex',element.dataset.fieldTab]]){if(value)element.setAttribute(name,value);else element.removeAttribute(name);}}
       element.classList.toggle('native-clear-field',Boolean(active));
       if(!active)continue;
@@ -128,7 +138,7 @@
       if(!wasNative&&!element.disabled&&document.activeElement===element)focusAfterLayout=id;
       budget+=size;
       rows.push({id,kind,x:rect.x,y:rect.y,width:rect.width,height:rect.height,value:element.value,disabled:element.disabled,label:label.trim(),placeholder:element.placeholder||'',
-        transparency:glassTransparency[kind],options});
+        transparency:glassTransparency[styleKind],options});
     }
     const payload=JSON.stringify({action:'layout',fields:rows});
     if(payload!==lastLayout){lastLayout=payload;host?.fieldAppearance?.(JSON.parse(payload));}
@@ -141,11 +151,17 @@
     const element=fields.get(id);if(!element||element.disabled)return;
     element.value=value;element.dispatchEvent(new Event(element.tagName==='SELECT'?'change':'input',{bubbles:true}));schedule();
   };
+  window.focusAfterNativeRating=(id,backwards)=>{
+    if(fields.get(id)?.id!=='minimum-rating'||document.querySelector('dialog[open]'))return;
+    const destination=document.querySelector(backwards?'#reset-filters':'.rating-chips button:not(:disabled)');
+    destination?.focus();
+  };
   document.addEventListener('focusin',event=>{const id=event.target.dataset?.nativeField;if(id&&event.target.classList.contains('native-clear-field'))host?.fieldAppearance?.({action:'focus',id});});
+  document.addEventListener('click',event=>{if(event.target.closest?.('#reset-filters, .rating-chips [data-min]'))schedule();});
   document.addEventListener('input',schedule);document.addEventListener('change',schedule);
   document.addEventListener('scroll',schedule,true);addEventListener('resize',schedule);
   new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden','disabled','inert','data-tracklist-side']});
-  new MutationObserver(schedule).observe(root,{attributes:true,attributeFilter:['data-theme','data-glass-reduce-transparency','data-glass-increase-contrast']});
+  new MutationObserver(schedule).observe(root,{attributes:true,attributeFilter:['data-theme','data-liquid-glass','data-glass-reduce-transparency','data-glass-increase-contrast']});
   if(host?.nativeClearFields){
     const geometryObserver = new ResizeObserver(schedule);
     for(const element of animatedLayout)geometryObserver.observe(element);
