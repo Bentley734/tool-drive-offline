@@ -1,17 +1,17 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../macOS App/field-appearance.js'),'utf8');
 function run(windows=false,saved={},surfaces=[]){
-  const map={},messages=[],frames=[],resizes=[],events=[];
+  const map={},messages=[],frames=[],resizes=[],events=[],themePreviews=[];
   function element(tag){return {tagName:tag.toUpperCase(),dataset:{},options:[],events:{},value:'',textContent:'',classList:{contains(){return false},toggle(){}},setAttribute(){},append(...nodes){for(const node of nodes){if(node.tagName==='OPTION')this.options.push(node);if(node.id)map[node.id]=node;}},addEventListener(n,f){this.events[n]=f;}};}
   const properties=new Map();
   const root={dataset:{},style:{setProperty:(key,value)=>properties.set(key,String(value)),getPropertyValue:key=>properties.get(key)??''}};
   const group=element('div');
   const document={documentElement:root,body:element('body'),createElement:element,getElementById:()=>group,querySelectorAll:selector=>selector.startsWith('.topbar')?surfaces:[],addEventListener(){},dispatchEvent(event){events.push(event.type);}};
-  const host={...saved,fieldAppearance:x=>messages.push(x)};
+  const host={...saved,fieldAppearance:x=>messages.push(x),previewGlassThemeTransparency:percent=>themePreviews.push(percent)};
   const window={toolMac:host};if(windows)window.toolWindows={preferences:saved,remember:x=>messages.push(x)};
   const context={window,document,MutationObserver:class{observe(){}},ResizeObserver:class{constructor(fn){resizes.push(fn);}observe(){}},requestAnimationFrame:f=>frames.push(f),addEventListener(){},Event:class{constructor(type){this.type=type;}},TextEncoder,innerHeight:900,innerWidth:1200,getComputedStyle:el=>({position:el.position||'static',visibility:'visible',overflowX:'visible',overflowY:'visible'})};
   vm.runInNewContext(source,context);
-  return {root,map,messages,window,frames,document,context,resizes,events};
+  return {root,map,messages,window,frames,document,context,resizes,events,themePreviews};
 }
 const mac=run(false,{searchStyle:'violet',selectionStyle:'ocean',tableStyle:'forest',panelStyle:'amber',borderStyle:'slate',optionStyle:'forest'});
 assert.equal(mac.root.dataset.searchStyle,'violet');assert.equal(mac.root.dataset.selectionStyle,'ocean');
@@ -136,6 +136,36 @@ const windowsGlass=run(true,{glassTransparency:savedGlass});
 assert.equal(windowsGlass.window.setFieldGlassTransparency('option',12,true),false);
 assert.equal(windowsGlass.root.style.getPropertyValue('--option-glass-transparency'),'');
 assert.equal(windowsGlass.messages.length,0);
+
+for(const windows of [false,true]){
+  assert.equal(run(windows).window.fieldGlassTransparency('theme'),50);
+  const malformedTheme=run(windows,{themeTransparency:'40',glassTransparency:{theme:'40'}});
+  assert.equal(malformedTheme.window.fieldGlassTransparency('theme'),50);
+  const themed=run(windows,{
+    optionStyle:'slate',borderStyle:'forest',panelStyle:'ocean',
+    themeTransparency:windows?0:91,glassTransparency:{...savedGlass,theme:windows?91:0}
+  });
+  const colorChoices={...themed.root.dataset};
+  assert.equal(themed.window.fieldGlassTransparency('theme'),0);
+  assert.equal(themed.root.style.getPropertyValue('--theme-glass-transparency'),'0');
+  assert.equal(themed.messages.length,0,'Loading the preference does not write it back');
+  assert.deepEqual(themed.themePreviews,[],'Loading the preference does not request a live preview');
+  assert.equal(themed.window.setFieldGlassTransparency('theme',100),true);
+  assert.equal(themed.window.fieldGlassTransparency('theme'),100);
+  assert.equal(themed.root.style.getPropertyValue('--theme-glass-transparency'),'1');
+  assert.equal(themed.events.at(-1),'fieldglasstransparencychange');
+  assert.deepEqual(themed.themePreviews,windows?[]:[100]);
+  assert.equal(themed.messages.length,0,'A theme preview does not save');
+  assert.equal(themed.window.setFieldGlassTransparency('theme',100,true),true);
+  assert.deepEqual({...themed.messages.at(-1)},windows?{themeTransparency:100}:{action:'transparency',kind:'theme',value:100});
+  for(const invalid of [-1,101,4.5,'20',null,NaN])assert.equal(themed.window.setFieldGlassTransparency('theme',invalid,true),false);
+  assert.equal(themed.messages.length,1);
+  assert.equal(themed.window.fieldGlassTransparency('theme'),100);
+  for(const [kind,amount] of Object.entries(savedGlass)){
+    assert.equal(themed.window.fieldGlassTransparency(kind),windows?undefined:amount);
+  }
+  assert.deepEqual(themed.root.dataset,colorChoices,'Editing theme transparency preserves each color choice');
+}
 const rect=(x,y,width,height)=>({x,y,left:x,top:y,right:x+width,bottom:y+height,width,height});
 const surface=(position,frame)=>({
  position,frame,children:[],animations:[],contains(el){return this.children.includes(el);},
@@ -214,5 +244,6 @@ for(const rgb of ['25313d','123e59','184333','413259','503a17','522c3d']){
 }
 console.log('PASS appearance: saved values, independent field, table, panel, option border and background colors, validation, Apple-only clear options and palette contrast');
 console.log('PASS clear glass transparency: six independent saved controls, live preview, zero to full transparency and per-field native layouts');
+console.log('PASS Liquid Glass theme transparency: independent previews and preferences on Mac and Windows');
 console.log('PASS native field visibility: player and sticky header overlap, closed disclosures, dialog ownership, and animated drawer geometry');
 console.log('PASS explicit native layout refresh without animation frames');

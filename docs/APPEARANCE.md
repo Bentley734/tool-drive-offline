@@ -20,6 +20,12 @@ previews. **Option background color** changes the fill inside those outlines.
 Each has its own saved choice, preview, and **Follow theme** option. Selected
 and keyboard-focused tiles keep their theme indicators.
 
+On Mac and Windows, select **Liquid Glass** under **Settings → Appearance → Theme**.
+The **Theme transparency** slider adjusts the theme's default glass surfaces
+and remembers its value when you switch themes or reopen iTool. The default
+50% matches the original theme appearance. The color settings below keep their
+own selections and transparency amounts.
+
 On Mac, select **Clear Liquid Glass** to show the **Transparency** slider for
 that color setting. Search fields, drop-down boxes, the archive table, panels,
 option borders, and option backgrounds each remember their own amount. A

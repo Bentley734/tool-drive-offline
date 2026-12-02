@@ -19,18 +19,30 @@
   --radius: 18px;
   --hero-color: #252641;
   --accent-wash: #234352;
-  --glass-fill: rgb(13 18 29 / 69%);
+  /* Keep the established material at 50%. Moving toward Clear retains a
+     dark underlay for text, while the main panes become solid at 0%. */
+  --lg-transparency: clamp(0, var(--theme-glass-transparency, .5), 1);
+  --lg-opacity-increase: max(0, 1 - 2 * var(--lg-transparency));
+  --lg-opacity-decrease: max(0, 2 * var(--lg-transparency) - 1);
+  --lg-solid-opacity: calc(1 - .36 * var(--lg-opacity-decrease));
+  --lg-brand-fill: rgb(13 18 29 / 69%);
+  --lg-toolbar-fill: rgb(15 22 38 / calc(.88 + .12 * var(--lg-opacity-increase) - .3 * var(--lg-opacity-decrease)));
+  --glass-fill: rgb(13 18 29 / calc(.69 + .31 * var(--lg-opacity-increase) - .17 * var(--lg-opacity-decrease)));
   --glass-edge: rgb(219 232 255 / 31%);
   --glass-line: rgb(191 213 255 / 19%);
   --glass-highlight: rgb(223 244 255 / 16%);
   --glass-tint: rgb(157 164 255 / 10%);
-  --lg-pane: linear-gradient(131deg, rgb(134 153 183 / 13%), rgb(12 16 26 / 22%) 48%, rgb(104 101 130 / 12%)), rgb(9 14 24 / 68%);
-  --lg-sheet: linear-gradient(122deg, rgb(40 47 64 / 87%), rgb(17 24 38 / 89%) 57%, rgb(36 36 52 / 91%));
+  --lg-pane: linear-gradient(131deg, rgb(134 153 183 / 13%), rgb(12 16 26 / 22%) 48%, rgb(104 101 130 / 12%)),
+    rgb(9 14 24 / calc(.68 + .32 * var(--lg-opacity-increase) - .16 * var(--lg-opacity-decrease)));
+  --lg-sheet: linear-gradient(122deg,
+    rgb(40 47 64 / calc(.87 + .13 * var(--lg-opacity-increase) - .16 * var(--lg-opacity-decrease))),
+    rgb(17 24 38 / calc(.89 + .11 * var(--lg-opacity-increase) - .16 * var(--lg-opacity-decrease))) 57%,
+    rgb(36 36 52 / calc(.91 + .09 * var(--lg-opacity-increase) - .16 * var(--lg-opacity-decrease))));
   --lg-sheen: inset 0 1px 0 rgb(235 244 255 / 13%), inset 1px 0 0 rgb(149 200 235 / 5%), 0 10px 36px rgb(4 8 23 / 13%);
-  --lg-field: rgb(5 15 36 / 48%);
-  --lg-button: rgb(174 201 244 / 9%);
-  --lg-row: rgb(17 31 55 / 37%);
-  --lg-row-hover: rgb(41 60 79 / 79%);
+  --lg-field: rgb(5 15 36 / calc(.48 + .36 * var(--lg-opacity-increase) - .17 * var(--lg-opacity-decrease)));
+  --lg-button: rgb(174 201 244 / calc(.09 + .03 * var(--lg-opacity-increase) - .04 * var(--lg-opacity-decrease)));
+  --lg-row: rgb(17 31 55 / calc(.37 + .40 * var(--lg-opacity-increase) - .14 * var(--lg-opacity-decrease)));
+  --lg-row-hover: rgb(41 60 79 / calc(.79 + .18 * var(--lg-opacity-increase) - .14 * var(--lg-opacity-decrease)));
   --lg-scene: linear-gradient(180deg, rgb(5 8 15 / 39%), rgb(5 8 15 / 6%) 17%, rgb(5 8 15 / 6%) 43%, rgb(5 8 15 / 31%) 73%, rgb(5 8 15 / 45%));
   --lg-photo-position: 50% 58%;
   --lg-overlap: clamp(22px, 3.3vw, 48px);
@@ -65,6 +77,33 @@
   left: calc(0px - var(--lg-shell-inset));
   width: calc(var(--glass-brand-width) + var(--lg-shell-inset));
   border-radius: 0 0 22px 0;
+}
+:root[data-theme="liquid-glass"][data-liquid-glass="true"]:where(:not([data-panel-style]), [data-panel-style="theme"]) .topbar {
+  --glass-brand-fill: var(--lg-brand-fill);
+}
+/* These theme defaults start solid. Only the clearer half of the slider
+   changes them, and custom panel and table colors keep their own fills. */
+:root[data-theme="liquid-glass"][data-liquid-glass="true"]:where(:not([data-panel-style]), [data-panel-style="theme"]) :is(
+  .catalog-tabs, .settings-section, #recording-coverage, .studio-surface, .studio-browse, .studio-card[data-studio-absent],
+  #discovery-picks .discovery-pick, #explorer-results .explorer-result
+) {
+  background-color: rgb(24 36 64 / var(--lg-solid-opacity));
+}
+:root[data-theme="liquid-glass"][data-liquid-glass="true"]:where(:not([data-panel-style]), [data-panel-style="theme"]) :is(
+  .catalog-tabs > button[aria-selected="true"], .studio-card:not([data-studio-absent])
+) {
+  background-color: rgb(38 54 88 / var(--lg-solid-opacity));
+}
+:root[data-theme="liquid-glass"][data-liquid-glass="true"]:where(:not([data-panel-style]), [data-panel-style="theme"]) #song-explorer {
+  background-color: rgb(10 16 37 / var(--lg-solid-opacity));
+}
+:root[data-theme="liquid-glass"][data-liquid-glass="true"]:where(:not([data-table-style]), [data-table-style="theme"]) .windows-data-row {
+  background-color: rgb(24 36 64 / var(--lg-solid-opacity));
+}
+:root[data-theme="liquid-glass"][data-liquid-glass="true"]:where(:not([data-table-style]), [data-table-style="theme"]) :is(
+  #windows-column-headers, .windows-data-row:hover, .windows-data-row:focus-within
+) {
+  background-color: rgb(38 54 88 / var(--lg-solid-opacity));
 }
 :root[data-theme="liquid-glass"][data-liquid-glass="true"] .hero {
   position: relative;
@@ -294,6 +333,9 @@
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   :root[data-theme="liquid-glass"][data-liquid-glass="true"] {
+    --lg-solid-opacity: 1;
+    --lg-brand-fill: var(--panel);
+    --lg-toolbar-fill: var(--panel);
     --lg-pane: #17243a;
     --lg-sheet: #17243a;
     --lg-field: #101d33;
@@ -311,6 +353,9 @@
   }
 }
 :root[data-theme="liquid-glass"][data-liquid-glass="true"]:is([data-glass-reduce-transparency="true"], [data-glass-increase-contrast="true"]) {
+  --lg-solid-opacity: 1;
+  --lg-brand-fill: var(--panel);
+  --lg-toolbar-fill: var(--panel);
   --lg-pane: #17243a;
   --lg-sheet: #17243a;
   --lg-field: #101d33;

@@ -17,6 +17,8 @@ final class LiquidGlassToolbar: NSView {
     private let plex = GlassNavigationButton()
     private let updates = GlassNavigationButton()
     private var compact = false
+    private var themeTransparency = 50
+    private var usesThemeTransparency = false
 
     override var intrinsicContentSize: NSSize { NSSize(width: 300, height: 44) }
 
@@ -87,6 +89,7 @@ final class LiquidGlassToolbar: NSView {
         // Keep bright concert lights legible through the real glass material.
         // This translucent backing affects the content plane only; the outer
         // glass still supplies the live backdrop, highlights and refracted rim.
+        usesThemeTransparency = theme == "liquid-glass"
         let shade: CGFloat
         switch theme {
         case "night-shift":
@@ -97,7 +100,7 @@ final class LiquidGlassToolbar: NSView {
             shade = 0.48
         case "liquid-glass":
             glass.tintColor = NSColor.systemIndigo.withAlphaComponent(0.065)
-            shade = 0.40
+            shade = themeBackingOpacity
         case "front-row":
             glass.tintColor = nil
             shade = 0.28
@@ -112,6 +115,25 @@ final class LiquidGlassToolbar: NSView {
         updates.image = image(updatesReady ? "arrow.down.circle.fill" : "arrow.triangle.2.circlepath")
         updates.toolTip = updatesReady ? "Update ready" : "Updates"
         updates.setAccessibilityLabel(updatesReady ? "Updates, update ready" : "Updates")
+    }
+
+    private var themeBackingOpacity: CGFloat {
+        let workspace = NSWorkspace.shared
+        if workspace.accessibilityDisplayShouldReduceTransparency || workspace.accessibilityDisplayShouldIncreaseContrast {
+            return 1
+        }
+        let level = CGFloat(themeTransparency) / 100
+        return max(1 - 1.2 * level, 0.68 - 0.56 * level)
+    }
+
+    func setThemeTransparency(_ value: Int) {
+        themeTransparency = value
+        refreshThemeTransparency()
+    }
+
+    func refreshThemeTransparency() {
+        guard usesThemeTransparency else { return }
+        controls.layer?.backgroundColor = NSColor.black.withAlphaComponent(themeBackingOpacity).cgColor
     }
 
     override func layout() {

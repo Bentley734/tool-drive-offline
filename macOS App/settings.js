@@ -48,10 +48,10 @@
     return frame;
   }
 
-  function addGlassTransparency(group, source, title) {
-    if(!source.id.endsWith('-appearance')||![...source.options].some(option=>option.value==='clear-glass'))return;
-    const kind=source.id.slice(0,-'-appearance'.length);
+  function addGlassTransparency(group, source, kind, title) {
     if(window.fieldGlassTransparency(kind)===undefined)return;
+    const theme=kind==='theme';
+    const labelText=theme?'Theme transparency':'Transparency';
     const row=element('div','settings-glass-transparency');
     const range=element('input');
     range.id=kind+'-glass-transparency';
@@ -59,8 +59,8 @@
     range.min='0';
     range.max='100';
     range.step='1';
-    range.setAttribute('aria-label',title+' transparency');
-    const label=element('label','','Transparency');
+    range.setAttribute('aria-label',theme?labelText:title+' transparency');
+    const label=element('label','',labelText);
     label.htmlFor=range.id;
     const output=element('output');
     output.setAttribute('for',range.id);
@@ -79,11 +79,16 @@
     range.addEventListener('input',()=>window.setFieldGlassTransparency(kind,range.valueAsNumber));
     range.addEventListener('change',()=>window.setFieldGlassTransparency(kind,range.valueAsNumber,true));
     document.addEventListener('fieldglasstransparencychange',syncValue);
-    updateGroups.push(()=>{
-      row.hidden=source.value!=='clear-glass';
+    const sync=()=>{
+      row.hidden=theme ? !(useGlass.checked&&source.value==='liquid-glass') : source.value!=='clear-glass';
       range.disabled=source.disabled;
       syncValue();
-    });
+    };
+    if(theme){
+      source.addEventListener('change',sync);
+      useGlass.addEventListener('change',sync);
+    }
+    updateGroups.push(sync);
   }
 
   function addChoices(section, id, title, type) {
@@ -123,7 +128,10 @@
     };
     source.addEventListener('change', sync);
     updateGroups.push(sync);
-    addGlassTransparency(group,source,title);
+    if(type==='theme'&&bridge.liquidGlassAvailable)addGlassTransparency(group,source,'theme',title);
+    else if(id.endsWith('-appearance')&&[...source.options].some(option=>option.value==='clear-glass')){
+      addGlassTransparency(group,source,id.slice(0,-'-appearance'.length),title);
+    }
   }
 
   function addSection(title, groups) {

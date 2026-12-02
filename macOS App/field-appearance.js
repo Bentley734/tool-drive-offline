@@ -17,6 +17,8 @@
     glassTransparency[kind]=value;
     root.style.setProperty('--'+kind+'-glass-transparency',String(value/100));
   }
+  const themeTransparency=windows ? windows.preferences.themeTransparency : host?.glassTransparency?.theme;
+  applyTransparency('theme',isTransparency(themeTransparency)?themeTransparency:50);
   for(const [kind,label,defaultTransparency] of controls){
     const wrap=document.createElement('div');wrap.className='theme-picker';
     const caption=document.createElement('label');caption.htmlFor=kind+'-appearance';caption.textContent=label;
@@ -45,9 +47,13 @@
     if(glassTransparency[kind]!==value){
       applyTransparency(kind,value);
       document.dispatchEvent(new Event('fieldglasstransparencychange'));
+      if(!windows&&kind==='theme')host?.previewGlassThemeTransparency?.(value);
       if(kind==='search'||kind==='selection')schedule();
     }
-    if(persist===true)host?.fieldAppearance?.({action:'transparency',kind,value});
+    if(persist===true){
+      if(windows)windows.remember({themeTransparency:value});
+      else host?.fieldAppearance?.({action:'transparency',kind,value});
+    }
     return true;
   };
   const surfaces = [...document.querySelectorAll('.topbar, #mac-player, #mac-tracklist-panel, #mac-eq-panel, #mac-visualizer')];
