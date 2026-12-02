@@ -1,4 +1,4 @@
-# iTool 3.0.15
+# iTool 3.0.16
 
 On Mac and Windows, use **Settings → Colors → Minimum rating box** to choose
 the Live Archive rating field color. On Mac, **Clear Liquid Glass** has its
@@ -6,8 +6,9 @@ own transparency slider. The archive search leaves room for the magnifier
 beside the placeholder and typed text.
 
 On Mac and Windows, **Live Albums** queues live recordings in album order.
-Choose **Highest rated** or **Random** for each song's recording. Random lets
-you set a minimum sound rating. iTool verifies and displays the queued sources.
+Choose **Play from TDP** or **Play from Plex** for your preferred source.
+**Highest rated** and **Random** select the recording for each song. Random
+lets you set a minimum sound rating.
 [Live Albums guide](docs/LIVE_ALBUMS.md).
 
 On Mac and Windows, select **Liquid Glass** in **Settings → Appearance** to find
