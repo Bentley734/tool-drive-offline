@@ -66,6 +66,7 @@ window.applyMacCatalog = candidate => {
   initializeCatalog();
   for(const id of ids){$(id).value=values[id]; if($(id).selectedIndex===-1)$(id).selectedIndex=0;}
   render(false); if(currentShowId!==null)renderDetail(currentShowId);
+  window.itoolCoverageCatalogChanged?.();
 };
 """
 html = html.replace('function readFilters()', apply + 'function readFilters()', 1)
@@ -182,6 +183,9 @@ desktop_tabs = (
 )
 html = html.replace('<!--desktop-settings-tab-->', desktop_tabs, 1)
 html = html.replace('<!--desktop-settings-panel-->', (mac / 'studio.html').read_text(encoding='utf-8') + settings, 1)
+explorer = '<details id="song-explorer">'
+assert html.count(explorer) == 1, 'Expected the Discover song explorer'
+html = html.replace(explorer, (mac / 'recording-coverage.html').read_text(encoding='utf-8') + explorer, 1)
 
 # Front Row and Laser Grid retain their embedded photo templates.
 gallery = []
@@ -327,10 +331,11 @@ for name, original, arguments, hook in [
     html = html.replace(anchor, wrapper + f'function {original}(', 1)
 html = html.replace('</body>', '<script>window.IToolLogoChoices='+json.dumps(logo_choices)+';window.IToolVisualizerPresets='+json.dumps(visualizers)+';window.IToolWallpapers='+json.dumps(wallpapers)+';</script></body>', 1)
 scripts = [mac / 'visualizer-geometry.js', mac / 'Themes/night-shift.js', mac / 'visualizer-art.js', mac / 'visualizer-tunnel.js',
-           mac / 'visualizer-tunnel-fallback.js', mac / 'visualizer.js', mac / 'equalizer.js', mac / 'mac.js', mac / 'studio.js', mac / 'field-appearance.js']
+           mac / 'visualizer-tunnel-fallback.js', mac / 'visualizer.js', mac / 'equalizer.js', mac / 'mac.js', mac / 'studio.js', mac / 'field-appearance.js',
+           mac / 'recording-coverage-data.js', mac / 'recording-coverage.js']
 html = html.replace('</head>', '<style>' + (mac / 'field-appearance.css').read_text(encoding='utf-8') + '</style></head>')
 html = html.replace('</body>', ''.join('<script>' + path.read_text(encoding='utf-8') + '</script>' for path in scripts) + '</body>', 1)
-desktop_styles = '\n'.join((mac / path).read_text(encoding='utf-8') for path in ['settings.css', 'studio.css'])
+desktop_styles = '\n'.join((mac / path).read_text(encoding='utf-8') for path in ['settings.css', 'studio.css', 'recording-coverage.css'])
 html = html.replace('</head>', '<style>' + desktop_styles + '</style></head>', 1)
 html = html.replace('</body>', '<!--platform-settings-init--><script>' + (mac / 'settings.js').read_text(encoding='utf-8') + '</script></body>', 1)
 html = html.replace('Ratings and catalog details are frozen at this snapshot.', 'Updates refresh this offline snapshot. Your library stays private.')

@@ -645,6 +645,7 @@
       </article>`;
     }).join('');
     renderDownloads();
+    window.itoolRecordingCoverageState?.(libraryState);
   }
 
   function requestLibrary(action = 'list') {
@@ -655,6 +656,7 @@
       renderLibrary();
     }
   }
+  window.itoolScanLibraryCoverage = () => requestLibrary('coverage');
 
   byID('show-library').addEventListener('click', () => {
     if (!libraryDialog.open) libraryDialog.showModal();
@@ -692,7 +694,8 @@
     libraryState = {
       loading: state.loading === true,
       error: typeof state.error === 'string' ? state.error : '',
-      items: Array.isArray(state.items) ? state.items : []
+      items: Array.isArray(state.items) ? state.items : [],
+      coverage: state.coverage
     };
     savedSourceIDs.clear();
     for (const item of libraryState.items) {

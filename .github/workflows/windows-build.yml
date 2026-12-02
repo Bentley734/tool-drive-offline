@@ -32,6 +32,9 @@ jobs:
       - name: Check song alias explorer controls
         shell: pwsh
         run: node tests/song-explorer-ui.test.cjs
+      - name: Check archive recording coverage
+        shell: pwsh
+        run: node tests/recording-coverage.test.cjs
       - name: Check shared studio album UI and playback bridge
         shell: pwsh
         run: node tests/studio-ui.test.cjs

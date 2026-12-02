@@ -65,9 +65,28 @@ for platform in ['iOS App', 'tvOS App']:
     current_project = re.sub(r'objects = \{\n+', 'objects = {\n', current_project, count=1)
     assert scrub(current_project) == scrub(baseline(str(project.relative_to(root))).decode()), project
 # Existing credential stores, download manifests and release verification are untouched.
-for path in ['macOS App/Updates.swift', 'macOS App/LibraryController.swift', 'iOS App/App/MobileLibrary.swift',
-             'Windows App/WindowsMediaLibrary.cs']:
+for path in ['macOS App/Updates.swift', 'iOS App/App/MobileLibrary.swift']:
     assert (root / path).read_bytes() == baseline(path), path
+
+def remove_span(source, start_marker, end_marker):
+    start = source.index(start_marker)
+    end = source.index(end_marker, start)
+    return source[:start] + source[end:]
+
+# Only the desktop inventory and its read-side error classification change.
+mac_library = 'macOS App/LibraryController.swift'
+def without_mac_inventory(source):
+    if b'struct LibraryCoverage {' in source:
+        source = remove_span(source, b'struct LibraryCoverage {', b'enum LibraryError:')
+        source = source.replace(b'    private(set) var coverage = LibraryCoverage.unavailable\n', b'')
+    source = remove_span(source, b'    func scanLibrary(', b'    func listEntries(')
+    return remove_span(source, b'    private func readEntry(', b'    private static func isValidDate(')
+assert without_mac_inventory((root / mac_library).read_bytes()) == without_mac_inventory(baseline(mac_library)), mac_library
+win_library = 'Windows App/WindowsMediaLibrary.cs'
+def without_win_inventory(source):
+    source = remove_span(source, b'        static Recording ReadRecording(', b'        void PlayLibrary(')
+    return source.replace(b'            if (action == "coverage") { PublishLibrary(readOnly: true); return; }\n', b'')
+assert without_win_inventory((root / win_library).read_bytes()) == without_win_inventory(baseline(win_library)), win_library
 mac_update = 'macOS App/UpdateController.swift'
 def without_helper_launch(source):
     start = source.index(b'            let process = Process()')

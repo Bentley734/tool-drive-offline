@@ -70,52 +70,71 @@ namespace ToolDriveOffline
             var manifest = Path.Combine(folder, "recording.json");
             if (!RealDirectory(folder) || !RealFile(manifest) || new FileInfo(manifest).Length > 1024 * 1024)
                 throw Problem("The recording manifest is missing.");
-            var r = Json().Deserialize<Recording>(File.ReadAllText(manifest));
+            var r = ParseRecording(File.ReadAllText(manifest));
+            if (r.tracks.Any(t => !RealFile(Path.Combine(folder, t.file))))
+                throw Problem("A recording file is missing or invalid.");
+            return r;
+        }
+        static Recording ParseRecording(string manifest)
+        {
+            var r = Json().Deserialize<Recording>(manifest);
             if (r == null || r.sourceId == 0 || r.tracks == null || r.tracks.Count < 1 ||
                 r.tracks.Count > 250 ||
                 r.tracks.Any(t => t == null || String.IsNullOrEmpty(t.file) ||
                                   !Regex.IsMatch(t.file, @"^\d{3}\.[a-zA-Z0-9]{2,5}\z") ||
-                                  !Types.ContainsKey(Path.GetExtension(t.file)) ||
-                                  !RealFile(Path.Combine(folder, t.file))))
+                                  !Types.ContainsKey(Path.GetExtension(t.file))))
                 throw Problem("A recording file is missing or invalid.");
             return r;
         }
-        void PublishLibrary(string error = "")
+        void PublishLibrary(string error = "", bool readOnly = false)
         {
-            var items = new List<object>();
+            var items = new List<Tuple<DateTime, object>>();
+            var issues = new Dictionary<long, string>();
+            string status = "complete";
             try
             {
-                Directory.CreateDirectory(LibraryRoot);
-                foreach (var folder in Directory.GetDirectories(LibraryRoot)
-                             .OrderByDescending(Directory.GetLastWriteTimeUtc))
+                if (!readOnly) Directory.CreateDirectory(LibraryRoot);
+                if (!LibraryRootIsAbsent())
                 {
-                    long id;
-                    if (!Int64.TryParse(Path.GetFileName(folder), out id))
-                        continue;
-                    try
+                    RequireInventoryEntry(LibraryRoot, true);
+                    var entries = Directory.GetFileSystemEntries(LibraryRoot);
+                    var names = new HashSet<string>(entries.Select(Path.GetFileName), StringComparer.OrdinalIgnoreCase);
+                    foreach (var path in entries)
                     {
-                        var r = ReadRecording(folder);
-                        if (r.sourceId != id)
+                        string name = Path.GetFileName(path);
+                        long id;
+                        if (!InventorySourceId(name, out id))
+                        {
+                            if (UnattributedInventory(path, name, names, issues)) status = "partial";
                             continue;
-                        items.Add(new {
+                        }
+                        Recording r;
+                        long sizeBytes;
+                        DateTime updated;
+                        string issue = InspectSavedRecording(path, id, out r, out sizeBytes, out updated);
+                        if (issue != null)
+                        {
+                            if (id > 0) issues[id] = issue;
+                            if (error == "") error = "A saved recording has missing files. Restore it or import it again.";
+                            continue;
+                        }
+                        items.Add(Tuple.Create(updated, (object)new {
                             id = id.ToString(CultureInfo.InvariantCulture), r.showId, r.sourceId, r.date,
-                            r.venue, r.version, folderAvailable = true,
-                            sizeBytes = r.tracks.Sum(t => new FileInfo(Path.Combine(folder, t.file)).Length),
+                            r.venue, r.version, folderAvailable = true, sizeBytes,
                             tracks = r.tracks.Select(t => new { t.title, t.durationSeconds }).ToArray()
-                        });
-                    }
-                    catch (Exception)
-                    {
-                        if (error == "")
-                            error = "A saved recording has missing files. Restore it or import it again.";
+                        }));
                     }
                 }
             }
             catch (Exception)
             {
+                status = "unavailable";
                 error = "The recordings folder could not be opened.";
             }
-            Send("macLibraryState", new { loading = false, error, items });
+            Send("macLibraryState", new { loading = false, error,
+                items = items.OrderByDescending(item => item.Item1).Select(item => item.Item2).ToArray(),
+                coverage = new { status, issues = issues.OrderBy(issue => issue.Key).Select(issue => new { sourceId = issue.Key, kind = issue.Value }).ToArray() }
+            });
         }
         void PlayLibrary(Dictionary<string, object> body, long request)
         {
@@ -144,6 +163,7 @@ namespace ToolDriveOffline
         async Task Library(Dictionary<string, object> p)
         {
             var action = Str(p, "action");
+            if (action == "coverage") { PublishLibrary(readOnly: true); return; }
             long id = Num(p, "itemId");
             var folder = Folder(id);
             if (action == "openFolder")
