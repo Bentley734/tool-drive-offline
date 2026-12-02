@@ -6,6 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../windows-bridge.js'), 'utf8');
 const choices = JSON.parse(fs.readFileSync(path.join(__dirname, '../../macOS App/Themes/glass-wallpapers.json'), 'utf8')).map(x => x.id);
+const logos = JSON.parse(fs.readFileSync(path.join(__dirname, '../../iOS App/Resources/ThemeArt/catalog-logos.json'), 'utf8'));
 const storage = new Map();
 const localStorage = {getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value)};
 function launch(initial = {}) {
@@ -14,7 +15,7 @@ function launch(initial = {}) {
     chrome: {webview: {postMessage: x => messages.push(x)}},
     windowsMedia: {send: (name, payload) => media.push([name, payload])},
     toolWindowsInitial: initial,
-    IToolLogoChoices:JSON.parse(fs.readFileSync(path.join(__dirname,'../../iOS App/Resources/ThemeArt/catalog-logos.json'),'utf8')),
+    IToolLogoChoices:logos,
     IToolVisualizerPresets:JSON.parse(fs.readFileSync(path.join(__dirname,'../../macOS App/visualizers.json'),'utf8')),
     macLiquidGlassEnabled(enabled, theme, photo, choice) {
       Object.assign(window.toolMac, {liquidGlassEnabled:enabled, theme, wallpaper:photo, wallpaperChoice:choice});
@@ -56,8 +57,20 @@ for (let i=0; i<20; i++) {
   bridge.setTheme('liquid-glass');
   assert.equal(bridge.wallpaper,previous);
 }
+bridge.setTheme('front-row');
 bridge.setWallpaper('blue-heptagram');
-bridge.setLogo('2006');
+bridge.setWallpaper('unknown');
+bridge = launch().bridge;
+assert.equal(bridge.theme, 'front-row');
+assert.equal(bridge.wallpaperChoice, 'blue-heptagram');
+bridge.setTheme('liquid-glass');
+assert.equal(bridge.wallpaper, 'blue-heptagram');
+const legacyPreferences = JSON.parse(storage.get('tool-drive-appearance-v2'));
+storage.set('tool-drive-appearance-v2', JSON.stringify({...legacyPreferences, logo: '2006'}));
+bridge = launch().bridge;
+assert.equal(bridge.logo,'2006');
+bridge.setLogo('header', 'classic');
+bridge.setLogo('hero', 'fear-inoculum');
 bridge.setPicture('governors-ball');
 bridge.setTracklistPosition('left');
 bridge.visualizer({action:'preset', id:'tunnel'});
@@ -65,6 +78,8 @@ bridge=launch().bridge;
 assert.equal(bridge.wallpaper,'blue-heptagram');
 assert.equal(bridge.wallpaperChoice,bridge.wallpaper);
 assert.equal(bridge.logo,'2006');
+assert.equal(bridge.headerLogo,'classic');
+assert.equal(bridge.heroLogo,'fear-inoculum');
 assert.equal(bridge.picture,'governors-ball');
 assert.equal(bridge.tracklistPosition,'left');
 assert.equal(bridge.visualizerPreset,'tunnel');
@@ -81,4 +96,18 @@ console.log('Windows appearance, saved shows, media dispatch and 20 cold launche
 bridge.visualizer({action:'lowPower',enabled:true});assert.equal(launch().bridge.visualizerLowPower,true);
 bridge.visualizer({action:'lowPower',enabled:'false'});assert.equal(launch().bridge.visualizerLowPower,true);
 
-for(const row of JSON.parse(fs.readFileSync(path.join(__dirname,'../../iOS App/Resources/ThemeArt/catalog-logos.json'),'utf8'))){bridge.setLogo(row.id);assert.equal(launch().bridge.logo,row.id);}
+for (const {id} of logos) {
+  bridge.setLogo('header', id);
+  assert.equal(launch().bridge.headerLogo, id);
+  assert.equal(launch().bridge.heroLogo, 'fear-inoculum');
+}
+for (const {id} of logos) {
+  bridge.setLogo('hero', id);
+  assert.equal(launch().bridge.heroLogo, id);
+  assert.equal(launch().bridge.headerLogo, logos.at(-1).id);
+}
+bridge.setLogo('hero', 'unknown');
+bridge.setLogo('__proto__', 'classic');
+assert.equal(launch().bridge.heroLogo, logos.at(-1).id);
+assert.equal(launch().bridge.logo, '2006');
+console.log('All 22 header and hero logos persist independently across Windows launches.');

@@ -1,0 +1,231 @@
+.settings-page {
+  --settings-gap: clamp(12px, 1.7vw, 22px);
+  margin-block-start: clamp(18px, 2.6vw, 32px);
+}
+.settings-heading h1 {
+  margin: 0 0 var(--settings-gap);
+  color: var(--text);
+  font-size: clamp(1.5rem, 2.5vw, 2rem);
+  line-height: 1.1;
+  letter-spacing: -.025em;
+}
+.settings-content {
+  display: grid;
+  gap: var(--settings-gap);
+}
+.settings-section {
+  min-inline-size: 0;
+  padding: var(--settings-gap);
+  border: 1px solid var(--line);
+  border-radius: max(8px, var(--radius));
+  background: var(--panel);
+  color: var(--text);
+}
+.settings-section h2 {
+  margin: 0 0 14px;
+  font-size: 1.13rem;
+  line-height: 1.25;
+}
+.settings-group {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.settings-group + .settings-group {
+  margin-block-start: var(--settings-gap);
+}
+.settings-group legend {
+  padding: 0;
+  margin-block-end: 9px;
+  color: var(--muted);
+  font-size: .88rem;
+  font-weight: 600;
+}
+.settings-choices {
+  --settings-tile-width: 105px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--settings-tile-width)), 1fr));
+  gap: 8px;
+}
+.settings-choices--theme { --settings-tile-width: 128px; }
+.settings-choices--photo { --settings-tile-width: 140px; }
+.settings-choices--icon { --settings-tile-width: 104px; }
+.settings-choices--option { --settings-tile-width: 82px; }
+.settings-choice {
+  position: relative;
+  display: grid;
+  min-inline-size: 0;
+  cursor: pointer;
+}
+.settings-choice > input[type="radio"] {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.settings-choice-card {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  align-items: center;
+  min-block-size: 40px;
+  gap: 7px;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--muted);
+}
+.settings-choice:hover .settings-choice-card {
+  border-color: var(--rim, var(--muted));
+  background: var(--raised);
+  color: var(--text);
+}
+.settings-choice > input:checked + .settings-choice-card {
+  border-color: var(--amber);
+  box-shadow: inset 0 0 0 1px var(--amber);
+  color: var(--text);
+}
+.settings-choice > input:checked + .settings-choice-card::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  inline-size: 6px;
+  block-size: 6px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--amber);
+}
+.settings-choice > input:focus-visible + .settings-choice-card {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+.settings-choice-label {
+  min-inline-size: 0;
+  font-size: .76rem;
+  font-weight: 550;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.settings-choices--option .settings-choice-card {
+  grid-template-rows: 1fr;
+}
+.settings-preview {
+  display: grid;
+  place-items: center;
+  min-inline-size: 0;
+  block-size: 44px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--text);
+}
+.settings-preview > :is(img, svg) {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: 100%;
+  object-fit: contain;
+}
+.settings-choices--logo .settings-preview {
+  padding: 6px 8px;
+  background: #101211;
+  color: #fff;
+}
+.settings-choices--logo .settings-preview > :is(img, svg) {
+  inline-size: 100%;
+  block-size: 100%;
+}
+.settings-choices--photo .settings-preview {
+  block-size: auto;
+  min-block-size: 52px;
+  aspect-ratio: 16 / 9;
+}
+.settings-choices--photo .settings-preview > img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.settings-choices--icon .settings-preview {
+  block-size: 48px;
+}
+.settings-choices--icon .settings-preview > :is(img, svg) {
+  inline-size: 42px;
+  block-size: 42px;
+}
+.settings-choices--theme .settings-preview {
+  background:
+    linear-gradient(var(--sample-accent),var(--sample-accent)) 19% 24% / 31% 13% no-repeat,
+    repeating-linear-gradient(to bottom, var(--sample-line) 0 4px, transparent 4px 8px) center 78% / 75% 38% no-repeat,
+    var(--sample-background);
+}
+.settings-choices--theme .settings-choice {
+  --sample-background: #121515;
+  --sample-line: #343c3b;
+  --sample-accent: #e8b25d;
+}
+.settings-choices--theme [data-value="front-row"] {
+  --sample-background: #151812;
+  --sample-line: #383e33;
+  --sample-accent: #d5f642;
+}
+.settings-choices--theme [data-value="night-shift"] {
+  --sample-background: #272124;
+  --sample-line: #574743;
+  --sample-accent: #ffac64;
+}
+.settings-choices--theme [data-value="laser-grid"] {
+  --sample-background: #071312;
+  --sample-line: #315048;
+  --sample-accent: #9bffbd;
+}
+.settings-choices--theme [data-value="liquid-glass"] {
+  --sample-background: linear-gradient(123deg, #162b4b, #3b3155 53%, #17263e);
+  --sample-line: #7481a599;
+  --sample-accent: #a3eddc;
+}
+.settings-choices--color .settings-preview {
+  block-size: 28px;
+  border: 1px solid var(--sample-edge, var(--amber));
+  background: var(--sample-fill, var(--raised));
+}
+.settings-choices--color [data-value="slate"] { --sample-fill: #25313d; --sample-edge: #96a6ba; }
+.settings-choices--color [data-value="ocean"] { --sample-fill: #123e59; --sample-edge: #83d4ff; }
+.settings-choices--color [data-value="forest"] { --sample-fill: #184333; --sample-edge: #9cdec0; }
+.settings-choices--color [data-value="violet"] { --sample-fill: #413259; --sample-edge: #d2b6ff; }
+.settings-choices--color [data-value="amber"] { --sample-fill: #503a17; --sample-edge: #f5ce82; }
+.settings-choices--color [data-value="rose"] { --sample-fill: #522c3d; --sample-edge: #f4b7d0; }
+.settings-choices--color [data-value="clear-glass"] {
+  --sample-fill: linear-gradient(142deg, #272727 18%, #7b7b7b 48%, #3d3d3d 52%, #191919 82%);
+  --sample-edge: #a5a5a5;
+}
+.settings-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-block-size: 40px;
+  color: var(--text);
+  font-size: .9rem;
+  cursor: pointer;
+}
+.settings-toggle input[type="checkbox"] {
+  inline-size: 17px;
+  block-size: 17px;
+  margin: 0;
+  padding: 0;
+  flex: none;
+  accent-color: var(--amber);
+}
+.settings-toggle + .settings-group {
+  margin-block-start: 10px;
+}
+@media (forced-colors: active) {
+  .settings-choice > input:checked + .settings-choice-card { border: 2px solid Highlight; }
+  .settings-choice > input:focus-visible + .settings-choice-card { outline-color: Highlight; }
+}

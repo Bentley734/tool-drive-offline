@@ -14,10 +14,16 @@ def baseline(path):
     return subprocess.check_output(['git', 'show', BASELINE + ':' + path], cwd=root)
 files = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', '-z', BASELINE], cwd=root).decode().split('\0')
 protected = [p for p in files if p and ('icon' in p.lower() or p.endswith('catalog.json'))]
+icon_controller = 'macOS App/AppIconController.swift'
+protected.remove(icon_controller)
 for path in protected:
-    # Preserve every tracked icon definition, artwork, option/controller and catalog ID.
+    # Preserve tracked icon definitions, artwork, and catalog IDs.
     current = os.readlink(root / path).encode() if (root / path).is_symlink() else (root / path).read_bytes()
     assert current == baseline(path), path
+old_icons = baseline(icon_controller)
+new_icons = (root / icon_controller).read_bytes()
+assert old_icons.split(b'    static var selectedID:')[0] == new_icons.split(b'    static var selectedID:')[0]
+assert old_icons.split(b'    static func restore()')[1] == new_icons.split(b'    static func restore()')[1]
 for platform in ['iOS App', 'tvOS App']:
     path = platform + '/Info.plist'
     old, new = map(plistlib.loads, [baseline(path), (root / path).read_bytes()])

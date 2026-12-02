@@ -24,3 +24,55 @@
 .logo-cycle:focus-visible { outline:2px solid var(--amber); outline-offset:5px; border-radius:6px; }
 
 .search-wrap:has(input.native-clear-field) > svg, .search-wrap:has(input.native-clear-field) > button { visibility:hidden; }
+
+/* One backdrop behind the rows keeps the archive readable while it scrolls. */
+:root:where([data-table-style]:not([data-table-style="theme"])) {
+  --table-fill:#25313d;
+  --table-row:var(--table-fill);
+  --table-backdrop:none;
+}
+:root[data-table-style="ocean"] { --table-fill:#123e59; }
+:root[data-table-style="forest"] { --table-fill:#184333; }
+:root[data-table-style="violet"] { --table-fill:#413259; }
+:root[data-table-style="amber"] { --table-fill:#503a17; }
+:root[data-table-style="rose"] { --table-fill:#522c3d; }
+:root[data-table-style="clear-glass"] {
+  --table-fill:rgb(0 0 0 / 58%);
+  --table-row:transparent;
+  --table-backdrop:blur(18px) brightness(.58);
+  --table-surround:rgb(0 0 0 / 18%);
+}
+:root[data-table-style="clear-glass"][data-theme="liquid-glass"][data-liquid-glass="true"] .results {
+  background:var(--table-surround);
+  border-color:rgb(255 255 255 / 22%);
+  box-shadow:inset 0 1px rgb(255 255 255 / 14%);
+}
+:root[data-table-style]:not([data-table-style="theme"]) :is(#list-head, #windows-column-headers, #show-list) {
+  --muted:#e1e4e9;
+  --faint:#cdd2d8;
+  background:var(--table-fill);
+  -webkit-backdrop-filter:var(--table-backdrop);
+  backdrop-filter:var(--table-backdrop);
+}
+:root[data-table-style]:not([data-table-style="theme"]) :is(#list-head, #windows-column-headers) {
+  color:var(--faint);
+  background-image:linear-gradient(#0003,#0003);
+}
+:root[data-table-style]:not([data-table-style="theme"]) #show-list > :is(.show-row, .windows-data-row) {
+  background:var(--table-row);
+}
+:root[data-table-style]:not([data-table-style="theme"]) #show-list > :is(.show-row, .windows-data-row):is(:hover, :focus-within) {
+  background-image:linear-gradient(#ffffff14,#ffffff14);
+}
+:root[data-table-style="clear-glass"]:is([data-glass-reduce-transparency="true"], [data-glass-increase-contrast="true"]) {
+  --table-fill:#252525;
+  --table-backdrop:none;
+  --table-surround:#202020;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-table-style="clear-glass"] {
+    --table-fill:#252525;
+    --table-backdrop:none;
+    --table-surround:#202020;
+  }
+}

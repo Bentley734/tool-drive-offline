@@ -144,7 +144,7 @@ private struct TVCatalogView: View {
         case .laserGrid: return "Signal index"
         case .nightShift: return "Live recording index"
         case .graphite: return "Find your next live listen."
-        default: return "The live archive"
+        default: return "Drive Project"
         }
     }
 }

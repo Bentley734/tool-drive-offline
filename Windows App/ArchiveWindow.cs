@@ -240,7 +240,7 @@ namespace ToolDriveOffline
         private void SetIcon(string id)
         {
             byte[] bytes;
-            if ((id != "classic" && id != "2006" && id != "multicolor") || !assets.TryGetValue("/icons/" + id + ".ico", out bytes)) return;
+            if (String.IsNullOrEmpty(id) || id.Length > 40 || !assets.TryGetValue("/icons/" + id + ".ico", out bytes)) return;
             using (MemoryStream stream = new MemoryStream(bytes))
             using (Icon icon = new Icon(stream, 32, 32))
             {

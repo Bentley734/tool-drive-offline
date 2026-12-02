@@ -32,7 +32,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     var web: WKWebView!
     var clearFieldView: NSView?
     var glassView: NSView?
-    var glassMenuItem: NSMenuItem?
     var glassFocusOnReturn: String?
     let glassWallpapers = GlassWallpaperPreferences(defaults: .standard, wallpaperIDs: GlassWallpaper.choices.map(\.id))
     let liveLinkService = LiveMediaService()
@@ -143,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         controller.add(self, name: "theme")
         controller.add(self, name: "picture")
         controller.add(self, name: "logo")
+        controller.add(self, name: "appIcon")
         controller.add(self, name: "fieldAppearance")
         controller.add(self, name: "liquidGlass")
         controller.add(self, name: "glassChrome")
@@ -185,6 +185,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         if exclusiveGlassActive { glassWallpapers.enterTheme() }
         let picture = UserDefaults.standard.string(forKey: "frontRowPicture") ?? "blue-silhouette"
         let logo = UserDefaults.standard.string(forKey: "catalogLogo") ?? "classic"
+        let headerLogo = UserDefaults.standard.string(forKey: "catalogHeaderLogo") ?? logo
+        let heroLogo = UserDefaults.standard.string(forKey: "catalogHeroLogo") ?? logo
         let tracklistPosition = UserDefaults.standard.string(forKey: "tracklistPosition") ?? "bottom"
         let visualizerPreset = UserDefaults.standard.string(forKey: "visualizerPreset") ?? "ember"
         controller.addUserScript(WKUserScript(source: """
@@ -201,12 +203,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             setWallpaper: id => window.webkit.messageHandlers.wallpaper.postMessage(id),
             searchStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.search") ?? "theme"])))[0],
             selectionStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.selection") ?? "theme"])))[0],
+            tableStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.table") ?? "theme"])))[0],
             nativeClearFields: \(supportsNativeGlassToolbar),
             fieldReduceTransparency: \(NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency),
             fieldIncreaseContrast: \(NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast),
             fieldAppearance: value => window.webkit.messageHandlers.fieldAppearance.postMessage(JSON.stringify(value)),
             logo: (\(javascriptJSON([logo])))[0],
-            setLogo: id => window.webkit.messageHandlers.logo.postMessage(id),
+            headerLogo: (\(javascriptJSON([headerLogo])))[0],
+            heroLogo: (\(javascriptJSON([heroLogo])))[0],
+            setLogo: (position,id) => window.webkit.messageHandlers.logo.postMessage(JSON.stringify({position,id})),
+            appIcon: (\(javascriptJSON([AppIconController.selectedID])))[0],
+            appIconPreviews: \(javascriptJSON(AppIconController.previews())),
+            setAppIcon: id => window.webkit.messageHandlers.appIcon.postMessage(id),
             liquidGlassAvailable: true,
             nativeGlassToolbar: \(supportsNativeGlassToolbar),
             liquidGlassEnabled: \(liquidGlassEnabled),
@@ -263,29 +271,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         let appMenu = NSMenu(); appItem.submenu = appMenu
         appMenu.addItem(withTitle: "About iTool", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
+        let settings = appMenu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        settings.target = self
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit iTool", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let edit = NSMenuItem(); menu.addItem(edit); edit.submenu = NSMenu(title: "Edit")
         for (title, selector, key) in [("Undo", "undo:", "z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] {
             edit.submenu!.addItem(withTitle: title, action: Selector(selector), keyEquivalent: key)
         }
-        let find = edit.submenu!.addItem(withTitle: "Find a Show", action: #selector(findShow), keyEquivalent: "f"); find.target = self
+        let find = edit.submenu!.addItem(withTitle: "Find", action: #selector(findShow), keyEquivalent: "f"); find.target = self
         let view = NSMenuItem(); menu.addItem(view); view.submenu = NSMenu(title: "View")
         for (title, action, key) in [("Zoom In", #selector(zoomIn), "+"), ("Zoom Out", #selector(zoomOut), "-"), ("Actual Size", #selector(resetZoom), "0")] {
             let item = view.submenu!.addItem(withTitle: title, action: action, keyEquivalent: key); item.target = self
-        }
-        view.submenu!.addItem(.separator())
-        addLiquidGlassMenuItem(to: view.submenu!)
-        let iconItem = view.submenu!.addItem(withTitle: "App Icon", action: nil, keyEquivalent: "")
-        let icons = NSMenu(title: "App Icon")
-        iconItem.submenu = icons
-        for (id, title) in [("multicolor", "Multicolor"), ("classic", "Classic"), ("2006", "2006")] {
-            let item = icons.addItem(withTitle: title, action: #selector(chooseAppIcon(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = id
-            item.state = AppIconController.selectedID == id ? .on : .off
-            let thumbnail = AppIconController.image(for: id)?.copy() as? NSImage
-            thumbnail?.size = NSSize(width: 24, height: 24)
-            item.image = thumbnail
         }
         let win = NSMenuItem(); menu.addItem(win); win.submenu = NSMenu(title: "Window")
         win.submenu!.addItem(withTitle: "Minimize", action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "m")
@@ -293,17 +290,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         NSApp.windowsMenu = win.submenu
         NSApp.mainMenu = menu
     }
-    @objc func chooseAppIcon(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String else { return }
-        guard AppIconController.select(id) else {
-            alert("App icon unavailable", "The selected icon could not be loaded.")
-            return
-        }
-        for item in sender.menu?.items ?? [] {
-            item.state = (item.representedObject as? String) == id ? .on : .off
-        }
+    @objc func openSettings() {
+        window?.makeKeyAndOrderFront(nil)
+        window?.makeFirstResponder(web)
+        web?.evaluateJavaScript("window.openIToolSettings?.()", completionHandler: nil)
     }
-    @objc func findShow() { web.evaluateJavaScript("document.getElementById('search').focus()", completionHandler: nil) }
+    @objc func findShow() { web.evaluateJavaScript("window.findCatalog?.()", completionHandler: nil) }
     @objc func zoomIn() { setCatalogZoom(min(2, web.pageZoom + 0.1)) }
     @objc func zoomOut() { setCatalogZoom(max(0.6, web.pageZoom - 0.1)) }
     @objc func resetZoom() { setCatalogZoom(1) }
@@ -1040,13 +1032,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         } else if message.name == "picture" {
             guard ["blue-silhouette", "governors-ball"].contains(value) else { return }
             UserDefaults.standard.set(value, forKey: "frontRowPicture")
+        } else if message.name == "appIcon" {
+            let applied = AppIconController.select(value)
+            web.evaluateJavaScript("window.syncIToolAppIcon?.(...\(javascriptJSON([AppIconController.selectedID])))", completionHandler: nil)
+            if !applied { alert("App icon unavailable", "The selected icon could not be loaded.") }
         } else if message.name == "fieldAppearance", let data = payload(value) {
             handleFieldAppearance(data)
-        } else if message.name == "logo" {
-            guard CatalogLogo.choices.contains(where: { $0.0 == value }) else { return }
-            UserDefaults.standard.set(value, forKey: "catalogLogo")
+        } else if message.name == "logo", let data = payload(value) {
+            guard let position = data["position"] as? String,
+                  let logo = data["id"] as? String,
+                  CatalogLogo.choices.contains(where: { $0.0 == logo }) else { return }
+            let keys = ["header": "catalogHeaderLogo", "hero": "catalogHeroLogo"]
+            guard let key = keys[position] else { return }
+            UserDefaults.standard.set(logo, forKey: key)
         } else if message.name == "liquidGlass", ["on", "off"].contains(value) {
-            setLiquidGlassEnabled(value == "on", focusAppearance: true)
+            setLiquidGlassEnabled(value == "on")
         } else if message.name == "glassChrome", let state = payload(value) {
             updateGlassChrome(state)
         } else if message.name == "tracklistPosition" {
@@ -1097,6 +1097,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             return
         }
         var nativeFieldsOK = true
+        let nativeSettingsOK = NSApp.mainMenu?.items.first?.submenu?.items.contains {
+            $0.action == #selector(openSettings) && $0.keyEquivalent == "," && $0.keyEquivalentModifierMask.contains(.command)
+        } == true
         if #available(macOS 26.0, *) {
             let sample = ClearGlassFields(frame: NSRect(x: 0, y: 0, width: 600, height: 160))
             var received = [String]()
@@ -1106,10 +1109,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                 ["id": "field-2", "kind": "selection", "x": 0.0, "y": 60.0, "width": 250.0, "height": 44.0, "value": "b", "label": "Selection",
                  "options": [["value": "a", "title": "Same"], ["value": "b", "title": "Same"]]]
             ], scale: 1)
+            sample.layoutSubtreeIfNeeded()
             let boxes = sample.subviews.compactMap { $0 as? NSGlassEffectView }
             nativeFieldsOK = boxes.count == 2 && boxes.allSatisfy { $0.style == .clear }
-            if let search = boxes.compactMap({ $0.contentView as? NSSearchField }).first,
+            if let search = boxes.flatMap({ $0.contentView?.subviews ?? [] }).compactMap({ $0 as? NSSearchField }).first,
+               let container = search.superview,
                let select = boxes.compactMap({ $0.contentView as? NSPopUpButton }).first {
+                nativeFieldsOK = nativeFieldsOK && search.frame.height < container.bounds.height
+                    && abs(search.frame.midY - container.bounds.midY) <= 0.5
                 search.stringValue = "Lateralus"
                 sample.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: search))
                 if let action = search.action {
@@ -1129,24 +1136,76 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           const $ = id => document.getElementById(id);
           assert(window.CATALOG.shows.length === 1299, 'Catalog count');
           assert(document.querySelectorAll('.show-row').length === 40, 'Initial page');
+          assert(!$('archive-panel').hidden && $('discover-panel').hidden, 'Live Archive opens by default');
+          $('search').value = 'Paycom'; $('search').dispatchEvent(new Event('input'));
+          const archiveCount = $('result-count').textContent;
+          $('archive-tab').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}));
+          assert(document.activeElement === $('discover-tab') && $('discover-tab').getAttribute('aria-selected') === 'true', 'Tab keyboard navigation');
+          assert($('archive-panel').hidden && !$('discover-panel').hidden, 'Discover has its own view');
           assert($('discovery-picks').querySelectorAll('[data-open]').length === 6, 'Discovery suggestions');
+          $('discover-tab').dispatchEvent(new KeyboardEvent('keydown',{key:'f',metaKey:true,bubbles:true,cancelable:true}));
+          assert($('song-explorer').open && document.activeElement === $('explorer-query'), 'Find opens Song Explorer on Discover');
           assert($('explorer-song').options.length > 0, 'Song explorer titles');
+          $('explorer-query').value = 'Sober'; $('explorer-query').dispatchEvent(new Event('input'));
           $('explorer-song').value = 'Sober'; $('explorer-song').dispatchEvent(new Event('change'));
           assert($('explorer-results').querySelectorAll('[data-open]').length > 0, 'Song performances');
+          $('explorer-results').querySelector('[data-open]').click();
+          assert($('show-dialog').open && !$('discover-panel').hidden, 'Show details open from Discover');
+          $('close-dialog').click();
+          $('archive-tab').click();
+          assert($('search').value === 'Paycom' && $('result-count').textContent === archiveCount, 'Archive filters survive tab switching');
+          $('discover-tab').click();
+          assert($('song-explorer').open && $('explorer-query').value === 'Sober' && $('explorer-song').value === 'Sober', 'Song search survives tab switching');
+          $('archive-tab').click(); $('reset-filters').click();
           assert($('open-studio') && $('studio-dialog'), 'Desktop album entry point');
+          window.openIToolSettings();
+          assert(!$('settings-panel').hidden && $('archive-panel').hidden && $('discover-panel').hidden &&
+            document.activeElement === $('settings-tab'), 'Settings opens in its own tab and receives focus');
+          const selectedIcon=window.toolMac.appIcon;
+          const iconTile=id=>document.querySelector('input[name="setting-app-icon-choice"][value="'+id+'"]');
+          const previewSrc=id=>iconTile(id)?.closest('label')?.querySelector('img')?.getAttribute('src');
+          const previews=window.toolMac.appIconPreviews;
+          assert(Object.keys(previews).length===$('logo-choice').options.length && iconTile(selectedIcon)?.checked,
+            'Settings offers a Dock icon for every logo and remembers the selected icon');
+          for(const [id,src] of Object.entries(previews)){
+            assert(previewSrc(id)===src && /^(data:image\\/png;base64,|AppIcons\\/)/.test(src), 'Dock icon preview '+id);
+          }
+          const iconBridge=window.toolMac.setAppIcon;
+          let requestedIcon;
+          window.toolMac.setAppIcon=id=>{requestedIcon=id;};
+          const nextIcon=Object.keys(previews).find(id=>id!==selectedIcon);
+          iconTile(nextIcon).click();
+          assert(requestedIcon===nextIcon, 'Settings requests the selected Dock icon');
+          window.syncIToolAppIcon(selectedIcon);
+          assert(iconTile(selectedIcon).checked, 'Settings reconciles the Dock icon with native state');
+          window.toolMac.setAppIcon=iconBridge;
+          $('archive-tab').click();
           const fieldBridge=window.toolMac.fieldAppearance; window.toolMac.fieldAppearance=()=>{};
-          const oldSearch=document.documentElement.dataset.searchStyle, oldSelection=document.documentElement.dataset.selectionStyle;
+          const {searchStyle:oldSearch,selectionStyle:oldSelection,tableStyle:oldTable}=document.documentElement.dataset;
           window.setFieldAppearance('search','ocean'); window.setFieldAppearance('selection','rose');
           assert(document.documentElement.dataset.searchStyle==='ocean' && document.documentElement.dataset.selectionStyle==='rose', 'Independent field colors');
           assert([...$('selection-appearance').options].some(o=>o.value==='clear-glass'), 'Apple clear field choice');
-          window.setFieldAppearance('search',oldSearch);window.setFieldAppearance('selection',oldSelection); window.toolMac.fieldAppearance=fieldBridge;
-          const logoBridge=window.toolMac.setLogo; window.toolMac.setLogo=()=>{};
-          const firstLogo=$('logo-choice').value;
-          document.querySelector('.wordmark').click();assert($('logo-choice').value!==firstLogo,'Header logo cycles');
+          window.setFieldAppearance('table','clear-glass');
+          assert(document.documentElement.dataset.tableStyle==='clear-glass' && [...$('table-appearance').options].some(o=>o.value==='clear-glass'), 'Apple clear table choice');
+          assert(document.documentElement.dataset.searchStyle==='ocean' && document.documentElement.dataset.selectionStyle==='rose', 'Table style is independent of field styles');
+          window.setFieldAppearance('search',oldSearch);window.setFieldAppearance('selection',oldSelection);window.setFieldAppearance('table',oldTable);window.toolMac.fieldAppearance=fieldBridge;
+          const logoBridge=window.toolMac.setLogo; const logoChanges=[];
+          window.toolMac.setLogo=(position,id)=>logoChanges.push({position,id});
+          const originalTheme=$('theme-choice').value;
+          window.macSyncCatalogTheme('front-row');
+          assert(document.querySelector('.hero-copy > p:last-child').textContent === 'Drive Project', 'Hero subtitle');
+          const headerPicker=$('logo-choice'), heroPicker=$('hero-logo-choice');
+          const firstHeader=headerPicker.value, firstHero=heroPicker.value;
+          document.querySelector('.wordmark').click();
+          assert(headerPicker.value!==firstHeader && heroPicker.value===firstHero && logoChanges.at(-1).position==='header','Header logo cycles independently');
           const heroLogo=document.querySelector('.hero-copy h1 .tool-logo');
-          (heroLogo || document.querySelector('.wordmark')).dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
-          for(let i=2;i<$('logo-choice').options.length;i++)document.querySelector('.wordmark').click();
-          assert($('logo-choice').value===firstLogo,'Logo cycles through every recovered option and wraps');window.toolMac.setLogo=logoBridge;
+          const secondHeader=headerPicker.value;
+          heroLogo.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+          assert(heroPicker.value!==firstHero && headerPicker.value===secondHeader && logoChanges.at(-1).position==='hero','Hero logo cycles independently');
+          for(let i=1;i<headerPicker.options.length;i++)document.querySelector('.wordmark').click();
+          for(let i=1;i<heroPicker.options.length;i++)heroLogo.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+          assert(headerPicker.value===firstHeader && heroPicker.value===firstHero,'Both logos cycle through every option and wrap');
+          window.macSyncCatalogTheme(originalTheme);window.toolMac.setLogo=logoBridge;
           window.macStudioState({artworkSupported:true,offlineSupported:true,offlineEntries:[{id:'a'.repeat(64),title:'Ænima',originalTitle:'Ænima (pbthal)',tracks:2,bytes:2048,available:true}],servers:[{id:'s',name:'Fixture server'}],libraries:[{id:'7',name:'Music'}],serverId:'s',libraryId:'7',busy:false,
             detail:{editionId:'2',title:'Ænima <edition>',tracks:[{index:0,id:'90',disc:1,number:1,title:'Stinkfist <live>',durationSeconds:300,format:'flac',bitDepth:24,sampleRate:96000}]},
             editions:[{id:'1',originalTitle:'Salival [HDCD]',canonical:'Salival',preferred:true},{id:'2',originalTitle:'Ænima <edition>',canonical:'Ænima',preferred:true}]});
@@ -1172,7 +1231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           const save = document.querySelector('[data-save]'); const id = save.dataset.save;
           save.click();
           assert(JSON.parse(window.toolMac.load()).includes(id), 'Save bridge');
-          document.querySelector('[data-open]').click();
+          $('show-list').querySelector('[data-open]').click();
           assert($('show-dialog').open && document.querySelector('.source-card'), 'Details');
           assert(document.querySelector('.mac-source-actions button'), 'Live source actions');
           assert($('mac-player') && $('library-dialog') && $('plex-dialog'), 'Player, Library and Plex surfaces');
@@ -1184,7 +1243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           $('year-from').value = $('year-from').options[$('year-from').options.length - 1].value; $('year-to').value = $('year-to').options[1].value; $('year-to').dispatchEvent(new Event('change'));
           assert(document.querySelectorAll('.show-row').length === 0, 'Invalid year range');
           $('reset-filters').click(); $('random-show').click(); assert($('show-dialog').open, 'Random show');
-          return 'Catalog, search, save, details, year filters, random show passed';
+          return 'Catalog tabs, Discovery, search, table appearance, save, details, year filters and random show passed';
         })()
         """) { result, error in
             self.web.evaluateJavaScript("""
@@ -1202,8 +1261,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                 }
                 self.web.evaluateJavaScript("window.setFieldAppearance('search',window.__fieldTestRestore.style); window.toolMac.fieldAppearance=window.__fieldTestRestore.bridge;", completionHandler: nil)
                 let persisted = (try? Data(contentsOf: self.savedURL)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String] }
-                let success = nativeFieldsOK && overlayOK && error == nil && persisted?.isEmpty == false
-                self.finish(success, !nativeFieldsOK ? "Native clear control fixture failed" : !overlayOK ? "Native clear search overlay missing" : error.map { String(describing: ($0 as NSError).userInfo) } ?? String(describing: result))
+                let success = nativeSettingsOK && nativeFieldsOK && overlayOK && error == nil && persisted?.isEmpty == false
+                self.finish(success, !nativeSettingsOK ? "Native Settings menu shortcut missing" : !nativeFieldsOK ? "Native clear control fixture failed" : !overlayOK ? "Native clear search overlay missing" : error.map { String(describing: ($0 as NSError).userInfo) } ?? String(describing: result))
             }
         }
     }
@@ -1216,10 +1275,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           window.toolMac.nativeClearFields=false;window.dispatchEvent(new Event('resize'));
           document.getElementById('toast')?.setAttribute('hidden','');
           document.getElementById('logo-choice').value='fear-inoculum';document.getElementById('logo-choice').dispatchEvent(new Event('change'));
+          document.getElementById('hero-logo-choice').value='2006';document.getElementById('hero-logo-choice').dispatchEvent(new Event('change'));
+          document.getElementById('discover-tab').click();
           document.getElementById('song-explorer').open=true;
           document.getElementById('explorer-query').value='Forty';document.getElementById('explorer-query').dispatchEvent(new Event('input'));
           document.getElementById('explorer-order').value='newest';document.getElementById('explorer-order').dispatchEvent(new Event('change'));
-          window.scrollTo(0,Math.max(0,document.getElementById('discovery').offsetTop-75));
+          window.scrollTo(0,0);
         """) { _, error in
             guard error == nil else { exit(1) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {

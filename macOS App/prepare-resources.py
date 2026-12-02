@@ -33,7 +33,21 @@ replacements = {
 for before, after in replacements.items():
     assert before in html, f'Missing integration point: {before}'
     html = html.replace(before, after)
-html = html.replace("render();\n})();", "document.addEventListener('keydown',e=>{if(e.metaKey&&e.key.toLowerCase()==='f'){e.preventDefault();$('search').focus();}});\nrender();\n})();")
+find_shortcut = """window.findCatalog = () => {
+  if(document.querySelector('dialog[open]') || !$('settings-panel').hidden)return false;
+  if($('discover-panel').hidden){
+    $('search').focus();
+  }else{
+    $('song-explorer').open=true;
+    $('explorer-query').focus();
+  }
+  return true;
+};
+document.addEventListener('keydown',e=>{
+  if(e.metaKey&&e.key.toLowerCase()==='f'&&window.findCatalog())e.preventDefault();
+});
+"""
+html = html.replace("render();\n})();", find_shortcut + "render();\n})();")
 html = html.replace('Offline catalog', 'Available offline')
 html = html.replace('Find your next<br>live listen.', 'Find your next live listen.')
 html = html.replace('window.CATALOG = ', 'window.CATALOG = window.toolMac.catalog || ', 1)
@@ -115,29 +129,53 @@ def options(choices):
                    for value in choices)
 
 
+logo_options = ''.join(f'<option value="{escape(choice["id"])}">{escape(choice["title"])}</option>'
+                       for choice in logo_choices)
+legacy_icons = ['multicolor', 'classic', '2006']
+icon_choices = sorted(logo_choices, key=lambda choice: legacy_icons.index(choice['id']) if choice['id'] in legacy_icons else len(legacy_icons))
+app_icon_options = ''.join(f'<option value="{escape(choice["id"])}">{escape(choice["title"])}</option>'
+                           for choice in icon_choices)
+app_icons = output / 'AppIcons'
+app_icons.mkdir(exist_ok=True)
+for choice in icon_choices:
+    if choice['id'] not in legacy_icons:
+        filename = choice['id'] + '.png'
+        shutil.copyfile(root / 'Shared/AppIcons' / filename, app_icons / filename)
 picker = (
     '<div class="topbar-tools"><button id="show-library" aria-haspopup="dialog">Library</button>'
     '<button id="show-plex" aria-haspopup="dialog">Plex</button>'
     '<button id="show-updates" aria-haspopup="dialog" hidden>Updates</button>'
+    '<button id="show-appearance" type="button">Settings</button>'
+    '<span class="offline">Available offline</span></div>'
+)
+settings = (
+    '<div id="settings-panel" class="settings-page" role="tabpanel" aria-labelledby="settings-tab" hidden>'
+    '<header class="settings-heading"><h1>Settings</h1></header><div class="settings-content"></div>'
+    '<div id="settings-source-controls" hidden>'
     '<div class="theme-picker">'
     '<label for="theme-choice">Theme</label>'
     f'<select id="theme-choice">{options(themes)}</select></div>'
     '<template id="glass-theme-option"><option value="liquid-glass">Liquid Glass</option></template>'
-    '<div class="theme-picker"><label for="logo-choice">Logo</label>'
-    + '<select id="logo-choice">' + ''.join('<option value="'+escape(p['id'])+'">'+escape(p['title'])+'</option>' for p in logo_choices) + '</select></div>'
+    '<div class="theme-picker"><label for="logo-choice">Header logo</label>'
+    f'<select id="logo-choice">{logo_options}</select></div>'
+    '<div class="theme-picker"><label for="hero-logo-choice">Hero logo</label>'
+    f'<select id="hero-logo-choice">{logo_options}</select></div>'
     '<div class="theme-picker" id="picture-picker" hidden>'
     '<label for="picture-choice">Picture</label>'
     f'<select id="picture-choice">{options(pictures)}</select></div>'
     '<div class="theme-picker" id="glass-wallpaper-control" hidden><label for="glass-wallpaper-picker">Wallpaper</label>'
     f'<select id="glass-wallpaper-picker" aria-label="Liquid Glass wallpaper">{wallpaper_options}'
     '<option value="shuffle">Shuffle</option></select></div>'
-    '<div class="topbar-status"><span class="offline">Available offline</span>'
     '<label class="glass-choice" id="liquid-glass-control" hidden>'
-    '<input id="liquid-glass-choice" type="checkbox" switch role="switch">Liquid Glass</label></div></div>'
+    '<input id="liquid-glass-choice" type="checkbox" switch role="switch">Liquid Glass</label>'
+    f'<select id="app-icon-choice">{app_icon_options}</select>'
+    '<!--platform-settings-controls--></div></div>'
 )
 badge = '<span class="offline">Available offline</span>'
 assert html.count(badge) == 1, 'Expected the Mac toolbar'
 html = html.replace(badge, picker)
+html = html.replace('<!--desktop-settings-tab-->', '<button id="settings-tab" type="button" role="tab" aria-controls="settings-panel" aria-selected="false" tabindex="-1">Settings</button>', 1)
+html = html.replace('<!--desktop-settings-panel-->', settings, 1)
 
 # Front Row and Laser Grid retain their embedded photo templates.
 gallery = []
@@ -281,11 +319,13 @@ for name, original, arguments, hook in [
     assert html.count(anchor) == 1, 'Expected catalog renderer: ' + name
     wrapper = f'function {name}({arguments}){{{original}({arguments}); {hook};}}\n'
     html = html.replace(anchor, wrapper + f'function {original}(', 1)
-html = html.replace('</body>', '<script>window.IToolLogoChoices='+json.dumps(logo_choices)+';window.IToolVisualizerPresets='+json.dumps(visualizers)+';</script></body>', 1)
+html = html.replace('</body>', '<script>window.IToolLogoChoices='+json.dumps(logo_choices)+';window.IToolVisualizerPresets='+json.dumps(visualizers)+';window.IToolWallpapers='+json.dumps(wallpapers)+';</script></body>', 1)
 scripts = [mac / 'visualizer-geometry.js', mac / 'Themes/night-shift.js', mac / 'visualizer-art.js', mac / 'visualizer-tunnel.js',
            mac / 'visualizer-tunnel-fallback.js', mac / 'visualizer.js', mac / 'equalizer.js', mac / 'mac.js', mac / 'studio.js', mac / 'field-appearance.js']
 html = html.replace('</head>', '<style>' + (mac / 'field-appearance.css').read_text(encoding='utf-8') + '</style></head>')
 html = html.replace('</body>', ''.join('<script>' + path.read_text(encoding='utf-8') + '</script>' for path in scripts) + '</body>', 1)
+html = html.replace('</head>', '<style>' + (mac / 'settings.css').read_text(encoding='utf-8') + '</style></head>', 1)
+html = html.replace('</body>', '<!--platform-settings-init--><script>' + (mac / 'settings.js').read_text(encoding='utf-8') + '</script></body>', 1)
 html = html.replace('Ratings and catalog details are frozen at this snapshot.', 'Updates refresh this offline snapshot. Your library stays private.')
 if args.windows:
     sys.path.insert(0, str(root / 'Windows App'))

@@ -5,21 +5,48 @@ function(phase) {
     const id = name => document.getElementById(name);
     const root = document.documentElement;
     function expect(value, text) { if (!value) throw Error(text); }
+    function tile(name, value) {
+      return id('settings-panel').querySelector(`input[name="setting-${name}"][value="${value}"]`);
+    }
     function select(name, value) {
-      const picker = id(name);
-      picker.value = value;
-      picker.dispatchEvent(new Event('change', {bubbles:true}));
+      const radio = tile(name, value);
+      expect(radio, 'Settings preview for ' + name + ' ' + value);
+      radio.click();
+      expect(radio.checked && id(name).value === value, 'Selected preview for ' + name + ' ' + value);
     }
     expect(location.href === 'https://archive.tooldrive.invalid/index.html', 'Production application origin');
     expect(typeof chrome.webview.postMessage === 'function' && Array.isArray(window.toolWindowsInitial.saved), 'Native host startup bridge');
     expect(window.CATALOG.shows.length > 1000, 'Bundled catalog');
     expect(root.dataset.theme === (phase === 'first' ? 'liquid-glass' : 'laser-grid'), 'Launch theme');
     expect(id('saved-count').textContent === (phase === 'first' ? '0' : '1'), 'Native saved show migration');
+    expect(!id('archive-panel').hidden && id('discover-panel').hidden, 'Initial archive tab');
+    id('search').value = 'Paycom'; id('search').dispatchEvent(new Event('input'));
+    id('discover-tab').click();
+    expect(id('archive-panel').hidden && !id('discover-panel').hidden && id('discovery-picks').querySelector('[data-open]'), 'Discover tab');
+    id('discover-tab').dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true,bubbles:true,cancelable:true}));
+    expect(id('song-explorer').open && document.activeElement === id('explorer-query'), 'Discover search shortcut');
+    id('explorer-query').value = 'Sober'; id('explorer-query').dispatchEvent(new Event('input'));
+    expect(id('explorer-results').querySelector('[data-open]'), 'Song Explorer results');
+    id('archive-tab').click();
+    expect(id('search').value === 'Paycom' && id('explorer-query').value === 'Sober', 'Filters survive tab changes');
+    id('reset-filters').click();
     id('show-appearance').click();
-    expect(id('appearance-dialog').open && id('glass-wallpaper-picker').options.length === 10, 'Wallpaper dialog');
-    expect(id('theme-choice').options.length === 5, 'Five desktop themes');
+    expect(!id('settings-panel').hidden && id('archive-panel').hidden && id('settings-tab').getAttribute('aria-selected') === 'true', 'Settings page');
+    expect(id('settings-panel').querySelectorAll('input[name="setting-glass-wallpaper-picker"]').length === 10, 'Ten wallpaper tiles');
+    expect(id('settings-panel').querySelectorAll('input[name="setting-theme-choice"]').length === 5, 'Five desktop themes');
+    expect(!tile('table-appearance','clear-glass'), 'Table colors on Windows');
+    expect(tile('app-icon-choice','2006')?.labels[0]?.querySelector('img')?.getAttribute('src') === 'icons/2006.ico', 'App icon artwork preview');
+    const appIcons = id('settings-panel').querySelectorAll('input[name="setting-app-icon-choice"]');
+    expect(appIcons.length === window.IToolLogoChoices.length && [...appIcons].every(radio => radio.labels[0]?.querySelector('img')), 'App icon artwork for every logo');
     if (phase === 'first') {
+      expect(root.dataset.tableStyle === 'theme', 'Default table background');
+      select('table-appearance','ocean');
+      expect(root.dataset.tableStyle === 'ocean', 'Custom table background');
+      select('theme-choice','front-row');
       select('glass-wallpaper-picker','emerald-lasers');
+      expect(root.dataset.theme === 'front-row' && !root.dataset.glassWallpaper, 'Wallpaper can be saved from another theme');
+      select('theme-choice','liquid-glass');
+      expect(root.dataset.glassWallpaper === 'emerald-lasers', 'Use the preselected wallpaper in Liquid Glass');
       select('glass-wallpaper-picker','shuffle');
       expect(root.dataset.glassWallpaper !== 'emerald-lasers' && window.toolMac.wallpaperChoice === 'shuffle', 'Shuffle chooses a different photo');
       for (const theme of ['front-row','night-shift','graphite','liquid-glass','laser-grid']) {
@@ -27,13 +54,24 @@ function(phase) {
         expect(root.dataset.theme === theme,'Render theme '+theme);
       }
       select('logo-choice','2006');
+      select('hero-logo-choice','fear-inoculum');
+      expect(root.dataset.headerLogo === '2006' && root.dataset.heroLogo === 'fear-inoculum', 'Independent header and hero logos');
       select('windows-layout','columns');
-      select('app-icon-choice','2006');
+      select('app-icon-choice','fear-inoculum');
+      expect(window.toolMac.appIcon === 'fear-inoculum' && document.querySelector('link[rel="icon"]').getAttribute('href') === 'icons/fear-inoculum.ico', 'App icon applies');
+      select('windows-zoom','115%');
+      expect(root.style.zoom === '1.15', 'Zoom applies');
+      id('settings-tab').dispatchEvent(new KeyboardEvent('keydown',{key:'0',ctrlKey:true,bubbles:true,cancelable:true}));
+      expect(tile('windows-zoom','100%').checked, 'Zoom shortcut refreshes tile');
+      select('windows-zoom','115%');
     } else {
-      expect(id('logo-choice').value === '2006' && id('app-icon-choice').value === '2006','Restored logos');
-      expect(id('windows-layout').value === 'columns' && window.toolMac.wallpaperChoice === 'shuffle','Restored layout and wallpaper mode');
+      expect(tile('table-appearance','ocean').checked && root.dataset.tableStyle === 'ocean', 'Restored table background');
+      expect(tile('logo-choice','2006').checked && tile('hero-logo-choice','fear-inoculum').checked &&
+             tile('app-icon-choice','fear-inoculum').checked, 'Restored logos and app icon');
+      expect(tile('windows-layout','columns').checked && window.toolMac.wallpaperChoice === 'shuffle','Restored layout and wallpaper mode');
+      expect(tile('windows-zoom','115%').checked && root.style.zoom === '1.15', 'Restored zoom');
     }
-    id('close-appearance').click();
+    id('archive-tab').click();
     expect(document.querySelector('.windows-data-row button[data-open]'), 'Catalog rows');
     if (phase === 'first') {
       document.querySelector('.windows-data-row [data-save]').click();

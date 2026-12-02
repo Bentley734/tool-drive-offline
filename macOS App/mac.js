@@ -4,19 +4,23 @@
   const wallpaperPicker = document.getElementById('glass-wallpaper-picker');
   const picturePicker = document.getElementById('picture-choice');
   const pictureControl = document.getElementById('picture-picker');
-  const logoPicker = document.getElementById('logo-choice');
+  const logoPickers = {
+    header: document.getElementById('logo-choice'),
+    hero: document.getElementById('hero-logo-choice')
+  };
   const hero = document.querySelector('.hero');
   const heroArt = document.querySelector('.hero-art');
 
-  const logo = document.querySelector('.wordmark .tool-logo');
+  const wordmark = document.querySelector('.wordmark');
+  const headerLogo = wordmark.querySelector('.tool-logo');
   const heroCopy = document.querySelector('.hero-copy');
   const eyebrow = heroCopy.querySelector('.eyebrow');
   const heading = heroCopy.querySelector('h1');
   const subtitle = heroCopy.querySelector('p:last-child');
   const graphiteCopy = [eyebrow.textContent, heading.textContent, subtitle.innerHTML];
   const copy = {
-    'front-row': ['Live recordings', 'TOOL', 'The live archive'],
-    'liquid-glass': ['Live recordings', 'TOOL', 'The live archive'],
+    'front-row': ['Live recordings', 'TOOL', 'Drive Project'],
+    'liquid-glass': ['Live recordings', 'TOOL', 'Drive Project'],
     'night-shift': ['Live recording index', 'TOOL DRIVE', ''],
     graphite: graphiteCopy,
     'laser-grid': ['Live recordings', 'Signal index', '']
@@ -66,16 +70,23 @@
     else delete document.documentElement.dataset.glassWallpaper;
   }
 
-  function applyLogo(id) {
-    const variant = availableValue(logoPicker, id);
+  function applyLogo(position) {
+    const picker = logoPickers[position];
+    const variant = picker.value;
+    document.documentElement.dataset[position + 'Logo'] = variant;
+    const mark = position === 'header' ? headerLogo : heading.querySelector('.tool-logo');
+    if (!mark) return;
     const symbolId = variant === 'classic' ? 'tool-logo' : 'tool-logo-' + variant;
     const {width, height} = document.getElementById(symbolId).viewBox.baseVal;
-    logoPicker.value = variant;
-    document.documentElement.dataset.logo = variant;
-    for (const mark of document.querySelectorAll('.tool-logo')) {
-      mark.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
-      mark.querySelector('use').setAttribute('href', '#' + symbolId);
-    }
+    mark.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+    mark.querySelector('use').setAttribute('href', '#' + symbolId);
+    const button = position === 'header' ? wordmark : mark;
+    button.classList.add('logo-cycle');
+    button.setAttribute('role', 'button');
+    button.setAttribute('tabindex', '0');
+    button.setAttribute('aria-label', 'Next ' + position + ' logo, current ' + picker.options[picker.selectedIndex].textContent);
+    button.removeAttribute('aria-hidden');
+    button.removeAttribute('focusable');
   }
 
   function showArt() {
@@ -104,8 +115,9 @@
     const [label, title, description] = copy[theme];
     eyebrow.textContent = label;
     heading.textContent = title;
-    if (theme === 'front-row' || theme === 'liquid-glass') heading.replaceChildren(logo.cloneNode(true));
-    if (theme === 'night-shift') heading.replaceChildren(logo.cloneNode(true), ' DRIVE');
+    if (theme === 'front-row' || theme === 'liquid-glass') heading.replaceChildren(headerLogo.cloneNode(true));
+    if (theme === 'night-shift') heading.replaceChildren(headerLogo.cloneNode(true), ' DRIVE');
+    applyLogo('hero');
     subtitle.innerHTML = description;
     const graphite = theme === 'graphite';
     updateButton.hidden = graphite;
@@ -125,34 +137,26 @@
     showArt();
     window.toolMac.setPicture(picturePicker.value);
   });
-  applyLogo(window.toolMac.logo);
-  if (window.toolMac.logo && logoPicker.value !== window.toolMac.logo) {
-    window.toolMac.setLogo(logoPicker.value);
+  for (const [position, picker] of Object.entries(logoPickers)) {
+    const saved = window.toolMac[position + 'Logo'];
+    picker.value = availableValue(picker, [...picker.options].some(option => option.value === saved) ? saved : window.toolMac.logo);
+    picker.addEventListener('change', () => {
+      if (!picker.value) return;
+      applyLogo(position);
+      window.toolMac.setLogo(position, picker.value);
+    });
   }
-  logoPicker.addEventListener('change', () => {
-    applyLogo(logoPicker.value);
-    window.toolMac.setLogo(logoPicker.value);
-  });
-  const logoTargets = () => [...document.querySelectorAll('.wordmark, .hero-copy h1 .tool-logo')];
-  function markLogoButtons(){
-    for(const target of logoTargets()){
-      target.classList.add('logo-cycle');target.setAttribute('role','button');target.setAttribute('tabindex','0');
-      target.setAttribute('aria-label','Next logo, current '+logoPicker.options[logoPicker.selectedIndex].textContent);
-      target.removeAttribute('aria-hidden');
-    }
-  }
+  applyLogo('header');
   function nextLogo(event){
     const target=event.target.closest?.('.wordmark, .hero-copy h1 .tool-logo');
     if(!target)return;
     if(event.type==='keydown' && !['Enter',' '].includes(event.key))return;
     event.preventDefault();
-    const choices=[...logoPicker.options];
-    logoPicker.value=choices[(logoPicker.selectedIndex+1)%choices.length].value;
-    logoPicker.dispatchEvent(new Event('change',{bubbles:true}));markLogoButtons();
+    const picker = logoPickers[target === wordmark ? 'header' : 'hero'];
+    picker.selectedIndex = (picker.selectedIndex + 1) % picker.options.length;
+    picker.dispatchEvent(new Event('change',{bubbles:true}));
   }
   document.addEventListener('click',nextLogo);document.addEventListener('keydown',nextLogo);
-  new MutationObserver(markLogoButtons).observe(heading,{childList:true});
-  logoPicker.addEventListener('change',markLogoButtons);markLogoButtons();
   const retiredPhotoThemes = ['plasma-bloom', 'lightfall', 'violet-hour', 'solar-flare'];
   applyTheme(retiredPhotoThemes.includes(window.toolMac.theme) ? 'laser-grid' : window.toolMac.theme);
   window.macSyncCatalogTheme = (id, savedWallpaper, savedChoice) => {
@@ -161,11 +165,11 @@
       wallpaperChoice = savedChoice === 'shuffle' ? 'shuffle' : wallpaper;
     }
     applyTheme(id ?? document.documentElement.dataset.theme);
+    document.dispatchEvent(new Event('settingschange'));
   };
   wallpaperPicker?.addEventListener('change', () => {
     const requested = wallpaperPicker.value;
-    if (themePicker.value === 'liquid-glass' && window.toolMac.liquidGlassEnabled &&
-        requested && availableValue(wallpaperPicker, requested) === requested) {
+    if (requested && availableValue(wallpaperPicker, requested) === requested) {
       wallpaperChoice = requested;
       if (requested !== 'shuffle') wallpaper = requested;
       window.toolMac.setWallpaper(requested);
@@ -839,24 +843,13 @@
   const plex = document.getElementById('show-plex');
   const updates = document.getElementById('show-updates');
   const stage = document.getElementById('mac-visualizer');
-  const pickers = {
-    theme: document.getElementById('theme-choice'),
-    logo: document.getElementById('logo-choice'),
-    picture: document.getElementById('picture-choice')
-  };
-  const wallpaper = document.getElementById('glass-wallpaper-picker');
-  if (wallpaper) pickers.wallpaper = wallpaper;
+  const themePicker = document.getElementById('theme-choice');
   let previousChrome = '';
 
   function syncChrome(force = false) {
     if (bridge.nativeGlassToolbar === false || root.dataset.liquidGlass !== 'true') return;
     const state = {
-      theme: pickers.theme.value,
-      searchStyle: root.dataset.searchStyle, selectionStyle: root.dataset.selectionStyle,
-      logo: pickers.logo.value,
-      picture: pickers.picture.value,
-      wallpaper: bridge.wallpaper,
-      wallpaperChoice: pickers.wallpaper?.value,
+      theme: themePicker.value,
       plexConnected: plex.dataset.connected === 'true',
       updatesReady: updates.dataset.ready === 'true',
       visible: choice.checked && stage.hidden && !document.querySelector('dialog[open]')
@@ -868,39 +861,23 @@
     }
   }
 
-  document.addEventListener('fieldappearancechange',()=>syncChrome(true));
   window.macLiquidGlassEnabled = (enabled, theme, wallpaper, wallpaperChoice) => {
-    const wasEnabled = root.dataset.liquidGlass === 'true';
     choice.checked = enabled === true;
     bridge.liquidGlassEnabled = choice.checked;
     root.dataset.liquidGlass = String(choice.checked);
     window.macSyncCatalogTheme(theme, wallpaper, wallpaperChoice);
     if (choice.checked) syncChrome(true);
-    else {
-      previousChrome = '';
-      if (wasEnabled && (document.activeElement === document.body || !document.activeElement)) {
-        choice.focus({preventScroll: true});
-      }
-    }
+    else previousChrome = '';
   };
   choice.addEventListener('change', () => bridge.setLiquidGlass(choice.checked));
   document.getElementById('liquid-glass-control').hidden = false;
   root.dataset.glassCapable = 'true';
   root.dataset.nativeGlass = String(bridge.nativeGlassToolbar !== false);
 
-  window.macGlassAction = (action, value) => {
+  window.macGlassAction = action => {
     if (root.dataset.liquidGlass !== 'true' || !stage.hidden || document.querySelector('dialog[open]')) return;
-    if (Object.hasOwn(pickers, action)) {
-      const picker = pickers[action];
-      if (action === 'picture' && pickers.theme.value !== 'front-row') return;
-      if (action === 'wallpaper' && pickers.theme.value !== 'liquid-glass') return;
-      if (!Array.from(picker.options).some(option => option.value === value)) return;
-      picker.value = value;
-      picker.dispatchEvent(new Event('change', {bubbles: true}));
-    } else {
-      const button = {library, plex, updates}[action];
-      if (button instanceof HTMLButtonElement) button.click();
-    }
+    const button = {library, plex, updates}[action];
+    if (button instanceof HTMLButtonElement) button.click();
   };
 
   // Mirror only public presentation values. A modal makes the native overlay
@@ -912,6 +889,6 @@
   observer.observe(stage, {attributes: true, attributeFilter: ['hidden']});
   observer.observe(plex, {attributes: true, attributeFilter: ['data-connected']});
   observer.observe(updates, {attributes: true, attributeFilter: ['data-ready']});
-  for (const picker of Object.values(pickers)) picker.addEventListener('change', syncChrome);
+  themePicker.addEventListener('change', syncChrome);
   window.macLiquidGlassEnabled(bridge.liquidGlassEnabled);
 })();

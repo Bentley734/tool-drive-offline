@@ -45,6 +45,7 @@
   const bridge = {
     theme, lastStandardTheme: lastStandard, liquidGlassAvailable: true, liquidGlassEnabled: enabled, nativeGlassToolbar: false,
     picture: preferences.picture || 'blue-silhouette', logo: preferences.logo || 'classic',
+    headerLogo: preferences.headerLogo, heroLogo: preferences.heroLogo,
     wallpaper: photo, wallpaperChoice: shuffle ? 'shuffle' : photo,
     tracklistPosition: preferences.tracklistPosition || 'bottom', visualizerPreset: preferences.visualizerPreset || 'ember', visualizerLowPower: preferences.visualizerLowPower === true,
     catalog: initial.catalog || null,
@@ -70,14 +71,20 @@
       bridge.setTheme(!bridge.liquidGlassEnabled && bridge.theme === glass ? bridge.lastStandardTheme : bridge.theme);
     },
     setWallpaper(value) {
-      if (bridge.theme !== glass || (value !== 'shuffle' && !photos.includes(value))) return;
+      if (value !== 'shuffle' && !photos.includes(value)) return;
       shuffle = value === 'shuffle';
       if (shuffle) draw();
       else { photo = value; drawn = false; }
       remember({photo, shuffle});
       syncTheme();
     },
-    setLogo(value) { if ((window.IToolLogoChoices || [{id:'classic'},{id:'2006'}]).some(p=>p.id===value)) remember({logo: value}); },
+    setLogo(position, id) {
+      if (!['header', 'hero'].includes(position) ||
+          !(window.IToolLogoChoices || [{id:'classic'},{id:'2006'}]).some(choice => choice.id === id)) return;
+      const key = position + 'Logo';
+      bridge[key] = id;
+      remember({[key]: id});
+    },
     setPicture(value) { if (['blue-silhouette','governors-ball'].includes(value)) remember({picture: value}); },
     setTracklistPosition(value) { if (['left','bottom','right'].includes(value)) remember({tracklistPosition: value}); },
     visualizer(value) {
