@@ -1,4 +1,8 @@
-# iTool 3.0.16
+# iTool 3.0.17
+
+**OLED Black** is available as a theme and in the color pickers. Turn off
+**Show hero** in Appearance for a compact archive with the counts and filters
+still visible.
 
 On Mac and Windows, use **Settings → Colors → Minimum rating box** to choose
 the Live Archive rating field color. On Mac, **Clear Liquid Glass** has its

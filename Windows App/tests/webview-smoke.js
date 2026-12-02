@@ -233,6 +233,19 @@ function(phase) {
         getComputedStyle(footer).backgroundColor !== defaultThemeFill, 'Theme preview respects accessibility');
       themeAmount.dispatchEvent(new Event('change',{bubbles:true}));
       expect(root.dataset.tableStyle === 'theme', 'Default table background');
+      const colorGroups=['search','selection','rating','table','panel','border','option'];
+      for(const group of colorGroups) select(group+'-appearance','oled-black');
+      const oledCard=tile('theme-choice','front-row').nextElementSibling;
+      expect(getComputedStyle(oledCard).backgroundColor==='rgb(0, 0, 0)' &&
+        getComputedStyle(oledCard).borderTopColor==='rgb(0, 0, 0)', 'OLED option background and border are black');
+      select('theme-choice','oled-black');
+      id('archive-tab').click();
+      expect(getComputedStyle(document.body).backgroundColor==='rgb(0, 0, 0)' &&
+        ['search','rating-mode','minimum-rating','show-list'].every(field=>getComputedStyle(id(field)).backgroundColor==='rgb(0, 0, 0)') &&
+        getComputedStyle(id('filters')).backgroundColor==='rgb(0, 0, 0)', 'OLED theme and field, table, and panel colors use pure black');
+      id('settings-tab').click();
+      for(const group of colorGroups) select(group+'-appearance','theme');
+      select('theme-choice','liquid-glass');
       select('table-appearance','ocean');
       expect(root.dataset.tableStyle === 'ocean', 'Custom table background');
       const tabBackground = getComputedStyle(id('archive-tab').parentElement).backgroundColor;

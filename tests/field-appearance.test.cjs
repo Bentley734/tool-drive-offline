@@ -24,10 +24,23 @@ assert.equal(mac.root.dataset.searchStyle,'rose');
 assert.equal(mac.root.dataset.selectionStyle,'ocean');
 assert.equal(mac.root.dataset.tableStyle,'clear-glass');
 assert.equal(mac.root.dataset.panelStyle,'amber');
-const macColors=['theme','slate','ocean','forest','violet','amber','rose','clear-glass'];
+const macColors=['theme','slate','ocean','forest','violet','amber','rose','oled-black','clear-glass'];
 assert.deepEqual(mac.map['panel-appearance'].options.map(o=>o.value),macColors);
 assert.deepEqual(mac.map['border-appearance'].options.map(o=>o.value),macColors);
 assert.deepEqual(mac.map['option-appearance'].options.map(o=>o.value),macColors);
+for (const platform of [false,true]) {
+ const kinds=['search','selection','rating','table','panel','border','option'];
+ const saved=Object.fromEntries(kinds.map(kind=>[kind+'Style','oled-black']));
+ const oled=run(platform,saved);
+ for (const kind of kinds) {
+  assert.equal(oled.map[kind+'-appearance'].value,'oled-black');
+  assert.equal(oled.map[kind+'-appearance'].options.find(option=>option.value==='oled-black').textContent,'OLED Black');
+  oled.window.setFieldAppearance(kind,'theme');
+  oled.window.setFieldAppearance(kind,'oled-black');
+  assert.equal(oled.root.dataset[kind+'Style'],'oled-black');
+ }
+}
+
 mac.window.setFieldAppearance('panel','violet');
 assert.deepEqual({...mac.messages.at(-1)},{action:'style',kind:'panel',value:'violet'});
 assert.equal(mac.root.dataset.searchStyle,'rose');
@@ -256,7 +269,7 @@ assert.equal(selectAttrs['aria-hidden'],undefined,'Collapsing a disclosure clear
 native.root.dataset.glassReduceTransparency='true';native.window.refreshFieldAppearance();native.frames.shift()();
 assert.ok(!classes.has('native-clear-field'));assert.equal(attrs['aria-hidden'],undefined);
 // Rendered palette surfaces retain high contrast with their white foreground.
-for(const rgb of ['25313d','123e59','184333','413259','503a17','522c3d']){
+for(const rgb of ['25313d','123e59','184333','413259','503a17','522c3d','000000']){
  const luminance=[0,2,4].map(i=>parseInt(rgb.slice(i,i+2),16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((sum,c,i)=>sum+c*[.2126,.7152,.0722][i],0);
  assert.ok(1.05/(luminance+.05)>=7,rgb+' text contrast');
 }

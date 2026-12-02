@@ -10,7 +10,12 @@ minimum rating box each have an independent color setting.
 - Violet
 - Amber
 - Rose
+- OLED Black
 - Clear Liquid Glass (Apple platforms)
+
+Choose **OLED Black** under **Theme** for a pure black catalog surface, or
+choose it in one color group to customize a field, border, or panel. Turn off
+**Show hero** to hide the archive banner, its logo, and its text.
 
 On Mac and Windows, open **Settings** to preview and choose colors. On iPhone, iPad, and Apple TV, open **Appearance → Search fields and drop-downs**. Select **Follow theme** to restore the theme’s colors.
 
