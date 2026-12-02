@@ -159,6 +159,41 @@ struct PlexTests {
         try require(summary.allSatisfy { Set($0.keys) == ["date", "version"] },
                     "No Plex path, track title, credential, or media key in coverage")
 
+        offsets = []
+        let base = URL(string: "https://library.hash.plex.direct:32400")!
+        let token = "fixture-plex-token"
+        let inventory = try PlexParser.liveAlbumInventory(sectionID: "7", serverURL: base, token: token) { offset, _ in
+            offsets.append(offset)
+            if offset == 0 { return try page([first], offset: 0, total: 8) }
+            return try page([second, importedTrack, unsupported, nonTool, conflictA, conflictB, alternate], offset: 1, total: 8)
+        }
+        try require(inventory.matches == [exact, imported] && inventory.matches.map(\.summary).allSatisfy {
+            Set($0.keys) == ["date", "version"]
+        }, "Live Albums exposes only scoped recording identities")
+        let native = try inventory.tracks(exact)
+        let alternateVersion = try inventory.tracks(imported)
+        let missing = try inventory.tracks(.init(date: date, version: 6))
+        try require(offsets == [0, 1] && native.map(\.number) == [1, 2] &&
+                    native.allSatisfy { $0.title == "Private track title" } &&
+                    alternateVersion.first?.url.path.contains(".v3.") == true && missing.isEmpty,
+                    "Resolve the preferred exact version group from cached inventory without further requests")
+        try require(native.allSatisfy {
+            URLComponents(url: $0.url, resolvingAgainstBaseURL: false)?.queryItems ==
+                [URLQueryItem(name: "X-Plex-Token", value: token)]
+        }, "Credentials exist only in validated native playback URLs")
+        try rejects("Plex Live Albums rejects a mismatched first page") {
+            _ = try PlexParser.liveAlbumInventory(sectionID: "7", serverURL: base, token: token) { _, _ in
+                try page([first], offset: 0, total: 1, section: 9)
+            }
+        }
+        try rejects("Plex Live Albums never advertises a cancelled partial inventory") {
+            _ = try PlexParser.liveAlbumInventory(sectionID: "7", serverURL: base, token: token) { offset, _ in
+                if offset == 0 { return try page([first], offset: 0, total: 2) }
+                throw PlexServiceError.canceled
+            }
+        }
+        print("PASS Plex Live Albums: one scoped scan, exact cached versions, and native-only playable manifests")
+
         let empty = try PlexParser.recordingCoverage(sectionID: "7") { _, _ in
             Data(#"{"MediaContainer":{"size":0,"totalSize":0}}"#.utf8)
         }
@@ -203,6 +238,11 @@ struct PlexTests {
         service.scanRecordingCoverage(serverID: "different-server", libraryID: "7") { unavailable = $0 }
         try require(unavailable?.status == .unavailable && unavailable?.matches.isEmpty == true,
                     "A request outside the active Plex scope never starts a network scan")
+        var outsideScopeFailed = false
+        service.scanLiveAlbumInventory(serverID: "other-server", libraryID: "7", operation: PlexRequestOperation()) { result in
+            if case .failure = result { outsideScopeFailed = true }
+        }
+        try require(outsideScopeFailed, "Plex Live Albums cannot start a scan outside the selected library scope")
         print("PASS Plex recording coverage: scoped pages, exact versions, omissions, inconsistent pagination, and cancellation")
     }
 

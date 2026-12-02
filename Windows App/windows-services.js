@@ -7,15 +7,20 @@ window.windowsMedia = (() => {
   function send(channel,p) {
     if (channel === 'equalizer') { player.eq(p); return; }
     if (channel === 'visualizer') { player.visualize(p); return; }
+    if (channel === 'player' && p.action === 'liveAlbumPlexInventory') {
+      player.prepareAudio();
+      post(channel,p);
+      return;
+    }
     if (channel === 'player' && p.action === 'liveAlbum') {
       player.prepareAudio();
-      pendingAlbum = p.requestId;
+      pendingAlbum = {id:p.requestId,plex:p.provider === 'plex'};
       revision = player.revision;
       post(channel,{...p,request:++request});
       return;
     }
     if (channel === 'player' && p.action === 'cancelLiveAlbum') {
-      if (pendingAlbum === p.requestId) { pendingAlbum = null; ++request; }
+      if (pendingAlbum?.id === p.requestId) { pendingAlbum = null; ++request; }
       post(channel,p);
       return;
     }
@@ -24,7 +29,14 @@ window.windowsMedia = (() => {
       if (p.action === 'close') { pendingAlbum = null; ++request; post('player',{action:'release'}); }
       return;
     }
-    if (channel === 'plex' && ['disconnect','selectServer','selectLibrary','connect'].includes(p.action) && player.origin === 'plex') {
+    const changesPlexScope = channel === 'plex' && ['disconnect','selectServer','selectLibrary','connect'].includes(p.action);
+    if (pendingAlbum?.plex && (changesPlexScope || (channel === 'plex' && ['servers','refreshLibraries'].includes(p.action)))) {
+      const id = pendingAlbum.id;
+      pendingAlbum = null;
+      ++request;
+      window.macLiveAlbumState?.({requestId:id,status:'cancelled'});
+    }
+    if (changesPlexScope && player.origin === 'plex') {
       pendingAlbum = null;
       player.reset(); ++request; post('player',{action:'release'});
     }
@@ -41,7 +53,7 @@ window.windowsMedia = (() => {
     if (pendingAlbum !== null) {
       pendingAlbum = null;
       if (answer.error) return;
-      revision = player.reset(answer.context,'archive');
+      revision = player.reset(answer.context,answer.origin === 'plex' ? 'plex' : 'archive');
     }
     if (answer.error) player.fail(answer.error);
     else player.queue(answer,answer.startIndex,revision);

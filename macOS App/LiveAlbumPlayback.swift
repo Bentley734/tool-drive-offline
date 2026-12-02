@@ -46,7 +46,7 @@ struct LiveAlbumRequest {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    static func parse(_ request: [String: Any], catalog: [String: Any]) -> LiveAlbumRequest? {
+    static func parse(_ request: [String: Any], catalog: [String: Any], requireOnDrive: Bool = true) -> LiveAlbumRequest? {
         guard let id = requestID(request["requestId"]), let album = title(request["albumTitle"]),
               let rows = request["tracks"] as? [[String: Any]], (1...25).contains(rows.count),
               let shows = catalog["shows"] as? [[String: Any]] else { return nil }
@@ -69,7 +69,7 @@ struct LiveAlbumRequest {
                       let version = integer(row["version"], in: 0...999),
                       let sources = show["sources"] as? [[String: Any]],
                       let source = sources.first(where: { requestID($0["id"]) == sourceID }),
-                      (source["status"] as? String)?.caseInsensitiveCompare("OTD") == .orderedSame,
+                      !requireOnDrive || (source["status"] as? String)?.caseInsensitiveCompare("OTD") == .orderedSame,
                       let label = source["version"] as? String,
                       label.range(of: "^V\\.[0-9]{1,3}$", options: .regularExpression) != nil,
                       Int(label.dropFirst(2)) == version else { return nil }

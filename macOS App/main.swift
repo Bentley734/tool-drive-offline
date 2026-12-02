@@ -21,6 +21,20 @@ struct CatalogSourceContext {
     }
 }
 
+private final class PlexLiveAlbumWork {
+    let requestID: Int
+    let serverID: String
+    let libraryID: String
+    let operation = PlexRequestOperation()
+    var inventory: PlexLiveAlbumInventory?
+
+    init(requestID: Int, serverID: String, libraryID: String) {
+        self.requestID = requestID
+        self.serverID = serverID
+        self.libraryID = libraryID
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate {
     var activeCatalog = [String: Any]()
     var catalogOperation: UpdateOperation?
@@ -105,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     var lastPlayerState = [String: Any]()
     var playerContextLabel = ""
     var liveAlbumPreparation: LiveAlbumPreparation?
+    private var plexLiveAlbumWork: PlexLiveAlbumWork?
     var liveAlbumNotice = ""
     var playerClosed = true
     var playerUsesPlex = false
@@ -495,6 +510,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         }
     }
     func clearPlexLibraries() {
+        if plexLiveAlbumWork != nil { cancelLiveAlbum() }
         cancelPlexRecordingCoverage()
         plexLibraryGeneration += 1
         plexLibraries = []
@@ -753,6 +769,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             guard !plexLoadingLibraries, let id = request["libraryId"] as? String,
                   id != plexService.status.selectedLibraryID, plexLibraries.contains(where: { $0.id == id }) else { return }
             cancelPlexSearch()
+            if plexLiveAlbumWork != nil { cancelLiveAlbum() }
             cancelPlexRecordingCoverage()
             do {
                 try plexService.selectLibrary(id: id)
@@ -911,8 +928,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         switch action {
         case "liveAlbum":
             startLiveAlbum(request)
+        case "liveAlbumPlexInventory":
+            startPlexLiveAlbumInventory(request)
         case "cancelLiveAlbum":
-            guard let id = LiveAlbumRequest.requestID(request["requestId"]), liveAlbumPreparation?.requestID == id else { return }
+            guard let id = LiveAlbumRequest.requestID(request["requestId"]),
+                  liveAlbumPreparation?.requestID == id || plexLiveAlbumWork?.requestID == id else { return }
             cancelLiveAlbum()
         case "load":
             cancelLiveAlbum()
@@ -961,36 +981,113 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         }
     }
     func cancelLiveAlbum(notify: Bool = true) {
-        liveAlbumPreparation?.cancel(notify: notify)
-        liveAlbumPreparation = nil
+        let plexWork = plexLiveAlbumWork
+        plexLiveAlbumWork = nil
+        plexWork?.operation.cancel()
+        if let preparation = liveAlbumPreparation {
+            preparation.cancel(notify: notify)
+            liveAlbumPreparation = nil
+        } else if notify, let plexWork = plexWork {
+            publishLiveAlbumStatus(.cancelled, id: plexWork.requestID)
+        }
+    }
+
+    private func publishLiveAlbumStatus(_ status: LiveAlbumUpdate.Status, id: Int, total: Int = 0) {
+        evaluateCallback("macLiveAlbumState", LiveAlbumUpdate(requestID: id, status: status, completed: 0,
+                         total: total, matches: []).summary)
+    }
+
+    private func isSelectedPlexLiveLibrary(serverID: String, libraryID: String) -> Bool {
+        let status = plexService.status
+        return status.connected && !plexLoadingLibraries && status.selectedServerID == serverID &&
+            status.selectedLibraryID == libraryID && plexLibraries.contains(where: { $0.id == libraryID })
+    }
+
+    private func startPlexLiveAlbumInventory(_ request: [String: Any]) {
+        guard let id = LiveAlbumRequest.requestID(request["requestId"]) else { return }
+        cancelLiveAlbum()
+        guard !testing, let serverID = request["serverId"] as? String, let libraryID = request["libraryId"] as? String,
+              isSelectedPlexLiveLibrary(serverID: serverID, libraryID: libraryID) else {
+            publishLiveAlbumStatus(.unavailable, id: id)
+            return
+        }
+        if plexAutoplaySearch { cancelPlexSearch() }
+        let work = PlexLiveAlbumWork(requestID: id, serverID: serverID, libraryID: libraryID)
+        plexLiveAlbumWork = work
+        plexService.scanLiveAlbumInventory(serverID: serverID, libraryID: libraryID, operation: work.operation) { [weak self, weak work] result in
+            guard let self = self, let work = work, self.plexLiveAlbumWork === work else { return }
+            guard self.isSelectedPlexLiveLibrary(serverID: serverID, libraryID: libraryID),
+                  case .success(let inventory) = result else {
+                self.plexLiveAlbumWork = nil
+                self.publishLiveAlbumStatus(.unavailable, id: id)
+                return
+            }
+            work.inventory = inventory
+            self.evaluateCallback("macLiveAlbumState", [
+                "requestId": id, "status": "inventory", "matches": inventory.matches.map(\.summary)
+            ])
+        }
     }
 
     func startLiveAlbum(_ request: [String: Any]) {
         guard let id = LiveAlbumRequest.requestID(request["requestId"]) else { return }
-        cancelLiveAlbum()
-        guard !testing, let album = LiveAlbumRequest.parse(request, catalog: activeCatalog) else {
-            evaluateCallback("macLiveAlbumState", LiveAlbumUpdate(requestID: id, status: .unavailable, completed: 0,
-                             total: (request["tracks"] as? [[String: Any]])?.count ?? 0, matches: []).summary)
+        let provider = request["provider"] ?? "tdp"
+        let usePlex = (provider as? String) == "plex"
+        guard usePlex || (provider as? String) == "tdp" else {
+            publishLiveAlbumStatus(.unavailable, id: id)
             return
         }
+        if !usePlex { cancelLiveAlbum() }
+        let total = (request["tracks"] as? [[String: Any]])?.count ?? 0
+        guard !testing, let album = LiveAlbumRequest.parse(request, catalog: activeCatalog, requireOnDrive: !usePlex) else {
+            if plexLiveAlbumWork?.requestID == id { cancelLiveAlbum(notify: false) }
+            publishLiveAlbumStatus(.unavailable, id: id, total: total)
+            return
+        }
+
+        let resolve: LiveAlbumPreparation.Resolver
+        let stopResolver: () -> Void
+        if usePlex {
+            guard liveAlbumPreparation == nil, let work = plexLiveAlbumWork, work.requestID == id,
+                  work.serverID == request["serverId"] as? String, work.libraryID == request["libraryId"] as? String,
+                  isSelectedPlexLiveLibrary(serverID: work.serverID, libraryID: work.libraryID),
+                  let inventory = work.inventory else {
+                if plexLiveAlbumWork?.requestID == id { cancelLiveAlbum(notify: false) }
+                publishLiveAlbumStatus(.unavailable, id: id, total: total)
+                return
+            }
+            resolve = { source, complete in
+                let manifest = source.manifest
+                complete(Result { try inventory.tracks(.init(date: manifest.date, version: manifest.version)) })
+            }
+            stopResolver = {}
+        } else {
+            let media = LiveMediaService()
+            resolve = { source, complete in
+                media.resolveTracks(showID: source.showID, sourceID: source.sourceID, date: source.manifest.date,
+                                    version: source.manifest.version, completion: complete)
+            }
+            stopResolver = media.cancelTrackResolution
+        }
         if plexAutoplaySearch { cancelPlexSearch() }
-        let media = LiveMediaService()
-        let preparation = LiveAlbumPreparation(album, resolve: { source, complete in
-            media.resolveTracks(showID: source.showID, sourceID: source.sourceID, date: source.manifest.date,
-                                version: source.manifest.version, completion: complete)
-        }, stopResolver: media.cancelTrackResolution) { [weak self] update in
+        let preparation = LiveAlbumPreparation(album, resolve: resolve, stopResolver: stopResolver) { [weak self] update in
             guard let self = self, self.liveAlbumPreparation?.requestID == update.requestID else { return }
-            if update.status != .preparing { self.liveAlbumPreparation = nil }
+            if update.status != .preparing {
+                self.liveAlbumPreparation = nil
+                self.plexLiveAlbumWork = nil
+            }
             if update.status == .ready {
                 let skipped = update.total - update.matches.count
                 self.liveAlbumNotice = skipped == 0 ? "" : "Skipped \(skipped) unverified \(skipped == 1 ? "track" : "tracks")."
                 self.playerClosed = false
-                self.playerUsesPlex = false
-                self.playerContextLabel = album.title
+                self.playerUsesPlex = usePlex
+                self.playerContextLabel = usePlex ? album.title + " · Plex" : album.title
                 self.playerTracks = []
                 self.lastPlayerState = ["status": "loading"]
                 self.resetRecordingEQ()
-                self.playerController.loadResolvedArchiveAlbum(update.matches.map(\.track), collection: album.title)
+                let tracks = update.matches.map(\.track)
+                if usePlex { self.playerController.loadRemoteTracks(tracks, collection: album.title) }
+                else { self.playerController.loadResolvedArchiveAlbum(tracks, collection: album.title) }
             }
             self.evaluateCallback("macLiveAlbumState", update.summary)
         }
@@ -1381,11 +1478,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           const savedLiveAlbumBridge = window.toolMac.player;
           const liveAlbumActions = [];
           window.toolMac.player = action => liveAlbumActions.push(action);
-          $('live-album-play').click();
+          const playTDP = $('live-album-play');
+          const playPlex = $('live-album-play-plex');
+          assert(playTDP.textContent.trim()==='Play from TDP' && playPlex.textContent.trim()==='Play from Plex',
+            'Live Albums offers separate TDP and Plex playback');
+          playTDP.click();
           const liveAlbumRequest = liveAlbumActions.at(-1);
           const liveAlbumIndex = liveAlbumRequest.tracks.findIndex(song=>song.sources.length);
-          assert(liveAlbumRequest.action==='liveAlbum' && liveAlbumIndex>=0 && !$('live-album-cancel').hidden,
-            'Live Albums requests ordered songs and rated archive candidates');
+          assert(liveAlbumRequest.action==='liveAlbum' && liveAlbumRequest.provider==='tdp' &&
+            liveAlbumIndex>=0 && !$('live-album-cancel').hidden,
+            'Live Albums requests ordered songs and rated archive candidates from TDP');
           const liveAlbumSource = liveAlbumRequest.tracks[liveAlbumIndex].sources[0];
           window.macLiveAlbumState({requestId:liveAlbumRequest.requestId-1,status:'ready',completed:1,
             entries:[{index:liveAlbumIndex,...liveAlbumSource}]});
@@ -1415,6 +1517,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           $('live-album-cancel').click();
           liveAlbumMinimum.value = '0'; liveAlbumMinimum.dispatchEvent(new Event('change'));
           liveAlbumMode.value = 'highest'; liveAlbumMode.dispatchEvent(new Event('change'));
+          const savedAlbumContext = window.itoolPlexCoverageContext;
+          window.itoolPlexCoverageContext = () => null;
+          const beforePlex = liveAlbumActions.length;
+          playPlex.click();
+          assert(liveAlbumActions.length===beforePlex && !$('live-album-plex-setup').hidden &&
+            $('live-album-status').textContent.includes('Choose a Live Plex server and music library'),
+            'Live Albums offers Plex setup when its live library is missing');
+          const livePlexContext = {serverId:'live-albums-server',libraryId:'17',serverName:'Fixture Plex',libraryName:'Live music'};
+          window.itoolPlexCoverageContext = () => livePlexContext;
+          playPlex.click();
+          const albumInventory = liveAlbumActions.at(-1);
+          assert(albumInventory.action==='liveAlbumPlexInventory' && albumInventory.serverId===livePlexContext.serverId &&
+            albumInventory.libraryId===livePlexContext.libraryId, 'Plex Live Albums queries the selected live library');
+          const inventoryMatch = {date:liveAlbumSource.date,version:liveAlbumSource.version};
+          window.macLiveAlbumState({requestId:albumInventory.requestId-1,status:'inventory',matches:[inventoryMatch]});
+          assert(liveAlbumActions.at(-1)===albumInventory, 'Plex Live Albums ignores an older inventory');
+          window.macLiveAlbumState({requestId:albumInventory.requestId,status:'inventory',matches:[inventoryMatch]});
+          const plexAlbum = liveAlbumActions.at(-1);
+          const plexSources = plexAlbum.tracks?.flatMap(track=>track.sources) ?? [];
+          assert(plexAlbum.action==='liveAlbum' && plexAlbum.provider==='plex' && plexAlbum.requestId===albumInventory.requestId &&
+            plexAlbum.serverId===livePlexContext.serverId && plexAlbum.libraryId===livePlexContext.libraryId &&
+            plexAlbum.tracks[liveAlbumIndex].sources.some(source=>source.sourceId===liveAlbumSource.sourceId) &&
+            plexSources.every(source=>source.date===inventoryMatch.date && source.version===inventoryMatch.version),
+            'Plex Live Albums queues only exact inventory recordings');
+          window.macLiveAlbumState({requestId:plexAlbum.requestId,status:'ready',completed:plexAlbum.tracks.length,
+            entries:[{index:liveAlbumIndex,...liveAlbumSource}]});
+          assert($('live-album-status').textContent.includes('songs queued') &&
+            $('live-album-tracks').textContent.includes('Queued'), 'Plex Live Albums shows the selected recording');
+          window.itoolPlexCoverageContext = savedAlbumContext;
           window.toolMac.player = savedLiveAlbumBridge;
           $('archive-tab').click();
           assert($('studio-tab') && $('studio-panel').hidden, 'Desktop album tab is visible in navigation');

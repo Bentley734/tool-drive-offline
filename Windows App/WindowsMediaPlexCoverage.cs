@@ -29,15 +29,25 @@ namespace ToolDriveOffline
             public readonly string Status;
             public readonly PlexCoverageRecording[] Matches;
 
-            public PlexCoverageResult(string status, IEnumerable<Candidate> candidates)
+            public readonly Dictionary<Tuple<string, int>, List<MediaTrack>> Recordings;
+
+            public PlexCoverageResult(string status, IEnumerable<Candidate> candidates, bool keepRecordings = false)
             {
                 Status = status;
-                Matches = candidates.GroupBy(track => new { track.date, track.version, track.album })
-                    .Where(group => PlayablePlexGroup(group.ToList()))
-                    .Select(group => new { group.Key.date, group.Key.version }).Distinct()
-                    .OrderBy(item => item.date, StringComparer.Ordinal).ThenBy(item => item.version)
-                    .Select(item => new PlexCoverageRecording { date = item.date, version = item.version })
+                var groups = candidates.GroupBy(track => new { track.date, track.version, track.album })
+                    .Select(group => group.ToList()).Where(PlayablePlexGroup)
+                    .GroupBy(group => Tuple.Create(group[0].date, group[0].version)).ToList();
+                Matches = groups.Select(group => group.Key)
+                    .OrderBy(key => key.Item1, StringComparer.Ordinal).ThenBy(key => key.Item2)
+                    .Select(key => new PlexCoverageRecording { date = key.Item1, version = key.Item2 })
                     .ToArray();
+                if (keepRecordings)
+                {
+                    Recordings = groups.ToDictionary(group => group.Key, group => group
+                        .OrderByDescending(list => list.Count(track => track.hierarchy)).ThenByDescending(list => list.Count)
+                        .ThenBy(list => list[0].album, StringComparer.Ordinal).First()
+                        .Select(track => track.track).ToList());
+                }
             }
         }
 
@@ -64,7 +74,8 @@ namespace ToolDriveOffline
             return true;
         }
 
-        async Task<PlexCoverageResult> ReadPlexCoverage(Server server, string section, CancellationToken token)
+        async Task<PlexCoverageResult> ReadPlexCoverage(Server server, string section, CancellationToken token,
+                                                        bool keepRecordings = false)
         {
             var timer = Stopwatch.StartNew();
             return await WithServer(server, async uri =>
@@ -76,7 +87,7 @@ namespace ToolDriveOffline
                 bool totalVerified = true;
                 bool filesVisible = true;
                 var partial = new Func<PlexCoverageResult>(() =>
-                    new PlexCoverageResult(start == 0 ? "unavailable" : "partial", candidates));
+                    new PlexCoverageResult(start == 0 ? "unavailable" : "partial", candidates, keepRecordings));
                 while (start < PlexCoverageTrackLimit)
                 {
                     token.ThrowIfCancellationRequested();
@@ -136,9 +147,9 @@ namespace ToolDriveOffline
                     filesVisible &= rows.All(CoverageFilesVisible);
                     start += count;
                     if (expectedTotal == start)
-                        return new PlexCoverageResult(totalVerified && filesVisible ? "complete" : "partial", candidates);
+                        return new PlexCoverageResult(totalVerified && filesVisible ? "complete" : "partial", candidates, keepRecordings);
                     if (count == 0 || (!expectedTotal.HasValue && count < PlexCoveragePageSize))
-                        return new PlexCoverageResult("partial", candidates);
+                        return new PlexCoverageResult("partial", candidates, keepRecordings);
                 }
                 return partial();
             }, token);
@@ -155,6 +166,7 @@ namespace ToolDriveOffline
 
         void InvalidatePlexCoverage()
         {
+            CancelLiveAlbum(plexOnly: true);
             if (plexCoverageJob == null) return;
             long requestId = plexCoverageRequest;
             CancelPlexCoverage();
@@ -168,16 +180,23 @@ namespace ToolDriveOffline
                 status = result.Status, matches = result.Matches });
         }
 
+        Server SelectedCoverageServer(string serverId, string libraryId)
+        {
+            Server server;
+            return account.Length != 0 && phase != "connecting" && !loadingSections &&
+                serverId == selectedServer && libraryId == selectedSection &&
+                servers.TryGetValue(serverId, out server) && sections.Any(section => section.id == libraryId)
+                ? server : null;
+        }
+
         async Task ScanPlexCoverage(Dictionary<string, object> body)
         {
             long requestId = Num(body, "requestId");
             if (requestId <= 0 || requestId > 9007199254740991L) return;
             string serverId = Str(body, "serverId"), libraryId = Str(body, "libraryId");
-            Server server;
+            var server = SelectedCoverageServer(serverId, libraryId);
             var unavailable = new PlexCoverageResult("unavailable", new Candidate[0]);
-            if (account.Length == 0 || phase == "connecting" || loadingSections ||
-                serverId != selectedServer || libraryId != selectedSection ||
-                !servers.TryGetValue(serverId, out server) || !sections.Any(section => section.id == libraryId))
+            if (server == null)
             {
                 SendPlexCoverage(requestId, serverId, libraryId, unavailable);
                 return;

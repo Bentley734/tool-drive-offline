@@ -59,16 +59,38 @@ window.IToolLiveAlbums = (() => {
   const compare = (a,b) => b.rating-a.rating || a.date.localeCompare(b.date)
     || a.showId-b.showId || a.version-b.version || a.sourceId-b.sourceId;
 
-  function indexShows(shows) {
+  function indexShows(shows, plexMatches) {
+    const plex = Array.isArray(plexMatches);
+    const plexVersions = new Map();
+    const dateCounts = new Map();
+    if (plex) {
+      for (const match of plexMatches) {
+        if (!validDate(match?.date) || !Number.isInteger(match.version) || match.version < 1 || match.version > 999) continue;
+        if (!plexVersions.has(match.date)) plexVersions.set(match.date, new Set());
+        plexVersions.get(match.date).add(match.version);
+      }
+      for (const show of shows) {
+        if (validID(show?.id) && validDate(show.date)) dateCounts.set(show.date, (dateCounts.get(show.date) || 0) + 1);
+      }
+    }
     return shows.flatMap(show => {
       if (!validID(show?.id) || !validDate(show.date) || !Array.isArray(show.sources)) return [];
+      const inventory = plexVersions.get(show.date);
+      if (plex && (!inventory || dateCounts.get(show.date) !== 1)) return [];
+      const versionIds = new Map();
       const sources = show.sources.flatMap(source => {
-        if (!validID(source?.id) || source.status !== 'OTD' || typeof source.version !== 'string') return [];
+        if (!validID(source?.id) || (!plex && source.status !== 'OTD') || typeof source.version !== 'string') return [];
         const versionText = /^V\.(\d{1,3})$/.exec(source.version);
         if (!versionText || versionText[0] !== source.version || Number(versionText[1]) < 1) return [];
+        const version = Number(versionText[1]);
+        if (plex && !inventory.has(version)) return [];
+        if (plex) {
+          if (!versionIds.has(version)) versionIds.set(version, new Set());
+          versionIds.get(version).add(source.id);
+        }
         const rating = Number.isFinite(source.rating) && source.rating > 0 && source.rating <= 10 ? source.rating : 0;
-        return [{showId:show.id, sourceId:source.id, date:show.date, version:Number(versionText[1]), rating}];
-      });
+        return [{showId:show.id, sourceId:source.id, date:show.date, version, rating}];
+      }).filter(source => !plex || versionIds.get(source.version).size === 1);
       if (!sources.length) return [];
       const songs = Array.isArray(show.songs) ? show.songs.filter(song => typeof song === 'string') : [];
       const setlist = Array.isArray(show.setlist)
@@ -78,13 +100,13 @@ window.IToolLiveAlbums = (() => {
     });
   }
 
-  function plan(albumId, catalog, {mode = 'highest', minimumRating = 0, random = Math.random} = {}) {
+  function plan(albumId, catalog, {mode = 'highest', minimumRating = 0, random = Math.random, plexMatches} = {}) {
     const album = albums.find(edition => edition.id === albumId);
     if (!album) return null;
     const randomMode = mode === 'random';
     const ratingFloor = randomMode && Number.isFinite(minimumRating) ? minimumRating : 0;
     const shows = Array.isArray(catalog) ? catalog : catalog?.shows;
-    const indexed = indexShows(Array.isArray(shows) ? shows : []);
+    const indexed = indexShows(Array.isArray(shows) ? shows : [], plexMatches);
     const tracks = album.tracks.map(title => {
       const group = discovery.aliasGroups.find(([name]) => discovery.key(name) === discovery.key(title));
       const aliases = [...new Set([...(group?.[1] || []), ...(alternateTitles.get(title) || [])])];

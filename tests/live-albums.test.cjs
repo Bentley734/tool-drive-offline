@@ -76,6 +76,24 @@ assert.equal(plan('aenima', sample, {...randomOptions, minimumRating:9.1}).track
 assert.deepEqual(list(plan('aenima', sample, {minimumRating:10}).tracks[4].sources).map(row => row.sourceId), expected,
   'The Random rating floor has no effect on Highest rated mode');
 
+const plexCatalog = [
+  show(301,'2005-01-01',['Sober'],[source(31,7,'V.01','Confirmed'),source(32,10,'V.02')]),
+  show(302,'2005-01-02',['Sober'],[source(33,8),source(34,10)]),
+  show(303,'2005-01-03',['Sober'],[source(35,10)]),
+  show(304,'2005-01-03',['Sober'],[source(36,9)]),
+  show(305,'2005-01-04',['Sober'],[source(37,8)])
+];
+const plexMatches = [
+  {date:'2005-01-01',version:1},{date:'2005-01-02',version:1},
+  {date:'2005-01-03',version:1},{date:'2005-01-04',version:1}
+];
+const plexSongs = options => list(plan('undertow',plexCatalog,{plexMatches,...options}).tracks[2].sources).map(row=>row.sourceId);
+assert.deepEqual(plexSongs({}), [37,31],
+  'Plex ranks the selected library copies, including non-OTD copies, and rejects ambiguous catalog dates and versions');
+assert.deepEqual(plexSongs({mode:'random',minimumRating:8,random:()=>0}),[37],
+  'Random applies the rating floor after limiting candidates to the Plex inventory');
+assert.deepEqual(plexSongs({plexMatches:[]}), [], 'An empty Plex inventory never falls back to TDP');
+
 const archive = JSON.parse(fs.readFileSync(path.join(root, 'catalog.json'), 'utf8'));
 const catalogShows = new Map(archive.shows.map(show => [show.id,show]));
 for (const album of albums) {
