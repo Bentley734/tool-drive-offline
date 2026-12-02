@@ -235,6 +235,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             panelStyle: (\(javascriptJSON([CatalogPanelColor.selection])))[0],
             borderStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.border") ?? "theme"])))[0],
             optionStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.option") ?? "theme"])))[0],
+            selectedTabTextStyle: (\(javascriptJSON([CatalogTabTextColor.selected.selection])))[0],
+            unselectedTabTextStyle: (\(javascriptJSON([CatalogTabTextColor.unselected.selection])))[0],
             glassTransparency: (\(javascriptJSON([CatalogGlassTransparency.saved])))[0],
             nativeClearFields: \(supportsNativeGlassToolbar),
             fieldReduceTransparency: \(NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency),
@@ -1750,6 +1752,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             document.documentElement.dataset.searchStyle==='ocean', 'Panel color changes tabs independently of table and search colors');
           $('settings-tab').click();
           const colorTile = (kind,value) => $('settings-panel').querySelector('input[name="setting-'+kind+'-appearance"][value="'+value+'"]');
+          const {selectedTabTextStyle:oldSelectedTabText,unselectedTabTextStyle:oldUnselectedTabText}=appearance;
+          const selectedTabFill=getComputedStyle($('settings-tab')).backgroundColor;
+          const selectedText=colorTile('selectedTabText','violet');
+          const unselectedText=colorTile('unselectedTabText','white');
+          selectedText.click(); unselectedText.click();
+          assert(selectedText.checked && unselectedText.checked &&
+            getComputedStyle($('settings-tab')).color==='rgb(210, 182, 255)' && getComputedStyle($('archive-tab')).color==='rgb(255, 255, 255)' &&
+            getComputedStyle($('settings-tab')).backgroundColor===selectedTabFill &&
+            getComputedStyle(selectedText.nextElementSibling.querySelector('.settings-preview')).color==='rgb(210, 182, 255)', 'Independent tab text colors preview without changing tab fill');
+          $('archive-tab').click();
+          assert(getComputedStyle($('archive-tab')).color==='rgb(210, 182, 255)' &&
+            getComputedStyle($('settings-tab')).color==='rgb(255, 255, 255)', 'Tab text color follows selection');
+          $('settings-tab').click();
+          colorTile('unselectedTabText','oled-black').click();
+          assert(getComputedStyle($('archive-tab')).color==='rgb(0, 0, 0)' &&
+            getComputedStyle($('archive-tab')).textShadow!=='none', 'Black tab text has a legible edge');
+          window.setFieldAppearance('selectedTabText',oldSelectedTabText);
+          window.setFieldAppearance('unselectedTabText',oldUnselectedTabText);
           const panelClear = colorTile('panel','clear-glass');
           const borderClear = colorTile('border','clear-glass');
           const optionClear = colorTile('option','clear-glass');

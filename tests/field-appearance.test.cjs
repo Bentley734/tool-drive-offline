@@ -128,6 +128,39 @@ assert.deepEqual(win.root.dataset,{...winBeforeRating,ratingStyle:'forest'});
 assert.equal(run(true,{ratingStyle:'forest'}).map['rating-appearance'].value,'forest');
 assert.equal(run(true,{ratingStyle:'clear-glass'}).map['rating-appearance'].value,'theme');
 
+for (const windows of [false, true]) {
+  const tabChoices=['theme','white','slate','ocean','forest','violet','amber','rose','oled-black'];
+  const defaults=run(windows);
+  assert.equal(defaults.root.dataset.selectedTabTextStyle,'theme');
+  assert.equal(defaults.root.dataset.unselectedTabTextStyle,'theme');
+  const tabs=run(windows,{selectedTabTextStyle:'violet',unselectedTabTextStyle:'white',panelStyle:'slate'});
+  const selected=tabs.map['selectedTabText-appearance'];
+  const unselected=tabs.map['unselectedTabText-appearance'];
+  assert.deepEqual(selected.options.map(option=>option.value),tabChoices);
+  assert.deepEqual(unselected.options.map(option=>option.value),tabChoices);
+  assert.equal(selected.value,'violet');
+  assert.equal(unselected.value,'white');
+  assert.equal(tabs.root.style.getPropertyValue('--selected-tab-text'),'var(--settings-edge-violet)');
+  assert.equal(tabs.root.style.getPropertyValue('--unselected-tab-text'),'#fff');
+  selected.value='amber'; selected.events.change();
+  assert.deepEqual({...tabs.messages.at(-1)},windows?{selectedTabTextStyle:'amber'}:{action:'style',kind:'selectedTabText',value:'amber'});
+  assert.equal(tabs.root.dataset.unselectedTabTextStyle,'white');
+  assert.equal(tabs.root.dataset.panelStyle,'slate');
+  tabs.window.setFieldAppearance('unselectedTabText','oled-black');
+  assert.deepEqual({...tabs.messages.at(-1)},windows?{unselectedTabTextStyle:'oled-black'}:{action:'style',kind:'unselectedTabText',value:'oled-black'});
+  assert.equal(tabs.root.style.getPropertyValue('--unselected-tab-text'),'#000');
+  const messages=tabs.messages.length;
+  tabs.window.setFieldAppearance('unselectedTabText','clear-glass');
+  tabs.window.setFieldAppearance('panel','white');
+  assert.equal(tabs.messages.length,messages,'Text and background choices validate separately');
+  assert.equal(tabs.window.fieldGlassTransparency('unselectedTabText'),undefined);
+  assert.equal(run(windows,{unselectedTabTextStyle:'clear-glass',selectedTabTextStyle:'invalid'}).root.dataset.unselectedTabTextStyle,'theme');
+  tabs.window.setFieldAppearance('selectedTabText','theme');
+  assert.equal(tabs.root.style.getPropertyValue('--selected-tab-text'),'');
+  assert.equal(tabs.root.dataset.unselectedTabTextStyle,'oled-black');
+}
+console.log('PASS independent selected and unselected tab text palettes and persistence');
+
 const glassDefaults={search:100,selection:100,table:42,panel:74,border:57,option:76,rating:76};
 const glass=run();
 const malformedGlass=run(false,{glassTransparency:{search:-1,selection:101,table:null,panel:2.5,border:'33',option:NaN,rating:101}});

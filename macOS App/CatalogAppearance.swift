@@ -27,6 +27,27 @@ enum CatalogPanelColor {
     }
 }
 
+enum CatalogTabTextColor: String {
+    case selected = "selectedTabText"
+    case unselected = "unselectedTabText"
+
+    private var preferenceKey: String { "iTool.fields." + rawValue }
+
+    var selection: String {
+        guard let value = UserDefaults.standard.string(forKey: preferenceKey), Self.supports(value) else { return "theme" }
+        return value
+    }
+
+    func set(_ value: String) {
+        guard Self.supports(value) else { return }
+        UserDefaults.standard.set(value, forKey: preferenceKey)
+    }
+
+    private static func supports(_ value: String) -> Bool {
+        value == "theme" || value == "white" || CatalogPanelColor.swatches[value] != nil
+    }
+}
+
 @available(macOS 26.0, *)
 extension NSWindow {
     func setCatalogGlassTitlebar(_ active: Bool, tint: NSColor? = nil) {

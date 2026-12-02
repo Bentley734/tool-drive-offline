@@ -2,16 +2,23 @@
 (() => {
   const root=document.documentElement, host=window.toolMac, windows=window.toolWindows;
   const choices=[['theme','Follow theme'],['slate','Slate'],['ocean','Ocean blue'],['forest','Forest green'],['violet','Violet'],['amber','Amber'],['rose','Rose'],['oled-black','OLED Black']];
+  const tabTextColors=new Map([
+    ['white','#fff'], ['slate','#a6b5c7'], ['ocean','var(--settings-edge-ocean)'],
+    ['forest','var(--settings-edge-forest)'], ['violet','var(--settings-edge-violet)'],
+    ['amber','var(--settings-edge-amber)'], ['rose','var(--settings-edge-rose)'], ['oled-black','#000']
+  ]);
+  const textChoices=[choices[0], ['white','White'], ...choices.slice(1)];
   if(!windows)choices.push(['clear-glass','Clear Liquid Glass']);
-  const allowed=new Set(choices.map(x=>x[0]));
-  const picks=Object.create(null);
+  const applyStyles=Object.create(null);
   const glassTransparency=Object.create(null);
   const group=document.getElementById('settings-source-controls');
   const controls=[
     ['search','Search fields',100], ['selection','Drop-down boxes',100],
     ['rating','Minimum rating box',76],
     ['table','Table background',42], ['panel','Panel color',74],
-    ['border','Option border color',57], ['option','Option background color',76]
+    ['border','Option border color',57], ['option','Option background color',76],
+    ['unselectedTabText','Unselected tab text color',null,'--unselected-tab-text'],
+    ['selectedTabText','Selected tab text color',null,'--selected-tab-text']
   ];
   const isTransparency=value=>Number.isInteger(value)&&value>=0&&value<=100;
   function applyTransparency(kind, value) {
@@ -20,24 +27,35 @@
   }
   const themeTransparency=windows ? windows.preferences.themeTransparency : host?.glassTransparency?.theme;
   applyTransparency('theme',isTransparency(themeTransparency)?themeTransparency:50);
-  for(const [kind,label,defaultTransparency] of controls){
+  for(const [kind,label,defaultTransparency,textVariable] of controls){
     const wrap=document.createElement('div');wrap.className='theme-picker';
     const caption=document.createElement('label');caption.htmlFor=kind+'-appearance';caption.textContent=label;
     const picker=document.createElement('select');picker.id=caption.htmlFor;
-    for(const [value,title] of choices){const option=document.createElement('option');option.value=value;option.textContent=title;picker.append(option);}
-    wrap.append(caption,picker);group.append(wrap);picks[kind]=picker;
+    const options=textVariable?textChoices:choices;
+    const allowed=new Set(options.map(([value])=>value));
+    for(const [value,title] of options){
+      const option=document.createElement('option');option.value=value;option.textContent=title;
+      if(textVariable)option.dataset.textColor=tabTextColors.get(value)||'';
+      picker.append(option);
+    }
+    wrap.append(caption,picker);group.append(wrap);
+    const apply=value=>{
+      if(!allowed.has(value))return false;
+      root.dataset[kind+'Style']=value;picker.value=value;
+      if(textVariable)root.style.setProperty(textVariable,tabTextColors.get(value)||'');
+      return true;
+    };
+    applyStyles[kind]=apply;
     const saved=windows?.preferences[kind+'Style'] ?? host?.[kind+'Style'];
-    const value=allowed.has(saved)?saved:'theme';
-    root.dataset[kind+'Style']=value;picker.value=value;
-    if(!windows){
+    if(!apply(saved))apply('theme');
+    if(!windows&&defaultTransparency!==null){
       const transparency=host?.glassTransparency?.[kind];
       applyTransparency(kind,isTransparency(transparency)?transparency:defaultTransparency);
     }
     picker.addEventListener('change',()=>window.setFieldAppearance(kind,picker.value));
   }
   window.setFieldAppearance=(kind,value)=>{
-    if(!picks[kind]||!allowed.has(value))return;
-    root.dataset[kind+'Style']=value;picks[kind].value=value;
+    if(!applyStyles[kind]?.(value))return;
     if(windows)windows.remember({[kind+'Style']:value});
     else host?.fieldAppearance?.({action:'style',kind,value});
     document.dispatchEvent(new Event('fieldappearancechange'));schedule();
