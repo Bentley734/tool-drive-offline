@@ -23,7 +23,8 @@
     'liquid-glass': ['Live recordings', 'TOOL', ''],
     'night-shift': ['Live recording index', 'TOOL DRIVE', ''],
     graphite: graphiteCopy,
-    'laser-grid': ['Live recordings', 'Signal index', '']
+    'laser-grid': ['Live recordings', 'Signal index', ''],
+    'oled-black': ['Live recordings', 'TOOL', '']
   };
   const total = heroCopy.querySelector('.theme-total');
   const years = heroCopy.querySelector('.theme-years');
@@ -115,7 +116,7 @@
     const [label, title, description] = copy[theme];
     eyebrow.textContent = label;
     heading.textContent = title;
-    if (theme === 'front-row' || theme === 'liquid-glass') heading.replaceChildren(headerLogo.cloneNode(true));
+    if (['front-row', 'liquid-glass', 'oled-black'].includes(theme)) heading.replaceChildren(headerLogo.cloneNode(true));
     if (theme === 'night-shift') heading.replaceChildren(headerLogo.cloneNode(true), ' DRIVE');
     applyLogo('hero');
     subtitle.innerHTML = description;

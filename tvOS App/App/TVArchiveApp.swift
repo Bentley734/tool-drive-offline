@@ -46,9 +46,17 @@ private struct TVCatalogView: View {
             GeometryReader { geometry in
                 HStack(alignment: .top, spacing: 60) {
                     VStack(alignment: .leading, spacing: 24) {
-                        TVArtworkHeader(title: catalogTitle, subtitle: "\(archive.shows.count.formatted()) documented shows",
-                                        count: archive.shows.count)
-                            .frame(height: min(330, geometry.size.height * 0.34))
+                        if archive.showsHero {
+                            TVArtworkHeader(title: catalogTitle, subtitle: "\(archive.shows.count.formatted()) documented shows",
+                                            count: archive.shows.count)
+                                .frame(height: min(330, geometry.size.height * 0.34))
+                        } else {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("iTool").font(.title.bold()).accessibilityAddTraits(.isHeader)
+                                Text("\(archive.shows.count.formatted()) documented shows")
+                                    .font(.callout).foregroundStyle(archive.theme.muted)
+                            }
+                        }
 
                         TextField("Search venues, songs or dates", text: $query)
                             .accessibilityLabel("Search shows")
@@ -144,7 +152,7 @@ private struct TVCatalogView: View {
         case .laserGrid: return "Signal index"
         case .nightShift: return "Live recording index"
         case .graphite: return "Find your next live listen."
-        case .frontRow, .liquidGlass: return nil
+        case .frontRow, .liquidGlass, .oledBlack: return nil
         }
     }
 }

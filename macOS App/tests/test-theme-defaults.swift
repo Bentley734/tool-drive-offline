@@ -30,6 +30,10 @@ private enum ThemeDefaultsTests {
         defaults.set("graphite", forKey: "catalogLastStandardTheme")
         precondition(preferences.glassEnabled && preferences.effectiveTheme == "liquid-glass")
         precondition(preferences.lastStandardTheme == "graphite")
-        print("PASS first-launch Liquid Glass, saved glass opt-out, older theme migration and return choices")
+        precondition(preferences.select("oled-black") && preferences.effectiveTheme == "oled-black")
+        precondition(preferences.select("liquid-glass") && preferences.lastStandardTheme == "oled-black")
+        defaults.set(false, forKey: "catalogLiquidGlass")
+        precondition(preferences.effectiveTheme == "oled-black")
+        print("PASS first-launch Liquid Glass, saved glass opt-out, legacy themes and OLED Black")
     }
 }

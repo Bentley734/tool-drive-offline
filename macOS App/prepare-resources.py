@@ -116,7 +116,7 @@ assert html.count(wordmark) == 1, 'Expected the toolbar brand'
 html = html.replace('<body>', '<body>' + sprite, 1)
 html = html.replace(wordmark, '<span class="wordmark">' + mark + '</span>')
 
-themes = ['front-row', 'night-shift', 'graphite', 'laser-grid']
+themes = ['front-row', 'night-shift', 'graphite', 'laser-grid', 'oled-black']
 pictures = ['blue-silhouette', 'governors-ball']
 manifest = mac / 'Themes/glass-wallpapers.json'
 wallpapers = json.loads(manifest.read_text(encoding='utf-8'))
@@ -131,7 +131,7 @@ artwork = {
 
 
 def options(choices):
-    return ''.join('<option value="{}">{}</option>'.format(value, value.replace('-', ' ').title())
+    return ''.join('<option value="{}">{}</option>'.format(value, "OLED Black" if value == "oled-black" else value.replace('-', ' ').title())
                    for value in choices)
 
 
@@ -344,7 +344,8 @@ html = html.replace('</body>', '<script>window.IToolLogoChoices='+json.dumps(log
 scripts = [mac / 'visualizer-geometry.js', mac / 'Themes/night-shift.js', mac / 'visualizer-art.js', mac / 'visualizer-tunnel.js',
            mac / 'visualizer-tunnel-fallback.js', mac / 'visualizer.js', mac / 'equalizer.js', mac / 'mac.js', mac / 'studio.js', mac / 'field-appearance.js',
            mac / 'recording-coverage-data.js', mac / 'recording-coverage.js', mac / 'live-albums-data.js', mac / 'live-albums.js']
-html = html.replace('</head>', '<style>' + (mac / 'field-appearance.css').read_text(encoding='utf-8') + '</style></head>')
+html = html.replace('</head>', '<style>' + (mac / 'field-appearance.css').read_text(encoding='utf-8') + '\n' +
+                    (mac / 'Themes/oled-black.css').read_text(encoding='utf-8') + '</style></head>')
 html = html.replace('</body>', ''.join('<script>' + path.read_text(encoding='utf-8') + '</script>' for path in scripts) + '</body>', 1)
 desktop_styles = '\n'.join((mac / path).read_text(encoding='utf-8') for path in ['settings.css', 'studio.css', 'recording-coverage.css', 'live-albums.css'])
 html = html.replace('</head>', '<style>' + desktop_styles + '</style></head>', 1)

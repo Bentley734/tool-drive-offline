@@ -4,7 +4,7 @@ import UIKit
 
 enum MobileTheme: String, CaseIterable, Identifiable {
     case frontRow = "front-row", nightShift = "night-shift", graphite
-    case laserGrid = "laser-grid", liquidGlass = "liquid-glass"
+    case laserGrid = "laser-grid", liquidGlass = "liquid-glass", oledBlack = "oled-black"
 
     var id: String { rawValue }
     var title: String {
@@ -14,6 +14,7 @@ enum MobileTheme: String, CaseIterable, Identifiable {
         case .graphite: return "Graphite"
         case .laserGrid: return "Laser Grid"
         case .liquidGlass: return "Liquid Glass"
+        case .oledBlack: return "OLED Black"
         }
     }
 
@@ -25,6 +26,7 @@ enum MobileTheme: String, CaseIterable, Identifiable {
         case .graphite: return .graphite
         case .laserGrid: return .laserGrid
         case .liquidGlass: return .liquidGlass
+        case .oledBlack: return .oledBlack
         }
     }
     var page: Color { palette.page }
@@ -39,7 +41,7 @@ enum MobileTheme: String, CaseIterable, Identifiable {
         switch self {
         case .frontRow, .nightShift: return 5
         case .laserGrid: return 3
-        case .graphite: return 9
+        case .graphite, .oledBlack: return 9
         case .liquidGlass: return 20
         }
     }
@@ -69,6 +71,7 @@ private struct ThemePalette {
     static let graphite = Self(page: 0x121515, panel: 0x191d1d, raised: 0x222727, text: 0xe9eae5, muted: 0xa5afaa, line: 0x343c3b, accent: 0xe8b25d, ink: 0x191b17)
     static let laserGrid = Self(page: 0x071312, panel: 0x101f1c, raised: 0x193029, text: 0xeef8f0, muted: 0xc0d2ca, line: 0x315048, accent: 0x9bffbd, ink: 0x092016)
     static let liquidGlass = Self(page: 0x0a1025, panel: 0x182440, raised: 0x263658, text: 0xf3f7ff, muted: 0xd5ddea, line: 0x435477, accent: 0xa3eddc, ink: 0x0a292e)
+    static let oledBlack = Self(page: 0x000000, panel: 0x000000, raised: 0x000000, text: 0xf5f5f5, muted: 0xbdbdbd, line: 0x363636, accent: 0xe8e8e8, ink: 0x000000)
 }
 
 enum MobileLogo: String, CaseIterable, Identifiable {
@@ -207,7 +210,7 @@ private struct ArchiveSurface: ViewModifier {
     let control: Bool
 
     @ViewBuilder func body(content: Content) -> some View {
-        let glass = theme == .liquidGlass || (control && glassControls)
+        let glass = theme == .liquidGlass || (theme != .oledBlack && control && glassControls)
         let shape = RoundedRectangle(cornerRadius: glass && control ? 22 : theme.cornerRadius, style: .continuous)
         if glass && !solid {
             if control, #available(iOS 26, tvOS 26, *) {
@@ -366,6 +369,8 @@ struct ArchiveThemeArtwork: View {
                 }
             case .liquidGlass:
                 ArchiveWallpaper(id: wallpaperID)
+            case .oledBlack:
+                EmptyView()
             }
         }
         .clipped().accessibilityHidden(true).allowsHitTesting(false)
@@ -390,6 +395,7 @@ struct ArchiveThemeMasthead: View {
     let picture: FrontRowPicture
     let wallpaperID: String
     let count: Int
+    let showsHero: Bool
     var randomEnabled = true
     let randomAction: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -397,7 +403,7 @@ struct ArchiveThemeMasthead: View {
 
     private var headline: String? {
         switch theme {
-        case .frontRow, .liquidGlass: return nil
+        case .frontRow, .liquidGlass, .oledBlack: return nil
         case .graphite: return "Find your next live listen."
         case .laserGrid: return "Signal index"
         case .nightShift: return "Live recording index"
@@ -407,15 +413,19 @@ struct ArchiveThemeMasthead: View {
     var body: some View {
         let mask = RoundedRectangle(cornerRadius: theme.cornerRadius, style: .continuous)
         VStack(alignment: .leading, spacing: 8) {
-            if theme == .nightShift {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) { mark; Spacer(); counter }
-                    VStack(alignment: .leading, spacing: 8) { mark; counter }
+            if showsHero {
+                if theme == .nightShift {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { mark; Spacer(); counter }
+                        VStack(alignment: .leading, spacing: 8) { mark; counter }
+                    }
+                } else {
+                    mark
                 }
-            } else {
-                mark
+            } else if theme == .nightShift, count > 0 {
+                counter
             }
-            if let headline {
+            if showsHero, let headline {
                 Text(headline)
                     .font(.system(.title, design: .default, weight: .bold))
                     .tracking(-0.9)
@@ -447,7 +457,9 @@ struct ArchiveThemeMasthead: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             ZStack {
-                if theme == .liquidGlass && !solid {
+                if !showsHero {
+                    theme.panel
+                } else if theme == .liquidGlass && !solid {
                     // A continuous concert image already sits behind the complete page.
                     LinearGradient(colors: [theme.page.opacity(0.68), theme.page.opacity(0.16)], startPoint: .leading, endPoint: .trailing)
                 } else {
@@ -535,6 +547,7 @@ struct ArchiveNumberDisplay: View {
 // Field choices are independent of the theme and of app-icon selection.
 enum FieldAppearance: String, CaseIterable, Identifiable {
     case theme, slate, ocean, forest, violet, amber, rose
+    case oledBlack = "oled-black"
     case clearGlass = "clear-glass"
     var id: String { rawValue }
     var title: String {
@@ -546,6 +559,7 @@ enum FieldAppearance: String, CaseIterable, Identifiable {
         case .violet: return "Violet"
         case .amber: return "Amber"
         case .rose: return "Rose"
+        case .oledBlack: return "OLED Black"
         case .clearGlass: return "Clear Liquid Glass"
         }
     }
@@ -557,6 +571,7 @@ enum FieldAppearance: String, CaseIterable, Identifiable {
         case .violet: rgb = 0x413259
         case .amber: rgb = 0x503a17
         case .rose: rgb = 0x522c3d
+        case .oledBlack: rgb = 0x000000
         default: rgb = 0x25313d
         }
         return Color(archiveRGB: rgb)
@@ -588,7 +603,11 @@ private struct ArchiveFieldSurface: ViewModifier {
     @AppStorage("iTool.fields.selection") private var selection = "theme"
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
-    var choice: FieldAppearance { FieldAppearance(rawValue: kind == .search ? search : selection) ?? .theme }
+    @Environment(\.mobileTheme) private var theme
+    var choice: FieldAppearance {
+        let saved = FieldAppearance(rawValue: kind == .search ? search : selection) ?? .theme
+        return saved == .theme && theme == .oledBlack ? .oledBlack : saved
+    }
     @ViewBuilder func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         if choice == .theme {

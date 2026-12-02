@@ -1,4 +1,4 @@
-# iTool 3.0.16 roadmap
+# iTool 3.0.17 roadmap
 
 The checklist includes released and in-development work. Preserve existing
 icons, alternate icon choices, selected icon, identities, credentials and user files.
@@ -29,6 +29,7 @@ See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility r
   scrolling behind Now Playing, the tracklist, and sticky headers.
 - [x] Independent minimum rating box color on desktop and space beside the
   search icon for the placeholder and typed text.
+- [x] OLED Black theme and field colors, plus a saved Show hero preference.
 - [x] Dedicated Studio Albums tab for Mac and Windows with edition search, separate
   Plex library choices, and optional reporting of releases absent from a completed scan.
 

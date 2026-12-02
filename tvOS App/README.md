@@ -6,9 +6,11 @@ Browse 1,299 documented TOOL shows on Apple TV. The catalog, concert photos, and
 
 ## Appearance
 
-Liquid Glass is the default on first launch. An existing theme choice takes precedence. Open **Appearance** on the catalog screen and choose **Front Row**, **Night Shift**, **Graphite**, **Laser Grid**, or **Liquid Glass**. Choose from 22 logos in the scrollable **Logo** grid. Front Row has two stage photos. Liquid Glass has nine wallpapers and a **Shuffle** option for a different concert photo on the next launch. Your Apple TV remembers these choices.
+Liquid Glass is the default on first launch. An existing theme choice takes precedence. Open **Appearance** on the catalog screen and choose **Front Row**, **Night Shift**, **Graphite**, **Laser Grid**, **Liquid Glass**, or **OLED Black**. Choose from 22 logos in the scrollable **Logo** grid. Front Row has two stage photos. Liquid Glass has nine wallpapers and a **Shuffle** option for a different concert photo on the next launch. Your Apple TV remembers these choices.
 
-**Liquid Glass controls** also works with the four standard themes. Turning it off while using the Liquid Glass theme takes you back to your preceding standard theme. The app uses native Liquid Glass controls on tvOS 26 or later and translucent materials on earlier supported versions. Reduce Transparency uses solid surfaces.
+**Liquid Glass controls** also works with Front Row, Night Shift, Graphite and Laser Grid. Turning it off while using the Liquid Glass theme takes you back to your preceding standard theme. The app uses native Liquid Glass controls on tvOS 26 or later and translucent materials on earlier supported versions. Reduce Transparency uses solid surfaces.
+
+Choose **OLED Black** for search fields or drop-down boxes independently of your theme. Turn off **Show hero** for a compact catalog that keeps the iTool heading, show counts and **Pick a show**.
 
 ## Listening
 

@@ -150,8 +150,8 @@
   text-transform: none;
   letter-spacing: 0;
 }
-/* The first statistic is drawn in the header counter. Preserve its readable text. */
-:root[data-theme="night-shift"] .catalog-stats .stat:first-child {
+/* The first statistic is drawn in the visible hero counter. Preserve its readable text. */
+:root[data-theme="night-shift"] .hero:not([hidden]) + .catalog-stats .stat:first-child {
   position: absolute;
   height: 1px;
   width: 1px;

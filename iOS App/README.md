@@ -16,7 +16,9 @@ On iPhone, tap a result to open its recordings and setlist. On iPad, the catalog
 
 ## Appearance
 
-Liquid Glass is the default on first launch. An existing theme choice takes precedence. Choose **Front Row**, **Night Shift**, **Graphite**, **Laser Grid**, or **Liquid Glass**. The selection carries through the catalog, recording details, Library and player. **Logo** switches between the Classic and 2006 wordmarks. Front Row offers **Blue Silhouette** and **Governors Ball**. Liquid Glass offers nine concert wallpapers and **Shuffle**, which picks a different photo the next time you launch into that theme.
+Liquid Glass is the default on first launch. An existing theme choice takes precedence. Choose **Front Row**, **Night Shift**, **Graphite**, **Laser Grid**, **Liquid Glass**, or **OLED Black**. The selection carries through the catalog, recording details, Library and player. **Logo** switches between the Classic and 2006 wordmarks. Front Row offers **Blue Silhouette** and **Governors Ball**. Liquid Glass offers nine concert wallpapers and **Shuffle**, which picks a different photo the next time you launch into that theme.
+
+Choose **OLED Black** for search fields or drop-down boxes independently of your theme. Turn off **Show hero** for a compact catalog that keeps the show count and **Pick a show**. iTool remembers your choices.
 
 **Liquid Glass controls** adds glass to controls in the four standard themes. Choosing the Liquid Glass theme enables the controls. Turning them off from that theme returns to your last standard theme. The app uses system glass on iOS and iPadOS 26 or later and translucent materials on earlier versions. Reduce Transparency gives the controls solid backgrounds.
 

@@ -148,6 +148,10 @@
   border-radius: 0 0 24px 24px;
   box-shadow: var(--lg-sheen);
 }
+:root[data-theme="liquid-glass"][data-liquid-glass="true"] .hero[hidden] + .catalog-stats {
+  margin-block-start: 0;
+  border-radius: 24px;
+}
 :root[data-theme="liquid-glass"][data-liquid-glass="true"] .stat {
   display: flex;
   flex-wrap: wrap;

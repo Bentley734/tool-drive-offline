@@ -162,6 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         controller.add(self, name: "updates")
         controller.add(self, name: "theme")
         controller.add(self, name: "picture")
+        controller.add(self, name: "showHero")
         controller.add(self, name: "logo")
         controller.add(self, name: "appIcon")
         controller.add(self, name: "fieldAppearance")
@@ -205,6 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         catalogThemes.select(theme)
         if exclusiveGlassActive { glassWallpapers.enterTheme() }
         let picture = UserDefaults.standard.string(forKey: "frontRowPicture") ?? "blue-silhouette"
+        let showHero = UserDefaults.standard.object(forKey: "iTool.catalog.showHero") as? Bool ?? true
         let logo = UserDefaults.standard.string(forKey: "catalogLogo") ?? "classic"
         let headerLogo = UserDefaults.standard.string(forKey: "catalogHeaderLogo") ?? logo
         let heroLogo = UserDefaults.standard.string(forKey: "catalogHeroLogo") ?? logo
@@ -219,6 +221,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             setTheme: id => window.webkit.messageHandlers.theme.postMessage(id),
             picture: (\(javascriptJSON([picture])))[0],
             setPicture: id => window.webkit.messageHandlers.picture.postMessage(id),
+            showHero: \(showHero),
+            setShowHero: visible => window.webkit.messageHandlers.showHero.postMessage(visible ? 'on' : 'off'),
             wallpaper: (\(javascriptJSON([glassWallpapers.wallpaper])))[0],
             wallpaperChoice: (\(javascriptJSON([glassWallpapers.choice])))[0],
             setWallpaper: id => window.webkit.messageHandlers.wallpaper.postMessage(id),
@@ -1244,6 +1248,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         } else if message.name == "picture" {
             guard ["blue-silhouette", "governors-ball"].contains(value) else { return }
             UserDefaults.standard.set(value, forKey: "frontRowPicture")
+        } else if message.name == "showHero", ["on", "off"].contains(value) {
+            UserDefaults.standard.set(value == "on", forKey: "iTool.catalog.showHero")
         } else if message.name == "appIcon" {
             let applied = AppIconController.select(value)
             web.evaluateJavaScript("window.syncIToolAppIcon?.(...\(javascriptJSON([AppIconController.selectedID])))", completionHandler: nil)
@@ -1557,6 +1563,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           window.openIToolSettings();
           assert(!$('settings-panel').hidden && $('archive-panel').hidden && $('discover-panel').hidden &&
             document.activeElement === $('settings-tab'), 'Settings opens in its own tab and receives focus');
+          (() => {
+            const toggle = $('show-hero');
+            const hero = document.querySelector('#archive-panel > .hero');
+            const showedHero = window.toolMac.showHero;
+            const theme = $('theme-choice').value;
+            const logo = $('hero-logo-choice').value;
+            const persistHero = window.toolMac.setShowHero;
+            const writes = [];
+            window.toolMac.setShowHero = visible => writes.push(visible);
+            assert(toggle.getAttribute('role')==='switch' && toggle.checked===showedHero && hero.hidden===!showedHero,
+              'Hero switch reflects the native startup preference');
+            if (!showedHero) toggle.click();
+            toggle.click();
+            assert(hero.hidden && !toggle.checked && writes.at(-1)===false, 'Turning the hero off writes the hidden preference');
+            $('archive-tab').click();
+            for (const id of ['front-row','night-shift','laser-grid']) {
+              window.macSyncCatalogTheme(id);
+              assert(getComputedStyle(hero).display==='none' &&
+                [...document.querySelectorAll('.catalog-stats .stat')].every(stat=>stat.getBoundingClientRect().height>1),
+                'Hidden hero preserves every archive statistic in '+id);
+            }
+            window.macSyncCatalogTheme(theme);
+            $('settings-tab').click();
+            assert(!toggle.checked && $('hero-logo-choice').value===logo, 'Hero setting and logo survive theme and tab changes');
+            toggle.click();
+            assert(!hero.hidden && writes.at(-1)===true, 'Turning the hero on restores the banner');
+            if (!showedHero) toggle.click();
+            window.toolMac.setShowHero = persistHero;
+          })();
           const selectedIcon=window.toolMac.appIcon;
           const iconTile=id=>document.querySelector('input[name="setting-app-icon-choice"][value="'+id+'"]');
           const previewSrc=id=>iconTile(id)?.closest('label')?.querySelector('img')?.getAttribute('src');

@@ -41,6 +41,9 @@ struct AppearanceView: View {
                         Toggle("Liquid Glass controls", isOn: Binding(get: { archive.glassEnabled }, set: archive.setGlassEnabled))
                             .padding(.horizontal, 14).padding(.vertical, 11).archivePanel()
                             .accessibilityIdentifier("appearance.glass")
+                        Toggle("Show hero", isOn: Binding(get: { archive.showsHero }, set: archive.setShowsHero))
+                            .padding(.horizontal, 14).padding(.vertical, 11).archivePanel()
+                            .accessibilityIdentifier("appearance.show-hero")
                     }
 
                     FieldAppearanceSettings().padding(14).archivePanel()
