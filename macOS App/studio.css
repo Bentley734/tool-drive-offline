@@ -1,15 +1,15 @@
 .catalog-tabs {max-width:100%;flex-wrap:wrap}
+.studio-page,.studio-settings,.studio-saved {--studio-gap:clamp(12px,1.6vw,20px)}
 .studio-page {
-  --studio-gap:clamp(12px,1.6vw,20px);
   display:grid;
   gap:var(--studio-gap);
   margin-block-start:clamp(18px,2.6vw,32px);
 }
-.studio-page h1,.studio-page h2,.studio-page h3,.studio-page p {margin:0;overflow-wrap:anywhere}
+.studio-page h1,:is(.studio-page,.studio-settings,.studio-saved) :is(h2,h3,p) {margin:0;overflow-wrap:anywhere}
 .studio-heading {display:grid;gap:6px}
 .studio-heading h1 {font-size:clamp(1.5rem,2.5vw,2rem);line-height:1.1;letter-spacing:-.025em}
-.studio-page h2 {font-size:1.15rem}
-.studio-page h3 {font-size:1rem}
+:is(.studio-page,.studio-settings,.studio-saved) h2 {font-size:1.15rem}
+:is(.studio-page,.studio-settings,.studio-saved) h3 {font-size:1rem}
 .studio-surface,.studio-card {
   min-width:0;
   border:1px solid var(--line);
@@ -26,12 +26,13 @@
 .studio-section-heading,.studio-storage {justify-content:space-between}
 .studio-source-controls {
   display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr)) auto;
+  grid-template-columns:repeat(2,minmax(0,1fr));
   align-items:end;
   gap:12px;
   margin-block:12px;
 }
-.studio-page .field {min-width:0;margin:0}
+:is(.studio-page,.studio-settings,.studio-saved) .field {min-width:0;margin:0}
+.studio-settings .field select {width:100%;min-width:0;text-overflow:ellipsis}
 .studio-browse {padding:var(--studio-gap);background:var(--panel);border:1px solid var(--line);border-radius:max(8px,var(--radius))}
 .studio-browse-controls {margin-block:10px}
 .studio-browse-controls .field {flex:1 1 260px}
@@ -54,8 +55,8 @@
 }
 .studio-cover-preview img {display:block;width:100%;height:100%;object-fit:contain}
 .studio-card [data-artwork-controls] .studio-actions {margin-top:5px}
-.studio-page button {white-space:normal}
-.studio-page summary {cursor:pointer;font-weight:600}
+:is(.studio-page,.studio-settings,.studio-saved) button {white-space:normal}
+:is(.studio-page,.studio-settings) summary {cursor:pointer;font-weight:600}
 .studio-edition,.studio-match {
   display:grid;
   gap:7px;
@@ -65,20 +66,21 @@
 .studio-edition:first-of-type,#studio-manual {margin-top:10px}
 .studio-edition:last-child,.studio-match:last-child {padding-bottom:0}
 .studio-match {grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}
-#studio-matching > p,#studio-offline > p:not(:empty),#studio-detail-summary {margin-block-start:8px}
-#studio-detail {scroll-margin-top:12px}
-#studio-detail-title:focus {outline-offset:4px}
-#studio-tracks {margin-top:12px}
-#studio-tracks li {align-items:center}
-#studio-tracks button {margin-inline-start:auto;flex:none}
-.studio-page [data-artwork-controls]:empty,.studio-page p[role="status"]:empty {display:none}
+#studio-matching > p,.studio-settings > p:not(:empty),.studio-saved > p:not(:empty),.studio-detail > p {margin-block-start:8px}
+.studio-detail {scroll-margin-top:12px}
+.studio-detail :is(h2,h3):focus {outline-offset:4px}
+.studio-tracks {margin-top:12px}
+.studio-tracks li {align-items:center}
+.studio-tracks button {margin-inline-start:auto;flex:none}
+.studio-card [data-artwork-controls]:empty,:is(.studio-page,.studio-settings,.studio-saved) p[role="status"]:empty {display:none}
 .studio-storage {margin-top:10px}
 #studio-offline-progress {display:block;width:min(400px,100%);margin-block:8px;accent-color:var(--amber)}
-@media(max-width:900px) {
-  .studio-source-controls {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .studio-source-controls .studio-actions {grid-column:1/-1}
-}
+.studio-settings,.studio-saved {margin-top:20px}
+#plex-live-title,#library-live-title {margin:0 0 10px;font-size:1.15rem}
+#studio-matching,#studio-plex-detail {border-top:1px solid var(--line);margin-top:16px;padding-top:12px}
+#studio-offline-jump {white-space:nowrap}
+#library-dialog .library-top-actions {flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:500px) {
   .studio-source-controls,.studio-match {grid-template-columns:minmax(0,1fr)}
-  #studio-tracks li {flex-wrap:wrap;gap:8px}
+  .studio-tracks li {flex-wrap:wrap;gap:8px}
 }

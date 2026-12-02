@@ -3,11 +3,13 @@
 Mac and iPhone/iPad can save TOOL studio editions, including Salival, for playback
 without Plex or an internet connection. Windows and Apple TV support are still pending.
 
-1. Open **Albums**, sign in to Plex, and select the studio server and music library.
+1. On Mac, open **Plex → Studio album library** to select the server and music library.
+   On iPhone/iPad, choose these in **Albums**.
 2. Refresh studio albums, expand a release and choose **Save offline** on an edition.
-3. Keep the app open until saving finishes. Progress and Cancel are available.
-4. Use **Play offline** in Saved albums. On iPhone/iPad, Library → Saved studio albums
-   also opens this list without signing in.
+3. Keep the app open until saving finishes. On Mac, check progress or cancel the save
+   under **Library → Saved albums on this device**.
+4. Use **Play offline** in the saved albums list. On iPhone/iPad, open
+   **Library → Saved studio albums** to reach the list without signing in.
 
 Studio and Live library choices remain independent. Every saved edition keeps its
 original server/library/album and track identities, metadata and exact audio bytes.

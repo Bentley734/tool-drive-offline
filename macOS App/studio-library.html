@@ -1,0 +1,18 @@
+<section id="studio-offline" class="studio-saved studio-surface" aria-labelledby="studio-offline-title" hidden>
+  <h2 id="studio-offline-title" tabindex="-1">Saved albums on this device</h2>
+  <div class="studio-storage">
+    <div><p id="studio-offline-storage" class="muted small"></p><p class="small muted">The budget applies to new saves. You can remove saved copies individually.</p></div>
+    <div class="field"><label for="studio-offline-budget">Studio storage budget</label><select id="studio-offline-budget"><option value="0">No limit</option><option value="1">1 GiB</option><option value="2">2 GiB</option><option value="5">5 GiB</option><option value="10">10 GiB</option><option value="20">20 GiB</option><option value="50">50 GiB</option><option value="100">100 GiB</option></select></div>
+  </div>
+  <p id="studio-offline-message" class="small" role="status"></p><p id="studio-offline-activity" class="small muted"></p>
+  <progress id="studio-offline-progress" max="1" value="0" hidden aria-label="Album download progress"></progress>
+  <button id="studio-cancel-download" type="button" hidden>Cancel album operation</button>
+  <p id="studio-offline-artwork-message" class="small muted" role="status"></p>
+  <div id="studio-offline-list" class="studio-grid"></div>
+  <p id="studio-offline-empty" class="muted small">Save an edition to listen without Plex.</p>
+</section>
+
+<dialog id="studio-remove-dialog" aria-labelledby="studio-remove-title"><div class="dialog-content">
+  <h3 id="studio-remove-title">Remove saved album?</h3><p>This removes the local studio copy and stops playback of that copy.</p>
+  <button id="studio-remove-confirm" type="button">Remove saved copy</button><button id="studio-remove-cancel" type="button" autofocus>Keep album</button>
+</div></dialog>

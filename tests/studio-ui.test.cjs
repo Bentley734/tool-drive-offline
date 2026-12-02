@@ -3,7 +3,12 @@ const path=require('node:path');
 const root=path.resolve(__dirname,'..');
 const read=relative=>fs.readFileSync(path.join(root,relative),'utf8');
 const elements=new Map();
-function element(id){if(!elements.has(id))elements.set(id,{id,innerHTML:'',textContent:'',value:'',disabled:false,events:{},setAttribute(){},append(x){this.child=x},addEventListener(n,f){this.events[n]=f},showModal(){this.open=true},close(){this.open=false;this.events.close?.()},focus(){this.focused=true}});return elements.get(id);}
+function element(id){if(!elements.has(id))elements.set(id,{id,innerHTML:'',textContent:'',value:'',disabled:false,events:{},setAttribute(){},append(x){this.child=x},addEventListener(n,f){this.events[n]=f},click(){this.events.click?.()},showModal(){this.open=true},close(){this.open=false;this.events.close?.()},focus(){this.focused=true},scrollIntoView(){this.scrolled=true}});return elements.get(id);}
+function act(surface,dataset){
+  const target=element(surface);
+  const button={disabled:false,dataset};
+  target.events.click({currentTarget:target,target:{closest:()=>button}});
+}
 const messages=[];
 const documentEvents={};
 const context={window:{windowsMedia:{send:(channel,body)=>messages.push({channel,body})}},document:{
@@ -23,7 +28,11 @@ assert.match(element('studio-albums').innerHTML,/2 editions/);
 assert.match(element('studio-albums').innerHTML,/data-shuffle="true"[^>]*>Shuffle tracks/);
 element('studio-panel').events.click({target:{closest:()=>({disabled:false,dataset:{studioAction:'Play',id:'3',shuffle:'true'}})}});
 assert.equal(messages.at(-1).body.shuffle,true);assert.equal(messages.at(-1).body.action,'studioPlay');
-assert.match(element('studio-albums').innerHTML,/data-id="3"[^>]*>Play preferred edition/);
+assert.match(element('studio-albums').innerHTML,/<button class="primary" data-studio-action="Play" data-id="3"[^>]*>Play<\/button>/);
+assert.doesNotMatch(element('studio-albums').innerHTML,/Play preferred edition|>1 edition</);
+const salival=element('studio-albums').innerHTML.match(/<article [^>]*data-studio-search="Salival[^"]*"[^>]*>[\s\S]*?<\/article>/)[0];
+assert.match(salival,/data-id="1"[^>]*>View tracks/,'Single editions retain their track and shuffle controls');
+assert.match(salival,/>Shuffle tracks/);
 assert.match(element('studio-albums').innerHTML,/Ænima &lt;script&gt;/);
 assert.ok(!element('studio-albums').innerHTML.includes('<script>'));
 assert.equal((element('studio-albums').innerHTML.match(/<h3>Opiate/g)||[]).length,2);
@@ -37,7 +46,10 @@ assert.match(element('studio-detail-summary').textContent,/some durations unavai
 assert.equal(element('studio-absent-control').hidden,true);
 assert.doesNotMatch(element('studio-albums').innerHTML,/Absent from this scan/);
 context.window.macStudioState({...state,connected:true,scanComplete:true});
-assert.equal(element('studio-connect').hidden,true);
+assert.equal(element('studio-connect').textContent,'Plex settings');
+element('studio-connect').click();
+assert.equal(messages.at(-1).body.action,'studioStatus');
+assert.equal(element('studio-source-title').focused,true);
 assert.equal(element('studio-absent-control').hidden,false);
 assert.match(element('studio-albums').innerHTML,/data-studio-absent[^>]*hidden><h3>Undertow/);
 const fixtureCards=[['Ænima PBTHAL','data-studio-album'],['Salival','data-studio-album'],['Lateralus','data-studio-absent']].map(([label,kind])=>({
@@ -70,24 +82,51 @@ element('studio-refresh').events.click();assert.equal(messages.at(-1).body.actio
 element('studio-panel').hidden=true;documentEvents.catalogtabchange();
 assert.equal(messages.at(-1).body.action,'studioCancel');
 assert.ok(!messages.some(message=>message.body.action==='studioCancelDownload'),'Leaving the tab leaves downloads running');
+context.window.macStudioState({...state,connected:true});
+element('plex-dialog').showModal();
+element('studio-plex-refresh').click();
+assert.equal(messages.at(-1).body.action,'studioRefresh');
+element('studio-manual').events.change({target:{closest:()=>({dataset:{edition:'3'},value:'Ænima'})}});
+assert.equal(messages.at(-1).body.action,'studioMatch');
+assert.equal(messages.at(-1).body.editionId,'3');
+act('studio-plex',{studioAction:'Tracks',id:'3'});
+assert.equal(messages.at(-1).body.action,'studioTracks');
+context.window.macStudioState({...state,connected:true});
+assert.equal(element('studio-detail').hidden,true);
+assert.equal(element('studio-plex-detail').hidden,false);
+assert.equal(element('studio-plex-detail-title').focused,true);
+assert.match(element('studio-plex-tracks').innerHTML,/data-track-id="502"/);
+element('plex-dialog').close();
+context.window.macStudioState({connected:false});
+assert.equal(element('studio-connect').textContent,'Configure in Plex');
+assert.equal(element('studio-refresh').disabled,true);
+assert.equal(element('studio-plex-detail').hidden,true);
+
 const offlineID='a'.repeat(64);
 const offlineState={...state,offlineSupported:true,offlineBudgetGiB:5,offlineStoredBytes:2048,offlineBusy:false,offlineEntries:[{id:offlineID,title:'Ænima <copy>',originalTitle:'Ænima (pbthal)',tracks:2,bytes:2048,available:true}]};
 context.window.macStudioState(offlineState);
 assert.equal(element('studio-offline').hidden,false);
+assert.equal(element('studio-offline-jump').hidden,false);
+element('show-library').click();
+assert.equal(messages.at(-1).body.action,'studioStatus');
+element('refresh-library').click();
+assert.equal(messages.at(-1).body.action,'studioStatus');
+element('studio-offline-jump').click();
+assert.equal(element('studio-offline-title').focused,true);
 assert.equal(element('studio-offline-budget').value,'5');
 assert.match(element('studio-offline-storage').textContent,/2 KiB stored in studio files · 5 GiB budget/);
 element('studio-offline-budget').value='10';element('studio-offline-budget').events.change();
 assert.equal(messages.at(-1).body.action,'studioBudget');assert.equal(messages.at(-1).body.budgetGiB,10);
 assert.match(element('studio-offline-list').innerHTML,/Ænima &lt;copy&gt;/);
 assert.match(element('studio-offline-list').innerHTML,/Shuffle offline tracks/);
-element('studio-panel').events.click({target:{closest:()=>({disabled:false,dataset:{studioAction:'PlayOffline',id:offlineID,shuffle:'true'}})}});
+act('studio-offline',{studioAction:'PlayOffline',id:offlineID,shuffle:'true'});
 assert.equal(messages.at(-1).body.shuffle,true);assert.equal(messages.at(-1).body.action,'studioPlayOffline');
 assert.match(element('studio-albums').innerHTML,/Save offline/);
 const beforeRemove=messages.length;
-element('studio-panel').events.click({target:{closest:()=>({disabled:false,dataset:{studioAction:'AskRemoveOffline',id:offlineID}})}});
+act('studio-offline',{studioAction:'AskRemoveOffline',id:offlineID});
 assert.equal(element('studio-remove-dialog').open,true);assert.equal(messages.length,beforeRemove);
 element('studio-remove-cancel').events.click();assert.equal(messages.length,beforeRemove);
-element('studio-panel').events.click({target:{closest:()=>({disabled:false,dataset:{studioAction:'AskRemoveOffline',id:offlineID}})}});
+act('studio-offline',{studioAction:'AskRemoveOffline',id:offlineID});
 element('studio-remove-confirm').events.click();assert.equal(messages.at(-1).body.action,'studioRemoveOffline');assert.equal(messages.at(-1).body.editionId,offlineID);
 context.window.macStudioState({...offlineState,busy:true,offlineBusy:true,offlineCanCancel:true,offlineProgress:.25});
 const unchanged=element('studio-albums').innerHTML;
@@ -96,19 +135,20 @@ assert.equal(element('studio-offline-budget').disabled,true);
 assert.equal(element('studio-albums').innerHTML,unchanged);assert.equal(element('studio-offline-progress').value,.75);
 element('studio-cancel-download').events.click();assert.equal(messages.at(-1).body.action,'studioCancelDownload');
 context.window.macStudioState({...state,offlineSupported:false});assert.equal(element('studio-offline').hidden,true);assert.ok(!element('studio-albums').innerHTML.includes('Save offline'));
+assert.equal(element('studio-offline-jump').hidden,true);
 // Artwork can only populate matching scoped slots; image data never contains a path.
 const coverID='b'.repeat(64), onlineRef='online:server:2:Ænima';
 const artworkNodes=[{dataset:{artworkRef:onlineRef},innerHTML:''},{dataset:{artworkRef:'offline:'+offlineID},innerHTML:''}];
 const artworkControls=artworkNodes.map(node=>({dataset:{artworkControls:node.dataset.artworkRef},innerHTML:''}));
-context.document.querySelectorAll=selector=>selector==='#studio-panel [data-artwork-ref]'?artworkNodes:
-  selector==='#studio-panel [data-artwork-controls]'?artworkControls:[];
+context.document.querySelectorAll=selector=>selector==='.studio-card [data-artwork-ref]'?artworkNodes:
+  selector==='.studio-card [data-artwork-controls]'?artworkControls:[];
 context.window.macStudioState({...offlineState,artworkSupported:true});
 assert.match(element('studio-albums').innerHTML,/data-artwork-ref="online:server:2:Ænima"/);
 context.window.macStudioArtworkState({references:{[onlineRef]:coverID,['offline:'+offlineID]:coverID},covers:{[coverID]:{image:'data:image/jpeg;base64,/9j/2Q==',sourceName:'Cover <script>.png'}}});
 assert.match(artworkControls[0].innerHTML,/Replace local cover/);
 assert.match(artworkControls[0].innerHTML,/Cover &lt;script&gt;.png/);
 assert.match(artworkNodes[1].innerHTML,/data:image\/jpeg;base64,/);
-element('studio-panel').events.click({target:{closest:()=>({disabled:false,dataset:{studioAction:'ArtworkChoose',scopeId:coverID}})}});
+act('studio-offline',{studioAction:'ArtworkChoose',scopeId:coverID});
 assert.equal(messages.at(-1).body.scopeId,coverID);assert.equal(messages.at(-1).body.action,'studioArtworkChoose');
 artworkNodes[0].dataset.artworkRef='online:other:9:Ænima';
 context.window.macStudioArtworkState({references:{[onlineRef]:coverID},covers:{[coverID]:{image:'data:image/jpeg;base64,/9j/2Q==',sourceName:'Cover.png'}}});
@@ -126,7 +166,7 @@ const remoteImage='data:image/jpeg;base64,/9j/2Q==', localImage='data:image/jpeg
 const plexNodes=[['3',onlineRef],['1','online:server:2:Salival'],['4','online:server:2:Opiate²']].map(([coverEdition,artworkRef])=>({
   dataset:{coverEdition,artworkRef},innerHTML:'',closest:()=>null
 }));
-context.document.querySelectorAll=selector=>['#studio-panel [data-artwork-ref]','#studio-albums [data-cover-edition]'].includes(selector)?plexNodes:[];
+context.document.querySelectorAll=selector=>['.studio-card [data-artwork-ref]','#studio-albums [data-cover-edition]'].includes(selector)?plexNodes:[];
 const withCovers={...state,connected:true,coverRevision:1,editions:state.editions.map(edition=>({...edition,hasCover:true}))};
 context.window.macStudioState(withCovers);
 assert.match(element('studio-albums').innerHTML,/data-artwork-ref="online:server:2:Ænima" data-cover-edition="3"/);
@@ -167,4 +207,4 @@ win.window.windowsMedia.send('plex',{action:'studioTracks',editionId:'3'});
 assert.equal(player.revision,revision);assert.equal(calls.at(-1).body.request,undefined);
 win.window.windowsMedia.send('plex',{action:'studioCover',editionId:'3',requestId:'1'});
 assert.equal(player.revision,revision);assert.equal(calls.at(-1).body.requestId,'1');
-console.log('PASS studio UI: Salival, grouping, preferred editions, escaping, busy states, both bridges, cancellation, Windows playback revisions, track details/quality, stale-detail isolation and track identity, offline capability/progress, storage budget controls and confirmed removal');
+console.log('PASS studio UI: focused browsing, preferred Play, single-edition actions, Plex settings and manual tracks, Library offline controls, artwork, cancellation, and both desktop bridges');

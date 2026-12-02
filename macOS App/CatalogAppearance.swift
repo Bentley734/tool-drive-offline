@@ -1,22 +1,52 @@
 import AppKit
 import WebKit
 
+enum CatalogPanelColor {
+    static let preferenceKey = "iTool.fields.panel"
+    static let swatches: [String: UInt32] = [
+        "slate": 0x25313d, "ocean": 0x123e59, "forest": 0x184333,
+        "violet": 0x413259, "amber": 0x503a17, "rose": 0x522c3d
+    ]
+
+    static var selection: String {
+        guard let value = UserDefaults.standard.string(forKey: preferenceKey), swatches[value] != nil else { return "theme" }
+        return value
+    }
+
+    static var titlebarTint: NSColor? {
+        guard let rgb = swatches[selection] else { return nil }
+        return NSColor(srgbRed: CGFloat((rgb >> 16) & 255) / 255,
+                       green: CGFloat((rgb >> 8) & 255) / 255,
+                       blue: CGFloat(rgb & 255) / 255, alpha: 1)
+    }
+}
+
 @available(macOS 26.0, *)
 extension NSWindow {
-    func setCatalogGlassTitlebar(_ active: Bool) {
-        guard titlebarAppearsTransparent != active else { return }
-        titlebarAppearsTransparent = active
-        titlebarSeparatorStyle = active ? .none : .automatic
-        backgroundColor = active ? NSColor(srgbRed: 0.045, green: 0.068, blue: 0.12, alpha: 1) : .windowBackgroundColor
+    func setCatalogGlassTitlebar(_ active: Bool, tint: NSColor? = nil) {
+        if titlebarAppearsTransparent != active {
+            titlebarAppearsTransparent = active
+            titlebarSeparatorStyle = active ? .none : .automatic
+        }
+        let glassDefault = NSColor(srgbRed: 0.045, green: 0.068, blue: 0.12, alpha: 1)
+        backgroundColor = active ? (tint ?? glassDefault) : .windowBackgroundColor
     }
 }
 
 extension AppDelegate {
     func applyExclusiveWindowAppearance(_ active: Bool) {
         guard #available(macOS 26.0, *) else { return }
-        window?.setCatalogGlassTitlebar(active)
+        window?.setCatalogGlassTitlebar(active, tint: CatalogPanelColor.titlebarTint)
         for case let browser as DownloadBrowser in downloadBrowsers.values {
             browser.setExclusiveGlass(active)
+        }
+    }
+
+    func setCatalogPanelColor(_ value: String) {
+        guard value == "theme" || CatalogPanelColor.swatches[value] != nil else { return }
+        UserDefaults.standard.set(value, forKey: CatalogPanelColor.preferenceKey)
+        if #available(macOS 26.0, *) {
+            window?.setCatalogGlassTitlebar(exclusiveGlassActive, tint: CatalogPanelColor.titlebarTint)
         }
     }
 

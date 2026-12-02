@@ -33,7 +33,7 @@ namespace ToolDriveOffline
         }
         sealed class Candidate
         {
-            public string album, identity;
+            public string date, album, identity;
             public int version;
             public bool hierarchy;
             public MediaTrack track;
@@ -231,6 +231,7 @@ namespace ToolDriveOffline
         {
             if (!ValidToken(account))
                 throw Problem("Connect Plex first.");
+            InvalidatePlexCoverage();
             plexMessage = "Finding Plex servers…";
             PlexState();
             var entries = Rows(await FetchPlex(
@@ -258,6 +259,7 @@ namespace ToolDriveOffline
                     fresh[id] = new Server { Id = id, Name = Str(row, "name"), Token = secret, Bases = uris };
             }
             token.ThrowIfCancellationRequested();
+            InvalidatePlexCoverage();
             servers.Clear();
             foreach (var kv in fresh)
                 servers[kv.Key] = kv.Value;
@@ -308,6 +310,7 @@ namespace ToolDriveOffline
             Server server;
             if (!servers.TryGetValue(selectedServer, out server))
                 throw Problem("Choose a Plex server first.");
+            InvalidatePlexCoverage();
             loadingSections = true;
             plexMessage = "Finding music libraries…";
             PlexState();
@@ -359,12 +362,12 @@ namespace ToolDriveOffline
             return !d.Contains("\\") && !d.Contains("//") && !d.Contains("%") &&
                    !d.Split('/').Any(x => x == "." || x == "..");
         }
-        static List<Candidate> Candidates(IEnumerable<Dictionary<string, object>> rows, string date,
+        static readonly Regex ArchiveTrackName = new Regex(
+            @"^tool([0-9]{4}-[0-9]{2}-[0-9]{2})\.v([0-9]{1,3})\.t([0-9]{1,3})(\.[a-z0-9]{2,8})\z",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        static List<Candidate> Candidates(IEnumerable<Dictionary<string, object>> rows, string requestedDate,
                                           int? version, Uri baseUri, string secret)
         {
-            var pattern =
-                new Regex("^tool" + Regex.Escape(date) + @"\.v(\d{1,3})\.t(\d{1,3})(\.[a-z0-9]{2,8})\z",
-                          RegexOptions.IgnoreCase);
             var result = new List<Candidate>();
             foreach (var r in rows.Where(r => Str(r, "type") == "track"))
             {
@@ -373,8 +376,7 @@ namespace ToolDriveOffline
                 var album = Str(r, "parentTitle");
                 if (!Regex.IsMatch(identity, @"^\d{1,20}\z") || String.IsNullOrWhiteSpace(title))
                     continue;
-                bool tagged = album.Contains(date) &&
-                              new[] { "grandparentTitle", "originalTitle", "artist" }.Any(
+                bool tool = new[] { "grandparentTitle", "originalTitle", "artist" }.Any(
                                   k => String.Equals(Str(r, k), "TOOL", StringComparison.OrdinalIgnoreCase));
                 foreach (var item in Rows(Get(r, "Media"))
                              .Take(16)
@@ -390,23 +392,26 @@ namespace ToolDriveOffline
                     if (!PartPath(key))
                         continue;
                     string[] components = Str(part, "file").Replace('\\', '/').Split('/');
-                    Match m = pattern.Match(components.Last());
+                    Match m = ArchiveTrackName.Match(components.Last());
                     if (!m.Success)
                         continue;
-                    int ver = Int32.Parse(m.Groups[1].Value), number = Int32.Parse(m.Groups[2].Value);
+                    string date = m.Groups[1].Value;
+                    if (requestedDate == null ? !ValidDate(date) : requestedDate != date)
+                        continue;
+                    int ver = Int32.Parse(m.Groups[2].Value), number = Int32.Parse(m.Groups[3].Value);
                     string mime;
                     if (number < 1 || (version.HasValue && ver != version) ||
-                        !Types.TryGetValue(m.Groups[3].Value, out mime))
+                        !Types.TryGetValue(m.Groups[4].Value, out mime))
                         continue;
                     bool hierarchy = components.Length >= 3 &&
                                      components[components.Length - 3] == date.Substring(0, 4) &&
                                      String.Equals(components[components.Length - 2],
-                                                   "tool" + date + ".v" + m.Groups[1].Value,
+                                                   "tool" + date + ".v" + m.Groups[2].Value,
                                                    StringComparison.OrdinalIgnoreCase);
-                    if (!tagged && !hierarchy)
+                    if (!(tool && album.Contains(date)) && !hierarchy)
                         continue;
                     result.Add(new Candidate {
-                        album = Str(r, "parentRatingKey") + "|" + album, identity = identity, version = ver,
+                        date = date, album = Str(r, "parentRatingKey") + "|" + album, identity = identity, version = ver,
                         hierarchy = hierarchy,
                         track = new MediaTrack { number = number, title = title, mime = mime,
                                                  durationSeconds = Num(r, "duration") > 0
@@ -422,12 +427,16 @@ namespace ToolDriveOffline
             }
             return result;
         }
+        static bool PlayablePlexGroup(List<Candidate> group)
+        {
+            return group.Count > 0 && group.Count <= 250 &&
+                group.Select(candidate => candidate.track.number).Distinct().Count() == group.Count;
+        }
         static PlexMatch Best(List<Candidate> c, string date)
         {
             var choice = c.GroupBy(x => new { x.album, x.version })
                              .Select(g => g.GroupBy(x => x.identity).Select(group => group.First()).ToList())
-                             .Where(g => g.Count > 0 && g.Count <= 250 &&
-                                         g.Select(x => x.track.number).Distinct().Count() == g.Count)
+                             .Where(PlayablePlexGroup)
                              .OrderByDescending(g => g.Count(x => x.hierarchy))
                              .ThenByDescending(g => g.Count)
                              .ThenBy(g => g[0].version)
@@ -485,9 +494,11 @@ namespace ToolDriveOffline
         }
         async Task PlexAction(Dictionary<string, object> p, long request)
         {
+            string action = Str(p, "action");
+            if (action == "coverage") { await ScanPlexCoverage(p); return; }
+            if (action == "cancelCoverage") { CancelPlexCoverage(Num(p, "requestId")); return; }
             bool first = !initialized;
             InitPlex();
-            string action = Str(p, "action");
             if (action.StartsWith("studio", StringComparison.Ordinal)) { await StudioAction(p, request); return; }
             if (action == "status" && !(first && account.Length > 0))
             {
@@ -506,6 +517,7 @@ namespace ToolDriveOffline
                 phase = "";
                 if (action == "disconnect")
                 {
+                    InvalidatePlexCoverage();
                     if (File.Exists(TokenFile))
                         File.Delete(TokenFile);
                     account = "";
@@ -526,6 +538,7 @@ namespace ToolDriveOffline
                 }
                 else if (action == "connect")
                 {
+                    InvalidatePlexCoverage();
                     ResetStudio();
                     await Authorize(token);
                 }
@@ -536,6 +549,7 @@ namespace ToolDriveOffline
                     var id = Str(p, "serverId");
                     if (!servers.ContainsKey(id))
                         throw Problem("Choose a Plex server from the list.");
+                    InvalidatePlexCoverage();
                     selectedServer = id;
                     selectedSection = "";
                     sections.Clear();
@@ -552,6 +566,7 @@ namespace ToolDriveOffline
                     var id = Str(p, "libraryId");
                     if (!sections.Any(s => s.id == id))
                         throw Problem("Choose an available music library.");
+                    if (selectedSection != id) InvalidatePlexCoverage();
                     selectedSection = id;
                     matches.Clear();
                     ClearPlexPlayback();

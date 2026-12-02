@@ -722,6 +722,15 @@
       && plexState.libraries.some(library => String(library.id) === String(plexState.libraryId));
   }
 
+  window.itoolPlexCoverageContext = () => {
+    if (!plexLibraryReady()) return null;
+    const library = plexState.libraries.find(item => String(item.id) === String(plexState.libraryId));
+    return {serverId: String(plexState.serverId), libraryId: String(library.id),
+      serverName: plexState.serverName || '', libraryName: library.name || 'Live music library'};
+  };
+  window.itoolScanPlexCoverage = request => bridge('plex', {action: 'coverage', ...request});
+  window.itoolCancelPlexCoverage = requestId => bridge('plex', {action: 'cancelCoverage', requestId});
+
   function renderPlexMatches() {
     if (!plexLibraryReady()) {
       plexMatches.replaceChildren();
@@ -780,6 +789,7 @@
     byID('plex-search-submit').disabled = !ready;
     renderPlexMatches();
     renderSourceActions();
+    window.itoolRecordingCoveragePlexContextChanged?.();
   }
 
   byID('show-plex').addEventListener('click', () => {

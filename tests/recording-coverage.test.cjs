@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const window = {};
 vm.runInNewContext(fs.readFileSync(path.join(root, 'macOS App/recording-coverage-data.js'), 'utf8'), {window});
-const {reconcile} = window.IToolRecordingCoverage;
+const {reconcile, reconcilePlex} = window.IToolRecordingCoverage;
 
 const source = (id, status = 'OTD') => Object.freeze({id, status});
 const show = (id, ...sources) => Object.freeze({
@@ -116,3 +116,82 @@ assert.equal(empty.rows.length, catalog.shows.length);
 assert.equal(empty.rows.reduce((total, row) => total + row.archiveCopies, 0),
   catalog.shows.flatMap(show => show.sources).filter(source => source.status === 'OTD').length);
 console.log('PASS recording coverage: catalog statuses, exact IDs, deduplicated copies, detached imports, incomplete scans, and no stale matches');
+
+const versioned = (id, version, status) => Object.freeze({...source(id, status), version});
+const dated = (id, date, ...sources) => Object.freeze({...show(id, ...sources), date});
+const plex = (status, ...matches) => Object.freeze({status, matches: Object.freeze(matches)});
+const filename = (date, version) => Object.freeze({date, version});
+const summarizePlex = result => Array.from(result.rows, row => [
+  row.show.id,
+  row.status,
+  Array.from(row.matchedSources, item => [item.sourceId, item.version]),
+  row.candidateCount
+]);
+const unlinkedVersions = result => Array.from(result.unmatched, item => [item.date, item.version]);
+
+const dateA = '2020-02-29';
+const dateB = '2021-01-02';
+const dateC = '2021-01-03';
+const dateD = '2021-01-04';
+const dateE = '2021-01-05';
+const missingDate = '2021-01-06';
+const plexShows = Object.freeze([
+  dated(11, dateA, versioned(101, 'V.003', 'Confirmed'), versioned(102, 'V.01'), versioned(102, 'V.1'), versioned(103, 'V.00')),
+  dated(12, dateB, versioned(111, 'V.01')),
+  dated(13, dateC, versioned(121, 'V.00'), versioned(122, 'V.02\n'), versioned(123, 'v.05')),
+  dated(14, dateD, versioned(131, 'V.01'), versioned(132, 'V.001', 'Confirmed')),
+  dated(15, dateE, versioned(141, 'V.01')),
+  dated(16, dateE, versioned(151, 'V.02'))
+]);
+const fullPlex = reconcilePlex(plexShows, plex('complete',
+  filename(dateA, 3), filename(dateA, 1), filename(dateA, 1), filename(dateA, 8),
+  filename(dateC, 0), filename(dateD, 1), filename(dateE, 2), filename(missingDate, 1)
+));
+assert.equal(fullPlex.inventoryStatus, 'complete');
+assert.equal(fullPlex.rows[0].show, plexShows[0], 'Preserve the original catalog row for show navigation');
+assert.deepEqual(summarizePlex(fullPlex), [
+  [11, 'matched', [[102, 1], [101, 3]], 1],
+  [12, 'notFound', [], 0],
+  [13, 'possible', [], 1],
+  [14, 'possible', [], 1],
+  [15, 'possible', [], 1],
+  [16, 'possible', [], 1]
+]);
+assert.deepEqual(unlinkedVersions(fullPlex), [[dateA, 8], [dateC, 0], [dateD, 1], [dateE, 2], [missingDate, 1]]);
+const emptyPlex = reconcilePlex(plexShows, plex('complete'));
+assert.deepEqual(summarizePlex(emptyPlex), [
+  [11, 'notFound', [], 0], [12, 'notFound', [], 0], [13, 'unversioned', [], 0],
+  [14, 'unversioned', [], 0], [15, 'unversioned', [], 0], [16, 'unversioned', [], 0]
+]);
+assert.deepEqual(summarizePlex(reconcilePlex(plexShows, plex('partial', filename(dateA, 1)))).slice(0, 2), [
+  [11, 'matched', [[102, 1]], 0], [12, 'unchecked', [], 0]
+]);
+for (const [inventory, status] of [
+  [null, 'idle'],
+  [plex('idle', filename(dateA, 1)), 'idle'],
+  [plex('loading', filename(dateA, 1)), 'loading'],
+  [plex('unavailable', filename(dateA, 1)), 'unavailable'],
+  [plex('unexpected', filename(dateA, 1)), 'unavailable'],
+  [{status: 'complete'}, 'unavailable']
+]) {
+  const result = reconcilePlex(plexShows, inventory);
+  assert.equal(result.inventoryStatus, status);
+  assert.equal(result.unmatched.length, 0);
+  assert.deepEqual(summarizePlex(result).slice(0, 2), [[11, 'unchecked', [], 0], [12, 'unchecked', [], 0]]);
+}
+
+const invalidPlex = reconcilePlex(plexShows, plex('complete',
+  filename('2021-02-29', 1), filename('2020-02-30', 1), filename('2020-2-29', 1), filename('0000-01-01', 1),
+  filename(dateB, -1), filename(dateB, '1'), filename(dateB, null), filename(dateB, 1000), filename(dateB, 1.5),
+  Object.freeze({date: dateA, version: 99, file: 'private metadata'})
+));
+assert.equal(invalidPlex.inventoryStatus, 'partial');
+assert.equal(invalidPlex.rows[1].status, 'unchecked');
+assert.deepEqual(unlinkedVersions(invalidPlex), [[dateA, 99]]);
+assert.deepEqual(Object.keys(invalidPlex.unmatched[0]), ['date', 'version']);
+const catalogPlex = reconcilePlex(catalog.shows, plex('complete', filename('1997-06-25', 1), filename('2020-02-23', 1)));
+assert.equal(catalogPlex.rows.length, catalog.shows.length);
+assert.equal(catalogPlex.rows.find(row => row.show.date === '1997-06-25').status, 'possible', 'Two catalog sources share this date and version');
+assert.equal(catalogPlex.rows.find(row => row.show.date === '2020-02-23').status, 'possible', 'Different source status cannot disambiguate matching versions');
+assert.deepEqual(unlinkedVersions(catalogPlex), [['1997-06-25', 1], ['2020-02-23', 1]]);
+console.log('PASS Plex recording coverage: exact dated versions, ambiguous and unmatched entries, inventory validation, and no stale absence claims');

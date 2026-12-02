@@ -76,3 +76,98 @@
     --table-surround:#202020;
   }
 }
+
+/* Panel color tints surface backgrounds. The archive rows and the search
+   and selection fields keep their own colors. */
+:root[data-panel-style]:not([data-panel-style="theme"]) {
+  --panel-deep:var(--panel-color);
+  --panel-stroke:var(--panel-edge);
+  --panel-pane:var(--panel-deep);
+  --panel-card:var(--panel-color);
+}
+:root[data-panel-style="slate"] { --panel-color:#25313d; --panel-edge:#96a6ba; }
+:root[data-panel-style="ocean"] { --panel-color:#123e59; --panel-edge:#83d4ff; }
+:root[data-panel-style="forest"] { --panel-color:#184333; --panel-edge:#9cdec0; }
+:root[data-panel-style="violet"] { --panel-color:#413259; --panel-edge:#d2b6ff; }
+:root[data-panel-style="amber"] { --panel-color:#503a17; --panel-edge:#f5ce82; }
+:root[data-panel-style="rose"] { --panel-color:#522c3d; --panel-edge:#f4b7d0; }
+
+@supports (background:color-mix(in srgb, black, white)) {
+  :root[data-panel-style]:not([data-panel-style="theme"]) {
+    --panel-deep:color-mix(in srgb, var(--panel-color) 67%, #101215);
+    --panel-stroke:color-mix(in srgb, var(--panel-color) 66%, var(--panel-edge));
+  }
+  :root[data-panel-style]:not([data-panel-style="theme"]):where([data-theme="liquid-glass"][data-liquid-glass="true"]) {
+    --panel-pane:color-mix(in srgb, var(--panel-deep) 90%, transparent);
+    --panel-card:color-mix(in srgb, var(--panel-color) 94%, transparent);
+  }
+}
+:root[data-panel-style]:not([data-panel-style="theme"]):is([data-glass-reduce-transparency="true"],[data-glass-increase-contrast="true"]) {
+  --panel-pane:var(--panel-deep);
+  --panel-card:var(--panel-color);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-panel-style]:not([data-panel-style="theme"]) {
+    --panel-pane:var(--panel-deep);
+    --panel-card:var(--panel-color);
+  }
+}
+
+:root[data-panel-style]:not([data-panel-style="theme"]) :is(
+  .catalog-stats, .catalog-tabs, .filters, .mobile-filter-toggle, .footer, .settings-section,
+  dialog, #library-dialog, #plex-dialog, .dialog-top, .empty, .manual-copy,
+  #song-explorer, #recording-coverage, .studio-surface, .studio-browse
+) {
+  background:var(--panel-pane);
+  border-color:var(--panel-stroke);
+}
+:root[data-panel-style]:not([data-panel-style="theme"]):where(:not([data-table-style="clear-glass"])) .results {
+  background:var(--panel-pane);
+  border-color:var(--panel-stroke);
+}
+
+:root[data-panel-style]:not([data-panel-style="theme"]) :is(
+  .catalog-tabs > button[aria-selected="true"], .source-card, .update-card,
+  .library-item, .library-download, .plex-connection, .plex-match, .studio-card,
+  .coverage-inventory, .coverage-row, #discovery-picks .discovery-pick, #explorer-results .explorer-result
+) {
+  background:var(--panel-card);
+  border-color:var(--panel-stroke);
+}
+:root[data-panel-style]:not([data-panel-style="theme"]) :is(
+  .catalog-tabs > button, .coverage-row, .studio-card, #discovery-picks .discovery-pick, #explorer-results .explorer-result
+):is(:hover, :focus-within) {
+  border-color:var(--panel-edge);
+}
+
+:root[data-panel-style]:not([data-panel-style="theme"]) .field input[type="number"] {
+  background-color:var(--panel-color);
+  border-color:var(--panel-edge);
+  color:#fff;
+}
+:root[data-panel-style]:not([data-panel-style="theme"]) :is(
+  .rating-chips, .toolbar-actions, .pager-controls, .detail-actions, .mac-source-actions,
+  .library-item-actions, .plex-connection-actions, .plex-sources, .mac-player-controls,
+  .mac-player-tools, .mac-eq-presets, .coverage-inventory
+) button:where(:not(.primary, .active, [aria-pressed="true"], #random-show, #mac-player-toggle)) {
+  background-color:var(--panel-card);
+  border-color:var(--panel-stroke);
+}
+:root[data-panel-style]:not([data-panel-style="theme"]):where(:not([data-liquid-glass="true"])) :is(.mac-player, .mac-tracklist-panel, .mac-player-tracks, #mac-eq-panel) {
+  background-color:var(--panel-pane);
+  border-color:var(--panel-stroke);
+}
+
+:root[data-panel-style]:not([data-panel-style="theme"])[data-liquid-glass="true"] :is(
+  .topbar, .mac-player, .mac-tracklist-panel, #mac-eq-panel, .visualizer-toolbar
+) {
+  --glass-fill:var(--panel-pane);
+  --glass-solid:var(--panel-deep);
+}
+:root[data-panel-style]:not([data-panel-style="theme"])[data-liquid-glass="true"] .mac-tracklist-panel {
+  --lg-row:var(--panel-pane);
+}
+:root[data-panel-style]:not([data-panel-style="theme"])[data-liquid-glass="true"][data-native-glass="false"] .topbar {
+  background-color:var(--panel-pane);
+  border-color:var(--panel-stroke);
+}

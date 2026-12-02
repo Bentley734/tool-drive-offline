@@ -62,9 +62,58 @@ namespace ToolDriveOffline
             public string publicListing;
             public int resources, partRequests;
             public int coverRequests;
-            public string coverMode;
-            public TaskCompletionSource<bool> coverGate, scanGate;
+            public int coverageRequests;
+            public string coverMode, coverageMode;
+            public TaskCompletionSource<bool> coverGate, scanGate, coverageGate;
             static readonly byte[] coverPng = CoverImage(ImageFormat.Png);
+            static object CoverageTrack(string id, string partPath, string file, string artist, string album,
+                                        bool filesVisible = true, string section = "1")
+            {
+                return new {
+                    type = "track", ratingKey = id, title = "Private fixture track",
+                    parentTitle = "Private " + Date, grandparentTitle = artist, parentRatingKey = album,
+                    librarySectionID = section, duration = 2000,
+                    Media = filesVisible ? new[] { new { Part = new[] { new { key = partPath, file } } } } : null
+                };
+            }
+            HttpResponseMessage CoverageResponse(Uri uri)
+            {
+                Check(uri.AbsolutePath == "/library/sections/1/all" &&
+                    uri.Query.Contains("includeMedia=1") && uri.Query.Contains("X-Plex-Container-Size=200"),
+                    "Coverage requests bounded metadata from the selected live music section only");
+                Interlocked.Increment(ref coverageRequests);
+                if (coverageMode == "empty")
+                    return Json(new { MediaContainer = new { totalSize = 0, offset = 0, size = 0 } });
+                bool second = uri.Query.Contains("X-Plex-Container-Start=2");
+                const string part = "/library/parts/543/1/file.mp3";
+                const string stem = "Z:/Private/tool" + Date + ".v";
+                var first = new[] {
+                    CoverageTrack("504", part, stem + "02.t01.mp3", "TOOL", "99"),
+                    CoverageTrack("505", part, stem + "02.t02.mp3", "tool", "99")
+                };
+                if (coverageMode == "noTotal")
+                    return Json(new { MediaContainer = new { offset = 0, size = first.Length, Metadata = first } });
+                if (coverageMode == "foreign")
+                    return Json(new { MediaContainer = new { totalSize = 2, offset = 0, size = 2,
+                        librarySectionID = "2", Metadata = first } });
+                if (coverageMode == "truncate" && second)
+                    return Json(new { MediaContainer = new { totalSize = 8, offset = 2, size = 0 } });
+                if (coverageMode == "repeat" && second)
+                    return Json(new { MediaContainer = new { totalSize = 8, offset = 2, size = 2, Metadata = first } });
+                if (!second)
+                    return Json(new { MediaContainer = new { totalSize = 8, offset = 0, size = 2, Metadata = first } });
+                var remaining = new[] {
+                    CoverageTrack("506", part, "Z:/Private/2024/tool" + Date + ".v3/tool" + Date + ".v3.t01.mp3", "", "100",
+                        filesVisible: coverageMode != "hidden"),
+                    CoverageTrack("507", part, stem + "4.t01.mp3", "Another artist", "101"),
+                    CoverageTrack("508", "/library/parts/543/../unsafe.mp3", stem + "5.t01.mp3", "TOOL", "102"),
+                    CoverageTrack("509", part, stem + "6.t01.mp3", "TOOL", "103"),
+                    CoverageTrack("510", part, stem + "6.t01.mp3", "TOOL", "103"),
+                    CoverageTrack("511", part, "Z:/Private/Lateralus.mp3", "TOOL", "104")
+                };
+                return Json(new { MediaContainer = new { totalSize = 8, offset = 2, size = 6,
+                    librarySectionID = "1", Metadata = remaining } });
+            }
             static async Task<HttpResponseMessage> WaitForResponse(TaskCompletionSource<bool> gate, CancellationToken token,
                                                                   HttpResponseMessage response)
             {
@@ -131,6 +180,12 @@ namespace ToolDriveOffline
                                                 new { key = "2", type = "artist", title = "Music" },
                                                 new { key = "3", type = "movie", title = "Film" } }
                         } });
+                    else if (path == "/library/sections/1/all" && uri.Query.Contains("type=10&includeMedia=1"))
+                    {
+                        res = CoverageResponse(uri);
+                        var gate = coverageGate;
+                        if (gate != null) return WaitForResponse(gate, token, res);
+                    }
                     else if (path == "/library/sections/1/all")
                         res = Json(new { MediaContainer = new {
                             Metadata = new[] { new { type = "album", ratingKey = "99", title = "TOOL " + Date,
@@ -392,6 +447,82 @@ namespace ToolDriveOffline
             }
         }
 
+        static async Task CheckPlexCoverage(string root, Func<string, object, Task> send, Fixture handler,
+                                            ConcurrentDictionary<string, Dictionary<string, object>> output)
+        {
+            const long requestBase = 1780000000000L;
+            Func<long, Task> scan = id => send("plex", new { action = "coverage", requestId = requestBase + id,
+                serverId = "fixture", libraryId = "1" });
+            Func<Dictionary<string, object>> state = () => output["macPlexCoverageState"];
+            Func<IEnumerable<int>> versions = () => ((System.Collections.IList)state()["matches"])
+                .Cast<Dictionary<string, object>>().Select(item =>
+                {
+                    Check(item.Count == 2 && (string)item["date"] == Date, "Coverage emits only exact date and version evidence");
+                    return Convert.ToInt32(item["version"]);
+                });
+            var prefsPath = Path.Combine(root, "plex-preferences.json");
+            var tokenPath = Path.Combine(root, "plex-account.bin");
+            var prefs = File.ReadAllBytes(prefsPath);
+            var token = File.ReadAllBytes(tokenPath);
+            var files = Directory.GetFiles(root).OrderBy(path => path).ToArray();
+
+            await scan(1);
+            Check((string)state()["status"] == "complete" && Convert.ToInt64(state()["requestId"]) == requestBase + 1 &&
+                (string)state()["serverId"] == "fixture" && (string)state()["libraryId"] == "1" &&
+                versions().SequenceEqual(new[] { 2, 3 }) && handler.coverageRequests == 2,
+                "Coverage follows metadata pages and excludes wrong provenance, unsafe paths and duplicate track numbers");
+            Check(handler.partRequests == 0 && prefs.SequenceEqual(File.ReadAllBytes(prefsPath)) &&
+                token.SequenceEqual(File.ReadAllBytes(tokenPath)) &&
+                files.SequenceEqual(Directory.GetFiles(root).OrderBy(path => path)),
+                "Coverage requests no audio and writes no persistent state");
+
+            foreach (var mode in new[] { "repeat", "truncate", "noTotal", "hidden" })
+            {
+                handler.coverageMode = mode;
+                await scan(2);
+                Check((string)state()["status"] == "partial" && versions().SequenceEqual(new[] { 2 }),
+                    "Coverage keeps verified matches only for " + mode + " results");
+            }
+            handler.coverageMode = "foreign";
+            await scan(3);
+            Check((string)state()["status"] == "unavailable" && !versions().Any(),
+                "Coverage rejects a response from the wrong section");
+            handler.coverageMode = "empty";
+            await scan(4);
+            Check((string)state()["status"] == "complete" && !versions().Any(),
+                "An explicit empty Plex inventory is complete");
+            handler.coverageMode = null;
+            handler.offline = true;
+            await scan(5);
+            handler.offline = false;
+            Check((string)state()["status"] == "unavailable" && !versions().Any(),
+                "Offline coverage never reuses stale matches");
+            int requests = handler.coverageRequests;
+            await send("plex", new { action = "coverage", requestId = requestBase + 6,
+                serverId = "fixture", libraryId = "2" });
+            Check((string)state()["status"] == "unavailable" && !versions().Any() &&
+                handler.coverageRequests == requests, "Coverage cannot query a different music section");
+
+            handler.coverageGate = new TaskCompletionSource<bool>();
+            var pending = scan(7);
+            await send("plex", new { action = "cancelCoverage", requestId = requestBase + 6 });
+            Check(!pending.IsCompleted, "Cancellation for an old request leaves the current scan running");
+            await send("plex", new { action = "cancelCoverage", requestId = requestBase + 7 });
+            await pending;
+            Check(Convert.ToInt64(state()["requestId"]) == requestBase + 6,
+                "Canceled coverage never publishes a result");
+
+            handler.coverageGate = new TaskCompletionSource<bool>();
+            pending = scan(8);
+            await send("plex", new { action = "selectLibrary", libraryId = "2" });
+            await pending;
+            handler.coverageGate = null;
+            Check(Convert.ToInt64(state()["requestId"]) == requestBase + 8 && (string)state()["status"] == "idle" &&
+                (string)state()["libraryId"] == "1" && !versions().Any(),
+                "Changing the live library cancels its in-flight coverage and resets the old scope");
+            await send("plex", new { action = "selectLibrary", libraryId = "1" });
+        }
+
         static async Task Run(string root)
         {
             var output = new ConcurrentDictionary<string, Dictionary<string, object>>();
@@ -502,6 +633,7 @@ namespace ToolDriveOffline
             await send("plex", new { action = "status" });
             Check(handler.resources == 1 && (string)output["macPlexState"]["libraryId"] == "1",
                   "Relaunch restores server, library and account");
+            await CheckPlexCoverage(root, send, handler, output);
             Check(WindowsMediaService.StudioCanonical("Salival (HDCD)") == "Salival" && WindowsMediaService.StudioCanonical("Opiate²") == "Opiate²" &&
                   WindowsMediaService.StudioCanonical("Opiate") == "Opiate" && WindowsMediaService.StudioCanonical("Undertow live") == null, "Canonical studio releases include Salival and distinguish Opiate²");
             await send("plex", new { action = "studioServers" });
