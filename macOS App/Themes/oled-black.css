@@ -1,0 +1,51 @@
+:root[data-theme="oled-black"] {
+  --bg:#000;
+  --panel:#000;
+  --raised:#171717;
+  --hero-color:#000;
+  --field:#000;
+  --text:#f7f7f7;
+  --muted:#c6c6c6;
+  --faint:#a6a6a6;
+  --line:#494949;
+  --rim:#737373;
+  --amber:#d5ebff;
+  --ink:#111;
+  --green:#b9e3c8;
+  --counter:#c9def3;
+  --beam:#d5ebff38;
+  --accent-wash:#d5ebff16;
+  --radius:10px;
+}
+:root[data-theme="oled-black"] body { background:#000; }
+:root[data-theme="oled-black"] .hero {
+  min-height:clamp(150px,28vw,300px);
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  padding:clamp(21px,5vw,55px);
+}
+:root[data-theme="oled-black"] .hero-art { display:none; }
+:root[data-theme="oled-black"] .hero h1 .tool-logo { width:clamp(120px,35vw,300px); }
+:root[data-theme="oled-black"] :where(.catalog-stats, .results, .filters) {
+  background:var(--panel);
+  border-color:var(--line);
+  box-shadow:none;
+}
+:root[data-theme="oled-black"] .search-wrap input { background-color:var(--field); }
+:root[data-theme="oled-black"] .search-wrap svg { stroke:var(--muted); }
+:root[data-theme="oled-black"] #mac-visualizer { background:#000; }
+
+:root[data-search-style="oled-black"] { --search-fill:#000; --search-edge:#737373; }
+:root[data-selection-style="oled-black"] { --select-fill:#000; --select-edge:#737373; }
+:root[data-rating-style="oled-black"] { --rating-fill:#000; --rating-edge:#737373; }
+:root[data-table-style="oled-black"] { --table-fill:#000; }
+:root[data-panel-style="oled-black"] {
+  --panel-color:#000;
+  --panel-deep:#000;
+  --panel-pane:#000;
+  --panel-card:#000;
+  --panel-edge:#737373;
+  --panel-stroke:#494949;
+}
+:root[data-border-style="oled-black"] { --settings-choice-border:#000; }
+:root[data-option-style="oled-black"] { --settings-choice-fill:#000; }

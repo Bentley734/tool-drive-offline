@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const root=document.documentElement, host=window.toolMac, windows=window.toolWindows;
-  const choices=[['theme','Follow theme'],['slate','Slate'],['ocean','Ocean blue'],['forest','Forest green'],['violet','Violet'],['amber','Amber'],['rose','Rose']];
+  const choices=[['theme','Follow theme'],['slate','Slate'],['ocean','Ocean blue'],['forest','Forest green'],['violet','Violet'],['amber','Amber'],['rose','Rose'],['oled-black','OLED Black']];
   if(!windows)choices.push(['clear-glass','Clear Liquid Glass']);
   const allowed=new Set(choices.map(x=>x[0]));
   const picks=Object.create(null);

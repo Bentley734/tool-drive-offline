@@ -12,7 +12,7 @@ struct CatalogThemePreferences {
         defaults.object(forKey: "catalogTheme") == nil && defaults.object(forKey: "catalogLastStandardTheme") == nil
     }
     static let exclusive = "liquid-glass"
-    private static let standard = ["front-row", "night-shift", "graphite", "laser-grid"]
+    private static let standard = ["front-row", "night-shift", "graphite", "laser-grid", "oled-black"]
 
     private func standardTheme(_ value: String?) -> String? {
         guard let value else { return nil }

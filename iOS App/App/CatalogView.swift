@@ -115,7 +115,8 @@ struct CatalogView: View {
         List {
             VStack(alignment: .leading, spacing: 14) {
                 ArchiveThemeMasthead(theme: store.theme, logo: store.logo, picture: store.picture,
-                                     wallpaperID: store.wallpaperID, count: store.shows.count, randomEnabled: !matches.isEmpty) {
+                                     wallpaperID: store.wallpaperID, count: store.shows.count,
+                                     showsHero: store.showsHero, randomEnabled: !matches.isEmpty) {
                     if let show = matches.randomElement() { open(show) }
                 }
                 collectionPicker

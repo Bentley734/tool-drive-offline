@@ -79,6 +79,7 @@ final class ArchiveStore: ObservableObject {
     @Published private(set) var logo: MobileLogo
     @Published private(set) var picture: FrontRowPicture
     @Published private(set) var glassEnabled: Bool
+    @Published private(set) var showsHero: Bool
     private var lastStandard: MobileTheme
     private let appearance: GlassWallpaperPreferences
     private let defaults: UserDefaults
@@ -102,6 +103,7 @@ final class ArchiveStore: ObservableObject {
         logo = defaults.string(forKey: "catalogLogo").flatMap(MobileLogo.init(rawValue:)) ?? .classic
         picture = defaults.string(forKey: "catalogFrontRowPicture").flatMap(FrontRowPicture.init(rawValue:)) ?? .blueSilhouette
         glassEnabled = initialTheme == .liquidGlass || defaults.bool(forKey: "catalogLiquidGlass")
+        showsHero = defaults.object(forKey: "catalogShowHero") as? Bool ?? true
         let prefs = GlassWallpaperPreferences(defaults: defaults, wallpaperIDs: GlassWallpaper.choices.map(\.id))
         if initialTheme == .liquidGlass { prefs.enterTheme() }
         appearance = prefs
@@ -127,6 +129,11 @@ final class ArchiveStore: ObservableObject {
         if !enabled && theme == .liquidGlass { selectTheme(lastStandard) }
         glassEnabled = enabled
         defaults.set(enabled, forKey: "catalogLiquidGlass")
+    }
+
+    func setShowsHero(_ visible: Bool) {
+        showsHero = visible
+        defaults.set(visible, forKey: "catalogShowHero")
     }
 
     func selectLogo(_ selection: MobileLogo) {

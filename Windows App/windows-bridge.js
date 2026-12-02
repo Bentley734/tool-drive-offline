@@ -20,7 +20,7 @@
   }
   window.toolWindows = {send, preferences, remember};
 
-  const standard = ['front-row', 'night-shift', 'graphite', 'laser-grid'];
+  const standard = ['front-row', 'night-shift', 'graphite', 'laser-grid', 'oled-black'];
   const glass = 'liquid-glass';
   const enabled = preferences.glassEnabled !== false;
   const lastStandard = standard.includes(preferences.lastStandard) ? preferences.lastStandard : standard[0];
@@ -45,6 +45,7 @@
   const bridge = {
     theme, lastStandardTheme: lastStandard, liquidGlassAvailable: true, liquidGlassEnabled: enabled, nativeGlassToolbar: false,
     picture: preferences.picture || 'blue-silhouette', logo: preferences.logo || 'classic',
+    showHero: preferences.showHero !== false,
     headerLogo: preferences.headerLogo, heroLogo: preferences.heroLogo,
     wallpaper: photo, wallpaperChoice: shuffle ? 'shuffle' : photo,
     tracklistPosition: preferences.tracklistPosition || 'bottom', visualizerPreset: preferences.visualizerPreset || 'ember', visualizerLowPower: preferences.visualizerLowPower === true,
@@ -86,6 +87,7 @@
       remember({[key]: id});
     },
     setPicture(value) { if (['blue-silhouette','governors-ball'].includes(value)) remember({picture: value}); },
+    setShowHero(value) { if (typeof value === 'boolean') remember({showHero: value}); },
     setTracklistPosition(value) { if (['left','bottom','right'].includes(value)) remember({tracklistPosition: value}); },
     visualizer(value) {
       if(value.action === 'lowPower' && typeof value.enabled === 'boolean')remember({visualizerLowPower:value.enabled});

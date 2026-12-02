@@ -271,6 +271,11 @@
   --sample-line: #315048;
   --sample-accent: #9bffbd;
 }
+.settings-choices--theme [data-value="oled-black"] {
+  --sample-background: #000;
+  --sample-line: #666;
+  --sample-accent: #d5ebff;
+}
 .settings-choices--theme [data-value="liquid-glass"] {
   --sample-background: linear-gradient(123deg, #162b4b, #3b3155 53%, #17263e);
   --sample-line: #7481a599;
@@ -287,6 +292,11 @@
 :is(.settings-choices--color, .settings-choices--border) [data-value="violet"] { --sample-fill: var(--settings-fill-violet); --sample-edge: var(--settings-edge-violet); }
 :is(.settings-choices--color, .settings-choices--border) [data-value="amber"] { --sample-fill: var(--settings-fill-amber); --sample-edge: var(--settings-edge-amber); }
 :is(.settings-choices--color, .settings-choices--border) [data-value="rose"] { --sample-fill: var(--settings-fill-rose); --sample-edge: var(--settings-edge-rose); }
+.settings-choices--color [data-value="oled-black"] { --sample-fill:#000; --sample-edge:#727272; }
+.settings-choices--border [data-value="oled-black"] .settings-preview {
+  border-color:#000;
+  background:#454545;
+}
 .settings-group[data-setting="search-appearance"] { --sample-opacity: calc(1 - .76 * var(--search-glass-transparency, 1)); }
 .settings-group[data-setting="selection-appearance"] { --sample-opacity: calc(1 - .76 * var(--selection-glass-transparency, 1)); }
 .settings-group[data-setting="rating-appearance"] { --sample-opacity: var(--rating-glass-opacity, .24); }

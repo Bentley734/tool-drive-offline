@@ -206,13 +206,13 @@ function launch(initial, initialPicture, initialLogo, glassEnabled, previousThem
   const titles = {
     'front-row': '', 'night-shift': 'DRIVE',
     graphite: original[1],
-    'laser-grid': 'Signal index', 'liquid-glass': ''
+    'laser-grid': 'Signal index', 'liquid-glass': '', 'oled-black': ''
   };
   function checkTheme(id) {
     assert(document.documentElement.dataset.theme === id && picker.value === id, 'Picker mismatch: ' + id);
     assert(copy.h1.textContent.trim() === titles[id], 'Masthead mismatch: ' + id);
     const marks = copy.h1.children.filter(child => child.name === 'TOOL');
-    assert(marks.length === Number(['front-row', 'night-shift', 'liquid-glass'].includes(id)), 'Unexpected number of masthead logos: ' + id);
+    assert(marks.length === Number(['front-row', 'night-shift', 'liquid-glass', 'oled-black'].includes(id)), 'Unexpected number of masthead logos: ' + id);
     assert(ids['picture-picker'].hidden === (id !== 'front-row'), 'Picture picker visibility: ' + id);
     const symbol = value => value === 'classic' ? '#tool-logo' : '#tool-logo-' + value;
     assert(document.documentElement.dataset.headerLogo === logos.value &&
@@ -468,7 +468,7 @@ def main():
     page = BundledPage()
     html = path.read_text(encoding='utf-8')
     page.feed(html)
-    themes = ['front-row', 'night-shift', 'graphite', 'laser-grid']
+    themes = ['front-row', 'night-shift', 'graphite', 'laser-grid', 'oled-black']
     assert page.ids.count('tool-logo') == 1, 'Expected one shared TOOL logo symbol'
     assert page.ids.count('tool-logo-2006') == 1, 'Expected one 2006 TOOL logo symbol'
     assert len(page.logos) == 1 and page.logos[0].get('aria-label') == 'TOOL', 'Missing accessible toolbar logo'

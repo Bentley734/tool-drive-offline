@@ -199,11 +199,19 @@ function(phase) {
     id('show-appearance').click();
     expect(!id('settings-panel').hidden && id('archive-panel').hidden && id('settings-tab').getAttribute('aria-selected') === 'true', 'Settings page');
     expect(id('settings-panel').querySelectorAll('input[name="setting-glass-wallpaper-picker"]').length === 10, 'Ten wallpaper tiles');
-    expect(id('settings-panel').querySelectorAll('input[name="setting-theme-choice"]').length === 5, 'Five desktop themes');
+    expect(id('settings-panel').querySelectorAll('input[name="setting-theme-choice"]').length === 6, 'Six desktop themes');
     expect(!tile('table-appearance','clear-glass'), 'Table colors on Windows');
     expect(!tile('panel-appearance','clear-glass') && !tile('border-appearance','clear-glass') &&
       !tile('option-appearance','clear-glass') && !tile('rating-appearance','clear-glass'),
       'Desktop clear glass colors remain Mac-only');
+    const heroToggle = id('show-hero');
+    const hero = document.querySelector('#archive-panel > .hero');
+    expect(heroToggle.getAttribute('role') === 'switch' &&
+      heroToggle.checked === (phase === 'first') && hero.hidden === (phase !== 'first'),
+      'Hero is visible by default and restores the hidden choice after relaunch');
+    if (phase === 'first') heroToggle.click();
+    expect(hero.hidden && !heroToggle.checked && window.toolWindows.preferences.showHero === false,
+      'Turning off the hero saves the independent preference');
     const themeAmount = id('theme-glass-transparency');
     const transparencySliders = id('settings-panel').querySelectorAll('.settings-glass-transparency input');
     expect(themeAmount?.type === 'range' && transparencySliders.length === 1 && transparencySliders[0] === themeAmount,
@@ -253,7 +261,7 @@ function(phase) {
       expect(root.dataset.glassWallpaper === 'emerald-lasers', 'Use the preselected wallpaper in Liquid Glass');
       select('glass-wallpaper-picker','shuffle');
       expect(root.dataset.glassWallpaper !== 'emerald-lasers' && window.toolMac.wallpaperChoice === 'shuffle', 'Shuffle chooses a different photo');
-      for (const theme of ['front-row','night-shift','graphite','liquid-glass','laser-grid']) {
+      for (const theme of ['front-row','night-shift','graphite','liquid-glass','oled-black','laser-grid']) {
         select('theme-choice',theme);
         expect(root.dataset.theme === theme,'Render theme '+theme);
       }
@@ -286,6 +294,17 @@ function(phase) {
     expect(getComputedStyle(rating).backgroundColor === 'rgb(24, 67, 51)' && rating.type === 'number' &&
       rating.min === '0' && rating.max === '10' && rating.step === '0.5', 'Selected color reaches the numeric minimum rating control');
     checkSearchSpacing();
+    expect(getComputedStyle(hero).display === 'none' &&
+      [...document.querySelectorAll('.catalog-stats .stat')].every(stat => stat.getBoundingClientRect().height > 1),
+      'Hidden hero survives theme changes and preserves every archive statistic');
+    if (phase !== 'first') {
+      id('settings-tab').click();
+      expect(!heroToggle.checked && tile('hero-logo-choice','fear-inoculum').checked, 'Hero visibility preserves logo selection');
+      heroToggle.click();
+      id('archive-tab').click();
+      expect(getComputedStyle(hero).display !== 'none' && window.toolWindows.preferences.showHero === true,
+        'Turning the hero back on restores the banner');
+    }
     expect(document.querySelector('.windows-data-row button[data-open]'), 'Catalog rows');
     if (phase === 'first') {
       document.querySelector('.windows-data-row [data-save]').click();

@@ -3,6 +3,7 @@
   const panel = document.getElementById('settings-panel');
   const controls = document.getElementById('settings-source-controls');
   const content = panel.querySelector('.settings-content');
+  const hero = document.querySelector('#archive-panel > .hero');
   const bridge = window.toolMac;
   const icons = document.getElementById('app-icon-choice');
   const useGlass = document.getElementById('liquid-glass-choice');
@@ -159,6 +160,20 @@
     appearance.insertBefore(toggle, appearance.querySelector('fieldset'));
     updateGroups.push(() => {input.checked = useGlass.checked;});
   }
+  const heroToggle = element('label', 'settings-toggle');
+  const showHero = element('input');
+  showHero.id = 'show-hero';
+  showHero.type = 'checkbox';
+  showHero.setAttribute('role', 'switch');
+  hero.hidden = bridge.showHero === false;
+  showHero.checked = !hero.hidden;
+  showHero.addEventListener('change', () => {
+    hero.hidden = !showHero.checked;
+    bridge.showHero = showHero.checked;
+    bridge.setShowHero(showHero.checked);
+  });
+  heroToggle.append(showHero, element('span', '', 'Show hero'));
+  appearance.insertBefore(heroToggle, appearance.querySelector('fieldset'));
   addSection('Logos', [
     ['logo-choice', 'Header logo', 'logo'],
     ['hero-logo-choice', 'Hero logo', 'logo']

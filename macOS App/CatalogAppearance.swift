@@ -5,7 +5,7 @@ enum CatalogPanelColor {
     static let preferenceKey = "iTool.fields.panel"
     static let swatches: [String: UInt32] = [
         "slate": 0x25313d, "ocean": 0x123e59, "forest": 0x184333,
-        "violet": 0x413259, "amber": 0x503a17, "rose": 0x522c3d
+        "violet": 0x413259, "amber": 0x503a17, "rose": 0x522c3d, "oled-black": 0x000000
     ]
 
     static var selection: String {
@@ -40,9 +40,19 @@ extension NSWindow {
 }
 
 extension AppDelegate {
+    private func updateCatalogWindowAppearance(_ active: Bool) {
+        let oled = catalogThemes.effectiveTheme == "oled-black"
+        if #available(macOS 26.0, *) {
+            window?.setCatalogGlassTitlebar(active, tint: CatalogPanelColor.titlebarTint)
+            if oled { window?.backgroundColor = .black }
+        } else {
+            window?.backgroundColor = oled ? .black : .windowBackgroundColor
+        }
+    }
+
     func applyExclusiveWindowAppearance(_ active: Bool) {
+        updateCatalogWindowAppearance(active)
         guard #available(macOS 26.0, *) else { return }
-        window?.setCatalogGlassTitlebar(active, tint: CatalogPanelColor.titlebarTint)
         for case let browser as DownloadBrowser in downloadBrowsers.values {
             browser.setExclusiveGlass(active)
         }
@@ -51,9 +61,7 @@ extension AppDelegate {
     func setCatalogPanelColor(_ value: String) {
         guard CatalogPanelColor.supports(value) else { return }
         UserDefaults.standard.set(value, forKey: CatalogPanelColor.preferenceKey)
-        if #available(macOS 26.0, *) {
-            window?.setCatalogGlassTitlebar(exclusiveGlassActive, tint: CatalogPanelColor.titlebarTint)
-        }
+        updateCatalogWindowAppearance(exclusiveGlassActive)
     }
 
     var supportsNativeGlassToolbar: Bool {

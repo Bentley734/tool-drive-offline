@@ -41,6 +41,13 @@ struct TVAppearanceView: View {
                     }
                     .accessibilityAddTraits(archive.glassEnabled ? .isSelected : [])
                     .accessibilityIdentifier("tv.controls.glass")
+                    Button {
+                        archive.setShowsHero(!archive.showsHero)
+                    } label: {
+                        Label("Show hero", systemImage: archive.showsHero ? "checkmark.circle.fill" : "circle")
+                    }
+                    .accessibilityAddTraits(archive.showsHero ? .isSelected : [])
+                    .accessibilityIdentifier("tv.appearance.show-hero")
                 }
                 VStack(alignment: .leading, spacing: 20) {
                     Text("Logo").font(.title3.bold())

@@ -148,8 +148,7 @@
   padding: 0;
   border: 0;
 }
-:root[data-theme="front-row"] .stat:first-child,
-:root[data-theme="front-row"] .stat:last-child { display: none; } /* Repeated in masthead. */
+:root[data-theme="front-row"] .hero:not([hidden]) + .catalog-stats :is(.stat:first-child, .stat:last-child) { display: none; }
 :root[data-theme="front-row"] .stat strong {
   color: var(--text);
   font: 600 12px/1.4 Menlo, monospace;

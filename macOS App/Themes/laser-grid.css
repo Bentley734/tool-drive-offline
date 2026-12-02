@@ -171,7 +171,8 @@
   padding: 0;
   border: 0;
 }
-:root[data-theme="laser-grid"] .catalog-stats :is(.stat:first-child, .stat:last-child) { display: none; }
+:root[data-theme="laser-grid"] .hero:not([hidden]) + .catalog-stats :is(.stat:first-child, .stat:last-child) { display: none; }
+:root[data-theme="laser-grid"] .hero[hidden] + .catalog-stats { border-top-width: 1px; }
 :root[data-theme="laser-grid"] .stat strong { font: 650 12px var(--grid-mono); color: var(--counter); }
 :root[data-theme="laser-grid"] .stat span { margin: 0; font: 11px var(--grid-mono); color: var(--muted); letter-spacing: 0; text-transform: none; }
 
