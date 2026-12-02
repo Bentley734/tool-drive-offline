@@ -7,6 +7,7 @@ import plistlib
 import re
 import shutil
 import subprocess
+import time
 import zipfile
 
 
@@ -129,10 +130,15 @@ def publish(directory, version, source, names):
     drafts = [release for page in pages for release in page if release['tag_name'] == tag]
     require(len(drafts) <= 1, f'Multiple releases exist for {tag}.')
     if not drafts:
+        # Let gh attach assets directly to the new draft. The releases list can lag creation.
         run('gh', 'release', 'create', tag, '--repo', REPO, '--draft', '--target', sha,
-            '--title', 'iTool ' + version, '--notes-file', str(notes))
-        releases = api('releases?per_page=100')
-        drafts = [release for release in releases if release['tag_name'] == tag]
+            '--title', 'iTool ' + version, '--notes-file', str(notes),
+            *[str(directory / name) for name in sorted(hashes)])
+        for attempt in range(8):
+            drafts = [release for release in api('releases?per_page=100') if release['tag_name'] == tag]
+            if drafts or attempt == 7:
+                break
+            time.sleep(2)
     require(len(drafts) == 1, f'Could not find the draft for {tag}.')
     release, = drafts
     require(release['draft'] and not release['prerelease'] and release['target_commitish'] == sha,
