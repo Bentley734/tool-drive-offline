@@ -68,6 +68,21 @@ struct LibraryTransferProgress {
     let message: String
 }
 
+struct LibraryCoverage {
+    enum Status: String { case complete, partial, unavailable }
+    enum Issue: String, Error { case incomplete, inaccessible }
+
+    let status: Status
+    let issues: [Int: Issue]
+    static let unavailable = Self(status: .unavailable, issues: [:])
+
+    var summary: [String: Any] {
+        ["status": status.rawValue, "issues": issues.sorted { $0.key < $1.key }.map { sourceID, issue in
+            ["sourceId": sourceID, "kind": issue.rawValue] as [String: Any]
+        }]
+    }
+}
+
 enum LibraryError: LocalizedError {
     case invalidSource
     case invalidTrack
@@ -134,6 +149,7 @@ final class LibraryController: NSObject, URLSessionDownloadDelegate, URLSessionT
     private var taskSources = [Int: Int]()
     private var importsInProgress = Set<Int>()
     private(set) var entriesBySource = [Int: LibraryEntry]()
+    private(set) var coverage = LibraryCoverage.unavailable
 
     private var session: URLSession?
 
@@ -249,19 +265,69 @@ final class LibraryController: NSObject, URLSessionDownloadDelegate, URLSessionT
     }
 
     @discardableResult
-    func scanLibrary() throws -> [LibraryEntry] {
-        try createDirectories()
+    func scanLibrary(readOnly: Bool = false) throws -> [LibraryEntry] {
         let properties: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
-        let folders = try fileManager.contentsOfDirectory(at: sourcesURL, includingPropertiesForKeys: properties, options: [.skipsHiddenFiles])
+        let folders: [URL]
+        let safeCoverageRoots: Bool
+        do {
+            if !readOnly { try createDirectories() }
+            // Foundation URL resource values can be cached after a directory is replaced.
+            safeCoverageRoots = [rootURL, sourcesURL].allSatisfy { directory in
+                let attributes = try? fileManager.attributesOfItem(atPath: directory.path)
+                return attributes?[.type] as? FileAttributeType == .typeDirectory
+            }
+            if readOnly && !safeCoverageRoots { throw LibraryError.damagedManifest }
+            folders = try fileManager.contentsOfDirectory(at: sourcesURL, includingPropertiesForKeys: properties, options: [.skipsHiddenFiles])
+        } catch {
+            coverage = .unavailable
+            throw error
+        }
         var entries = [Int: LibraryEntry]()
+        var issues = [Int: LibraryCoverage.Issue]()
+        var partial = false
+        func note(_ issue: LibraryCoverage.Issue, at folder: URL) {
+            guard let sourceID = Self.managedFolderSourceID(folder.lastPathComponent) else { partial = true; return }
+            if issues[sourceID] != .inaccessible { issues[sourceID] = issue }
+        }
         for folder in folders.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             guard let values = try? folder.resourceValues(forKeys: Set(properties)),
-                  values.isDirectory == true, values.isSymbolicLink != true,
-                  let entry = try? readEntry(at: folder), entries[entry.source.sourceID] == nil else { continue }
-            entries[entry.source.sourceID] = entry
+                  values.isSymbolicLink != true, let directory = values.isDirectory else {
+                note(.inaccessible, at: folder)
+                continue
+            }
+            guard directory else {
+                if Self.managedFolderSourceID(folder.lastPathComponent) != nil { note(.inaccessible, at: folder) }
+                continue
+            }
+            do {
+                let entry = try readEntry(at: folder)
+                if entries[entry.source.sourceID] == nil { entries[entry.source.sourceID] = entry }
+                else { note(.incomplete, at: folder) }
+            } catch {
+                note(Self.coverageIssue(for: error), at: folder)
+            }
         }
         entriesBySource = entries
+        coverage = safeCoverageRoots ? LibraryCoverage(status: partial ? .partial : .complete, issues: issues) : .unavailable
         return entries.values.sorted { ($0.source.date, $0.source.sourceID) < ($1.source.date, $1.source.sourceID) }
+    }
+
+    private static func managedFolderSourceID(_ name: String) -> Int? {
+        let parts = name.split(separator: "-", maxSplits: 2, omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0] == "source", let id = Int(parts[1]), id > 0, String(id) == parts[1],
+              parts[2].range(of: "^[0-9]{4}-[0-9]{2}-[0-9]{2}-V\\.[0-9]{1,3}\\z", options: .regularExpression) != nil,
+              isValidDate(String(parts[2].prefix(10))) else { return nil }
+        return id
+    }
+
+    private static func coverageIssue(for error: Error) -> LibraryCoverage.Issue {
+        if let issue = error as? LibraryCoverage.Issue { return issue }
+        if error is LibraryError || error is DecodingError { return .incomplete }
+        let failure = error as NSError
+        if failure.domain == NSCocoaErrorDomain,
+           [NSFileNoSuchFileError, NSFileReadNoSuchFileError, NSFileReadCorruptFileError].contains(failure.code) { return .incomplete }
+        if failure.domain == NSPOSIXErrorDomain, failure.code == Int(ENOENT) { return .incomplete }
+        return .inaccessible
     }
 
     func listEntries() -> [LibraryEntry] {
@@ -457,49 +523,45 @@ final class LibraryController: NSObject, URLSessionDownloadDelegate, URLSessionT
     }
 
     private func readEntry(at folder: URL) throws -> LibraryEntry {
-        do {
-            let manifest = folder.appendingPathComponent("manifest.json")
-            let values = try manifest.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
-            guard values.isRegularFile == true, values.isSymbolicLink != true,
-                  let manifestSize = values.fileSize, manifestSize > 0, manifestSize <= 1024 * 1024 else {
-                throw LibraryError.damagedManifest
-            }
-            let entry = try decoder().decode(LibraryEntry.self, from: Data(contentsOf: manifest, options: .mappedIfSafe))
-            try validateSource(entry.source)
-            let expectedFolder = finalURL(for: entry.source).standardizedFileURL
-            guard entry.schemaVersion == Self.schemaVersion,
-                  folder.standardizedFileURL == expectedFolder,
-                  Self.isDescendant(folder, of: sourcesURL),
-                  !entry.tracks.isEmpty, entry.tracks.count <= 999 else {
-                throw LibraryError.damagedManifest
-            }
-
-            var numbers = Set<Int>()
-            var filenames = Set<String>()
-            for track in entry.tracks {
-                guard (1...999).contains(track.trackNumber), numbers.insert(track.trackNumber).inserted,
-                      !track.title.isEmpty, track.title.count <= 500,
-                      !track.title.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
-                      track.durationSeconds.map({ (0...24 * 60 * 60).contains($0) }) ?? true,
-                      Self.isValidManifestFilename(track.filename),
-                      filenames.insert(track.filename.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)).inserted,
-                      track.byteCount > 0, track.byteCount <= Self.maximumTrackBytes else {
-                    throw LibraryError.damagedManifest
-                }
-                let file = folder.appendingPathComponent(track.filename, isDirectory: false).standardizedFileURL
-                guard Self.isDescendant(file, of: folder),
-                      let fileValues = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey]),
-                      fileValues.isRegularFile == true, fileValues.isSymbolicLink != true,
-                      Int64(fileValues.fileSize ?? -1) == track.byteCount,
-                      try audioCodec(for: file) == track.codec,
-                      entry.origin != .officialStream || track.codec == .mp3 else {
-                    throw LibraryError.damagedManifest
-                }
-            }
-            return entry
-        } catch {
+        let manifest = folder.appendingPathComponent("manifest.json")
+        let values = try manifest.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true else { throw LibraryCoverage.Issue.inaccessible }
+        guard let manifestSize = values.fileSize, manifestSize > 0, manifestSize <= 1024 * 1024 else {
             throw LibraryError.damagedManifest
         }
+        let entry = try decoder().decode(LibraryEntry.self, from: Data(contentsOf: manifest, options: .mappedIfSafe))
+        try validateSource(entry.source)
+        let expectedFolder = finalURL(for: entry.source).standardizedFileURL
+        guard entry.schemaVersion == Self.schemaVersion,
+              folder.standardizedFileURL == expectedFolder,
+              Self.isDescendant(folder, of: sourcesURL),
+              !entry.tracks.isEmpty, entry.tracks.count <= 999 else {
+            throw LibraryError.damagedManifest
+        }
+
+        var numbers = Set<Int>()
+        var filenames = Set<String>()
+        for track in entry.tracks {
+            guard (1...999).contains(track.trackNumber), numbers.insert(track.trackNumber).inserted,
+                  !track.title.isEmpty, track.title.count <= 500,
+                  !track.title.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
+                  track.durationSeconds.map({ (0...24 * 60 * 60).contains($0) }) ?? true,
+                  Self.isValidManifestFilename(track.filename),
+                  filenames.insert(track.filename.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)).inserted,
+                  track.byteCount > 0, track.byteCount <= Self.maximumTrackBytes else {
+                throw LibraryError.damagedManifest
+            }
+            let file = folder.appendingPathComponent(track.filename, isDirectory: false).standardizedFileURL
+            let fileValues = try file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
+            guard fileValues.isRegularFile == true, fileValues.isSymbolicLink != true,
+                  Self.isDescendant(file, of: folder) else { throw LibraryCoverage.Issue.inaccessible }
+            guard Int64(fileValues.fileSize ?? -1) == track.byteCount,
+                  try audioCodec(for: file) == track.codec,
+                  entry.origin != .officialStream || track.codec == .mp3 else {
+                throw LibraryError.damagedManifest
+            }
+        }
+        return entry
     }
 
     private static func isValidDate(_ value: String) -> Bool {

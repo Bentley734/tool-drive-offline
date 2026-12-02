@@ -915,13 +915,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     }
     func handleLibrary(_ request: [String: Any]) {
         guard let action = request["action"] as? String, let library = libraryController else {
-            evaluateCallback("macLibraryState", ["loading": false, "error": "The Library could not be opened.", "items": []]); return
+            publishLibrary(error: "The Library could not be opened."); return
         }
         switch action {
         case "list": publishLibrary()
-        case "refresh":
-            do { _ = try library.scanLibrary(); publishLibrary() }
-            catch { publishLibrary(error: error.localizedDescription) }
+        case "refresh", "coverage":
+            do { _ = try library.scanLibrary(readOnly: action == "coverage"); publishLibrary() }
+            catch { publishLibrary(error: action == "coverage" ? "The Library could not be scanned." : error.localizedDescription) }
         case "openFolder":
             guard let sourceID = itemSourceID(request), let folder = library.sourceFolder(sourceID: sourceID) else { return }
             NSWorkspace.shared.activateFileViewerSelecting([folder])
@@ -938,7 +938,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     }
     func publishLibrary(error: String = "") {
         guard let library = libraryController else {
-            evaluateCallback("macLibraryState", ["loading": false, "error": "The Library could not be opened.", "items": []]); return
+            evaluateCallback("macLibraryState", ["loading": false, "error": "The Library could not be opened.",
+                                                 "items": [], "coverage": LibraryCoverage.unavailable.summary]); return
         }
         let items = library.listEntries().reversed().map { entry -> [String: Any] in
             let folder = library.sourceFolder(sourceID: entry.source.sourceID)
@@ -959,7 +960,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                 }
             ]
         }
-        evaluateCallback("macLibraryState", ["loading": false, "error": error, "items": Array(items)])
+        evaluateCallback("macLibraryState", ["loading": false, "error": error, "items": Array(items), "coverage": library.coverage.summary])
     }
     func handleDownload(_ request: [String: Any]) {
         guard let action = request["action"] as? String, let sourceID = integer(request["sourceId"]) else { return }
@@ -1152,6 +1153,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           $('archive-tab').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}));
           assert(document.activeElement === $('discover-tab') && $('discover-tab').getAttribute('aria-selected') === 'true', 'Tab keyboard navigation');
           assert($('archive-panel').hidden && !$('discover-panel').hidden, 'Discover has its own view');
+          const coverageScan = window.itoolScanLibraryCoverage;
+          let coverageRequests = 0;
+          window.itoolScanLibraryCoverage = () => { coverageRequests++; };
+          $('recording-coverage').open = true;
+          $('coverage-scan').click();
+          assert(coverageRequests === 1, 'Coverage scan control');
+          const coveredShow = window.CATALOG.shows.find(show => show.sources?.some(source => source.status === 'OTD'));
+          const coveredSource = coveredShow.sources.find(source => source.status === 'OTD');
+          const libraryItems = [{showId:coveredShow.id,sourceId:coveredSource.id,date:coveredShow.date,venue:coveredShow.venue}];
+          window.macLibraryState({coverage:{status:'complete',issues:[]},items:libraryItems});
+          $('coverage-filter').value = 'saved'; $('coverage-filter').dispatchEvent(new Event('change'));
+          assert($('coverage-results').querySelector('[data-open="'+coveredShow.id+'"]'), 'Recording coverage reconciles a saved source');
+          window.macLibraryState({coverage:{status:'unavailable',issues:[]},items:libraryItems});
+          assert(!$('coverage-results').querySelector('[data-open]'), 'Inaccessible Library suppresses stale saved copies');
+          window.macLibraryState({coverage:{status:'unavailable',issues:[]},items:[]});
+          window.itoolScanLibraryCoverage = coverageScan;
+          $('recording-coverage').open = false;
           assert($('discovery-picks').querySelectorAll('[data-open]').length === 6, 'Discovery suggestions');
           $('discover-tab').dispatchEvent(new KeyboardEvent('keydown',{key:'f',metaKey:true,bubbles:true,cancelable:true}));
           assert($('song-explorer').open && document.activeElement === $('explorer-query'), 'Find opens Song Explorer on Discover');

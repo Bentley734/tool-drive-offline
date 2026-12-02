@@ -318,6 +318,80 @@ namespace ToolDriveOffline
             await send("plex", new { action = "studioRefresh" });
         }
 
+        static async Task CheckRecordingCoverage(string root, Func<string, object, Task> send,
+            ConcurrentDictionary<string, Dictionary<string, object>> output)
+        {
+            string library = Path.Combine(root, "Recordings");
+            Func<Dictionary<string, object>> coverage = () => (Dictionary<string, object>)output["macLibraryState"]["coverage"];
+            Func<IEnumerable<Dictionary<string, object>>> items = () =>
+                ((System.Collections.IList)output["macLibraryState"]["items"]).Cast<Dictionary<string, object>>();
+            Func<Dictionary<long, string>> issues = () =>
+                ((System.Collections.IList)coverage()["issues"]).Cast<Dictionary<string, object>>()
+                    .ToDictionary(item => Convert.ToInt64(item["sourceId"]), item => (string)item["kind"]);
+            Func<Task> scan = () => send("library", new { action = "coverage" });
+            Func<string, long, long, string> manifest = (folder, sourceId, showId) => {
+                string directory = Path.Combine(library, folder);
+                Directory.CreateDirectory(directory);
+                File.WriteAllText(Path.Combine(directory, "recording.json"), json.Serialize(new {
+                    sourceId, showId, date = Date, venue = "Coverage fixture", version = "V.02",
+                    tracks = new[] { new { file = "001.mp3", title = "Test recording" } }
+                }));
+                return Path.Combine(directory, "001.mp3");
+            };
+
+            string unaffiliated = manifest("-19", -19, 0);
+            File.WriteAllBytes(unaffiliated, audio);
+            string missing = manifest((Source + 1).ToString(), Source + 1, Show);
+            string unsafeTrack = manifest((Source + 2).ToString(), Source + 2, Show);
+            Directory.CreateDirectory(unsafeTrack);
+            string locked = manifest((Source + 3).ToString(), Source + 3, Show);
+            File.WriteAllBytes(locked, audio);
+            string staged = manifest(".incoming-" + Guid.NewGuid().ToString("N"), Source + 4, Show);
+            Directory.CreateDirectory(Path.Combine(library, "unrelated"));
+            using (var held = new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None)) await scan();
+            var problems = issues();
+            Check((string)coverage()["status"] == "complete" && problems.Count == 3 &&
+                  problems[Source + 1] == "incomplete" && problems[Source + 2] == "inaccessible" &&
+                  problems[Source + 3] == "inaccessible", "Recording scan distinguishes missing, unsafe and locked tracks");
+            Check(items().Any(item => Convert.ToInt64(item["sourceId"]) == Source && Convert.ToInt64(item["showId"]) == Show) &&
+                  items().Any(item => Convert.ToInt64(item["sourceId"]) == -19), "Recording scan retains completed and unlinked Library items");
+            Check(!File.Exists(missing) && Directory.Exists(unsafeTrack) && File.Exists(locked) &&
+                  File.Exists(Path.Combine(Path.GetDirectoryName(staged), "recording.json")), "Recording scan leaves all saved and in-progress entries untouched");
+            Check(!json.Serialize(coverage()).Contains(library) && coverage().Count == 2 &&
+                  ((System.Collections.IList)coverage()["issues"]).Cast<Dictionary<string, object>>().All(issue => issue.Count == 2),
+                  "Coverage exposes only status and source issue IDs");
+
+            string unknown = manifest("unattributed", Source + 8, Show);
+            await scan();
+            Check((string)coverage()["status"] == "partial" && items().Any(item => Convert.ToInt64(item["sourceId"]) == Source) &&
+                  !issues().ContainsKey(Source + 8), "Unattributed manifests make the report partial and do not assert source identity");
+            Check(!issues().ContainsKey(Source + 3), "A previously locked recording becomes available on rescan");
+            File.Delete(Path.Combine(Path.GetDirectoryName(unknown), "recording.json"));
+
+            string heldLibrary = Path.Combine(root, "coverage-held-recordings");
+            Directory.Move(library, heldLibrary);
+            try
+            {
+                await scan();
+                Check((string)coverage()["status"] == "complete" && !items().Any() && !Directory.Exists(library),
+                      "Coverage recognizes an absent library without creating it");
+                File.WriteAllText(library, "Fixture file");
+                await scan();
+                Check((string)coverage()["status"] == "unavailable" && !items().Any() &&
+                      (string)output["macLibraryState"]["error"] == "The recordings folder could not be opened." &&
+                      File.ReadAllText(library) == "Fixture file", "An obstructed library root is unavailable and stays untouched");
+                File.Delete(library);
+                await send("library", new { action = "refresh" });
+                Check(Directory.Exists(library), "Ordinary Library refresh retains its initial directory creation");
+            }
+            finally
+            {
+                if (Directory.Exists(library)) Directory.Delete(library);
+                if (File.Exists(library)) File.Delete(library);
+                Directory.Move(heldLibrary, library);
+            }
+        }
+
         static async Task Run(string root)
         {
             var output = new ConcurrentDictionary<string, Dictionary<string, object>>();
@@ -503,6 +577,7 @@ namespace ToolDriveOffline
             {
                 Check(saved.Status == 200, "Offline playback after relaunch");
             }
+            await CheckRecordingCoverage(root, send, output);
             var recyclePolicy = new RecordingRecycleSink();
             Check(recyclePolicy.PreDeleteItem(0, IntPtr.Zero) != 0 &&
                       recyclePolicy.PreDeleteItem(0x80, IntPtr.Zero) == 0,

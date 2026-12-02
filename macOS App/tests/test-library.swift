@@ -55,6 +55,7 @@ enum LibraryControllerTests {
         precondition(controller.listEntries().count == (alac == nil ? 3 : 4))
         precondition(controller.trackURLs(sourceID: 4).count == expectedCodecs.count)
         try verifyManifestHardening(controller: controller, sourceID: 4)
+        try verifyCoverage(controller: controller, temporary: temporary)
         try verifyRejectedImportCleanup(controller: controller, fixture: wav)
         print("LibraryController fixtures passed")
     }
@@ -102,6 +103,7 @@ enum LibraryControllerTests {
                 .write(to: manifest, options: .atomic)
             _ = try controller.scanLibrary()
             precondition(controller.entry(sourceID: sourceID) == nil, "Manifest mutation was accepted: \(label)")
+            precondition(controller.coverage.issues[sourceID] == .incomplete, "Invalid manifest must have a scoped coverage issue")
             try original.write(to: manifest, options: .atomic)
             _ = try controller.scanLibrary()
             precondition(controller.entry(sourceID: sourceID) != nil, "Valid manifest did not recover after: \(label)")
@@ -147,6 +149,99 @@ enum LibraryControllerTests {
             tracks[1]["filename"] = tracks[0]["filename"]
             object["tracks"] = tracks
         }
+    }
+
+    private static func verifyCoverage(controller: LibraryController, temporary: URL) throws {
+        let manager = FileManager.default
+        let entries = try controller.scanLibrary(readOnly: true)
+        precondition(controller.coverage.status == .complete && controller.coverage.issues.isEmpty)
+        let track = controller.trackURLs(sourceID: 1).first!
+        let movedTrack = temporary.appendingPathComponent("temporarily moved.wav")
+        try manager.moveItem(at: track, to: movedTrack)
+        _ = try controller.scanLibrary(readOnly: true)
+        precondition(controller.entry(sourceID: 1) == nil && controller.coverage.status == .complete)
+        precondition(controller.coverage.issues == [1: .incomplete] && manager.fileExists(atPath: movedTrack.path))
+        try manager.createSymbolicLink(at: track, withDestinationURL: movedTrack)
+        _ = try controller.scanLibrary(readOnly: true)
+        precondition(controller.coverage.issues[1] == .inaccessible && controller.entry(sourceID: 1) == nil)
+        try manager.removeItem(at: track)
+
+        let folder = controller.sourceFolder(sourceID: 2)!
+        let manifest = folder.appendingPathComponent("manifest.json")
+        let movedManifest = temporary.appendingPathComponent("temporarily moved.json")
+        try manager.moveItem(at: manifest, to: movedManifest)
+        try manager.createSymbolicLink(at: manifest, withDestinationURL: movedManifest)
+        _ = try controller.scanLibrary(readOnly: true)
+        precondition(controller.coverage.issues[2] == .inaccessible && controller.entry(sourceID: 2) == nil)
+        try manager.removeItem(at: manifest)
+        try manager.createDirectory(at: manifest, withIntermediateDirectories: false)
+        _ = try controller.scanLibrary(readOnly: true)
+        precondition(controller.coverage.issues[2] == .inaccessible && controller.entry(sourceID: 2) == nil)
+        try manager.removeItem(at: manifest)
+        try manager.moveItem(at: movedManifest, to: manifest)
+        let mode = try manager.attributesOfItem(atPath: folder.path)[.posixPermissions]!
+        do {
+            try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
+            defer { try? manager.setAttributes([.posixPermissions: mode], ofItemAtPath: folder.path) }
+            if !manager.isReadableFile(atPath: folder.path) {
+                _ = try controller.scanLibrary(readOnly: true)
+                precondition(controller.entry(sourceID: 2) == nil && controller.coverage.issues[2] == .inaccessible)
+            }
+        }
+
+        let link = controller.sourcesURL.appendingPathComponent("source-20-2024-01-01-V.1")
+        try manager.createSymbolicLink(at: link, withDestinationURL: folder)
+        let unknown = controller.sourcesURL.appendingPathComponent("Unknown Recording")
+        try manager.createDirectory(at: unknown, withIntermediateDirectories: false)
+        let untouched = unknown.appendingPathComponent("manifest.json")
+        let bytes = Data("Unreadable manifest fixture".utf8)
+        try bytes.write(to: untouched)
+        _ = try controller.scanLibrary(readOnly: true)
+        precondition(controller.coverage.status == .partial && controller.coverage.issues == [1: .incomplete, 20: .inaccessible])
+        precondition(controller.entry(sourceID: 20) == nil && manager.fileExists(atPath: link.path))
+        let preserved = try Data(contentsOf: untouched)
+        precondition(preserved == bytes)
+        let bridge = controller.coverage.summary
+        precondition(bridge["status"] as? String == "partial")
+        let issues = bridge["issues"] as? [[String: Any]]
+        precondition(issues?.count == 2 && issues?.first?["sourceId"] as? Int == 1 && issues?.last?["kind"] as? String == "inaccessible")
+
+        try manager.removeItem(at: unknown)
+        try manager.removeItem(at: link)
+        try manager.moveItem(at: movedTrack, to: track)
+        let repaired = try controller.scanLibrary(readOnly: true)
+        precondition(repaired == entries && controller.coverage.status == .complete && controller.coverage.issues.isEmpty)
+
+        let displaced = temporary.appendingPathComponent("Original Sources")
+        try manager.moveItem(at: controller.sourcesURL, to: displaced)
+        func requireUnavailable(_ message: String) {
+            do {
+                _ = try controller.scanLibrary(readOnly: true)
+                preconditionFailure(message)
+            } catch {
+                precondition(controller.coverage.status == .unavailable && controller.listEntries() == entries)
+            }
+        }
+        requireUnavailable("A missing source directory cannot yield a successful scan")
+        precondition(!manager.fileExists(atPath: controller.sourcesURL.path))
+        try manager.createSymbolicLink(at: controller.sourcesURL, withDestinationURL: displaced)
+        requireUnavailable("A symlink at Sources cannot be scanned")
+        try manager.removeItem(at: controller.sourcesURL)
+        let recreated = try controller.scanLibrary()
+        precondition(recreated.isEmpty && manager.fileExists(atPath: controller.sourcesURL.path))
+        try manager.removeItem(at: controller.sourcesURL)
+        try manager.moveItem(at: displaced, to: controller.sourcesURL)
+        let restored = try controller.scanLibrary(readOnly: true)
+        precondition(restored == entries)
+
+        let displacedRoot = temporary.appendingPathComponent("Original Library")
+        try manager.moveItem(at: controller.rootURL, to: displacedRoot)
+        try manager.createSymbolicLink(at: controller.rootURL, withDestinationURL: displacedRoot)
+        requireUnavailable("A symlink at the Library root cannot be scanned")
+        try manager.removeItem(at: controller.rootURL)
+        try manager.moveItem(at: displacedRoot, to: controller.rootURL)
+        let restoredRoot = try controller.scanLibrary(readOnly: true)
+        precondition(restoredRoot == entries)
     }
 
     private static func verifyRejectedImportCleanup(controller: LibraryController, fixture: URL) throws {

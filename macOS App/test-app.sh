@@ -46,6 +46,7 @@ xcrun swiftc -parse-as-library "$ROOT/macOS App/GlassWallpaperPreferences.swift"
 "$SCRATCH/wallpaper-shuffle-checks" "$ROOT/macOS App/Themes/glass-wallpapers.json"
 python3 "$ROOT/macOS App/tests/test-themes.py"
 python3 "$ROOT/verify_catalog.py"
+node "$ROOT/tests/recording-coverage.test.cjs"
 if [[ "${TOOL_DRIVE_GUI_TEST:-0}" == "1" && -x "$ROOT/macOS App/dist/Tool Drive Offline.app/Contents/MacOS/ToolDriveOffline" ]]; then
   mkdir -p "$SCRATCH/gui-data"
   TOOL_DRIVE_DATA_DIR="$SCRATCH/gui-data" \
