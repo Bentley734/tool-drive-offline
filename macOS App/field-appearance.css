@@ -155,7 +155,7 @@
 :root[data-panel-style]:not([data-panel-style="theme"]) :is(
   .catalog-stats, .catalog-tabs, .filters, .mobile-filter-toggle, .footer, .settings-section,
   dialog, #library-dialog, #plex-dialog, .dialog-top, .empty, .manual-copy,
-  #song-explorer, #recording-coverage, .studio-surface, .studio-browse
+  #song-explorer, #recording-coverage, .studio-surface, .studio-browse, .live-album
 ) {
   background:var(--panel-pane);
   border-color:var(--panel-stroke);
@@ -217,7 +217,7 @@
 :root[data-panel-style="clear-glass"] :is(
   .catalog-stats, .catalog-tabs, .filters, .mobile-filter-toggle, .footer, .settings-section,
   dialog, #library-dialog, #plex-dialog, .dialog-top, .empty, .manual-copy,
-  #song-explorer, #recording-coverage, .studio-surface, .studio-browse,
+  #song-explorer, #recording-coverage, .studio-surface, .studio-browse, .live-album,
   #discovery-picks .discovery-pick, #mac-eq-panel, .mac-tracklist-panel, .visualizer-toolbar
 ),
 :root[data-panel-style="clear-glass"]:where(:not([data-table-style="clear-glass"])) .results,

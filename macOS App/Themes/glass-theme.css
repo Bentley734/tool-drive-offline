@@ -84,7 +84,7 @@
 /* These theme defaults start solid. Only the clearer half of the slider
    changes them, and custom panel and table colors keep their own fills. */
 :root[data-theme="liquid-glass"][data-liquid-glass="true"]:where(:not([data-panel-style]), [data-panel-style="theme"]) :is(
-  .catalog-tabs, .settings-section, #recording-coverage, .studio-surface, .studio-browse, .studio-card[data-studio-absent],
+  .catalog-tabs, .settings-section, #recording-coverage, .studio-surface, .studio-browse, .studio-card[data-studio-absent], .live-album,
   #discovery-picks .discovery-pick, #explorer-results .explorer-result
 ) {
   background-color: rgb(24 36 64 / var(--lg-solid-opacity));

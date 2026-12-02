@@ -1,0 +1,79 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '..');
+const template = fs.readFileSync(path.join(root, 'app.template.html'), 'utf8');
+const engineSource = template.match(/<script id="itool-discovery-engine">([\s\S]*?)<\/script>/)?.[1];
+assert.ok(engineSource, 'Load the discovery engine used by the catalog');
+const context = vm.createContext({window:{}});
+vm.runInContext(engineSource, context);
+vm.runInContext(fs.readFileSync(path.join(root, 'macOS App/live-albums-data.js'), 'utf8'), context);
+const {albums,plan} = context.window.IToolLiveAlbums;
+
+const list = rows => Array.from(rows);
+const source = (id,rating,version='V.01',status='OTD') => ({id,rating,version,status});
+const show = (id,date,songs,sources,setlist=[]) => ({id,date,songs,sources,setlist});
+assert.deepEqual(list(albums).map(({title,year,tracks}) => [title,year,tracks.length]), [
+  ['Opiate',1992,6], ['Undertow',1993,10], ['Ænima',1996,15], ['Salival',2000,9],
+  ['Lateralus',2001,13], ['10,000 Days',2006,11], ['Fear Inoculum',2019,10], ['Covers',null,13]
+]);
+assert.deepEqual(list(plan('opiate', []).tracks).map(row => row.title), [
+  'Sweat', 'Hush', 'Part of Me', 'Cold and Ugly', 'Jerk-Off', 'Opiate'
+]);
+assert.deepEqual(list(plan('lateralus', []).tracks).slice(5,7).map(row => row.title), ['Parabol','Parabola']);
+assert.equal(plan('unknown', []), null);
+assert.ok(plan('fear-inoculum', {}).tracks.every(row => !row.sources.length), 'Keep unavailable tracks visible in release order');
+
+const sample = [
+  show(100,'2004-02-29',['46 and 2'],[source(12,9,'V.02'),source(11,9),source(11,9),source(13,10,'V.03','VC')]),
+  show(90,'2004-02-29',['Forty-Six & 2'],[source(10,8)]),
+  show(15,'2003-05-04',[],[source(30,9)],[null,{title:'Forty Six and 2'}]),
+  show(12,'2003-05-04',['Forty Six & 2'],[source(26,9,'V.03')]),
+  show(94,'2004-03-01',['Forty Six & 2'],[source(14,10,'V.00'),source(15,10,'V.01\n'),source(16,10,'1'),source(0,10)]),
+  show(123,'2001-02-29',['Forty Six & 2'],[source(20,10)]),
+  show(0,'2001-01-01',['Forty Six & 2'],[source(21,10)]),
+  show(22,'2001-01-01',['Forty Six & 2 + Stinkfist'],[source(22,10)]),
+  show(28,'2004-02-28',['Forty Six & 2'],[source(25,null),source(27,null,'V.02')]),
+  show(103,'2004-03-01',['Forty Six & 2'],[source(24,5)]),
+  show(26,'2001-02-28',['Aenema','Cold & Ugly','Opiate²'],[source(23,10)])
+];
+const expected = [26,30,11,12,24,25];
+const fortySix = plan('aenima', sample).tracks[4];
+assert.equal(fortySix.title, 'Forty Six & 2');
+assert.ok(fortySix.aliases.includes('46 and 2'));
+assert.deepEqual(list(fortySix.sources).map(row => row.sourceId), expected,
+  'Rank OTD sources by their own rating, use deterministic ties, remove duplicate addresses, and bound attempts');
+assert.deepEqual(list(plan('aenima', [...sample].reverse()).tracks[4].sources).map(row => row.sourceId), expected,
+  'Ordering does not depend on the incoming catalog order');
+assert.deepEqual(Object.keys(fortySix.sources[0]).sort(), ['date','showId','sourceId','version'],
+  'The native lookup gets catalog source identity without audio positions or URLs');
+assert.equal(plan('aenima', sample).tracks[12].sources[0].sourceId, 23,
+  'Accents and ligatures normalize with the existing explorer rules');
+const opiate = plan('opiate', {shows:sample});
+assert.equal(opiate.tracks[3].sources[0].sourceId, 23, 'The documented title alias matches an exact title');
+assert.equal(opiate.tracks[5].sources.length, 0, 'Opiate² is a different arrangement');
+
+const archive = JSON.parse(fs.readFileSync(path.join(root, 'catalog.json'), 'utf8'));
+const catalogShows = new Map(archive.shows.map(show => [show.id,show]));
+for (const album of albums) {
+  const playlist = plan(album.id, archive);
+  assert.equal(playlist.albumTitle, album.title);
+  assert.deepEqual(list(playlist.tracks).map(track => track.title), list(album.tracks));
+  assert.ok(playlist.tracks.some(track => track.sources.length), `${album.title} is represented in the current archive`);
+  for (const track of playlist.tracks) {
+    assert.ok(track.sources.length <= 6);
+    for (const candidate of track.sources) {
+      const performance = catalogShows.get(candidate.showId);
+      const recording = performance.sources.find(source => source.id === candidate.sourceId);
+      assert.equal(candidate.date, performance.date);
+      assert.equal(candidate.version, Number(recording.version.slice(2)));
+      assert.equal(recording.status, 'OTD');
+    }
+  }
+}
+const covers = plan('covers', archive);
+assert.ok(covers.tracks.find(({title}) => title === 'No Quarter').sources.length);
+assert.ok(covers.tracks.find(({title}) => title === 'You Lied').sources.length);
+console.log('PASS live albums: release order, exact aliases, verified source identity, rating order, and bounded archive fallback');

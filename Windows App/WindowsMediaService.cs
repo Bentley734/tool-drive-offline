@@ -335,9 +335,14 @@ namespace ToolDriveOffline
             if (disposed)
                 return;
             string action = Str(body, "action");
-            long request = channel == "plex" && action == "studioCover" ? 0 : Num(body, "request");
+            bool outOfBand = (channel == "plex" && action == "studioCover") ||
+                             (channel == "player" && action == "cancelLiveAlbum");
+            long request = outOfBand ? 0 : Num(body, "request");
             if (request != 0)
+            {
                 latestRequest = request;
+                CancelLiveAlbum();
+            }
             try
             {
                 switch (channel)
@@ -349,8 +354,11 @@ namespace ToolDriveOffline
                     if (action == "release")
                     {
                         latestRequest = 0;
+                        CancelLiveAlbum();
                         ReleaseHandles();
                     }
+                    else if (action == "cancelLiveAlbum")
+                        CancelLiveAlbum(LiveAlbumInteger(body, "requestId"));
                     else if (action == "beginTrack" || action == "seekTrack")
                         PlaybackPosition(action, Str(body, "handle"));
                     else if (action == "load")
@@ -360,6 +368,8 @@ namespace ToolDriveOffline
                     }
                     else if (action == "playLibrary")
                         PlayLibrary(body, request);
+                    else if (action == "liveAlbum")
+                        await PlayLiveAlbum(body, request);
                     break;
                 case "download":
                     await Download(body);

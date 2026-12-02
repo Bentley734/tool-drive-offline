@@ -14,6 +14,7 @@ SOURCES=(
   "$ROOT/macOS App/Updates.swift"
   "$ROOT/macOS App/UpdateController.swift"
   "$ROOT/macOS App/LiveMedia.swift"
+  "$ROOT/macOS App/LiveAlbumPlayback.swift"
   "$ROOT/macOS App/PlayerController.swift"
   "$ROOT/macOS App/AudioAnalysis.swift"
   "$ROOT/macOS App/PlaybackEqualizer.swift"

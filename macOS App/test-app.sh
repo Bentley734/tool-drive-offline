@@ -13,6 +13,10 @@ xcrun swiftc "$ROOT/macOS App/Updates.swift" "$ROOT/macOS App/LiveMedia.swift" \
   -framework AppKit -framework AVFoundation -framework MediaPlayer -framework Security \
   -o "$SCRATCH/live-media-checks"
 "$SCRATCH/live-media-checks"
+xcrun swiftc "$ROOT/macOS App/Updates.swift" "$ROOT/macOS App/LiveMedia.swift" \
+  "$ROOT/macOS App/LiveAlbumPlayback.swift" "$ROOT/macOS App/tests/test-live-albums.swift" \
+  -parse-as-library -module-cache-path "$ROOT/macOS App/dist/compiler-cache" -o "$SCRATCH/live-album-checks"
+"$SCRATCH/live-album-checks"
 xcrun swiftc "$ROOT/macOS App/AudioAnalysis.swift" "$ROOT/macOS App/PlaybackEqualizer.swift" \
   "$ROOT/macOS App/tests/test-audio-analysis.swift" \
   -parse-as-library -module-cache-path "$ROOT/macOS App/dist/compiler-cache" -o "$SCRATCH/audio-analysis-checks"
@@ -47,6 +51,7 @@ xcrun swiftc -parse-as-library "$ROOT/macOS App/GlassWallpaperPreferences.swift"
 python3 "$ROOT/macOS App/tests/test-themes.py"
 python3 "$ROOT/verify_catalog.py"
 node "$ROOT/tests/recording-coverage.test.cjs"
+node "$ROOT/tests/live-albums.test.cjs"
 if [[ "${TOOL_DRIVE_GUI_TEST:-0}" == "1" && -x "$ROOT/macOS App/dist/Tool Drive Offline.app/Contents/MacOS/ToolDriveOffline" ]]; then
   mkdir -p "$SCRATCH/gui-data"
   TOOL_DRIVE_DATA_DIR="$SCRATCH/gui-data" \

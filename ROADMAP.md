@@ -1,4 +1,4 @@
-# iTool 3.0.12 roadmap
+# iTool 3.0.13 roadmap
 
 The checklist includes released and in-development work. Preserve existing
 icons, alternate icon choices, selected icon, identities, credentials and user files.
@@ -12,6 +12,8 @@ See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility r
   reasons based on saved shows, shared songs, years and on-drive sound ratings.
 - [x] Desktop/offline song explorer: exact normalized song matching, documented
   performance counts/date range and paginated links to recording details.
+- [x] Desktop Live Albums: release-order queues ranked by archive sound ratings,
+  verified against exact source track titles before playback.
 - [x] Shared Apple studio metadata/service foundation with bounded Plex pagination,
   exact TOOL artist/album artist filtering and canonical album display titles.
 - [x] iPhone/iPad Studio Albums browser with independently selected server/library,

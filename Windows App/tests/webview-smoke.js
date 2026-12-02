@@ -83,6 +83,23 @@ function(phase) {
     id('archive-tab').click();
     expect(id('search').value === 'Paycom' && id('explorer-query').value === 'Sober', 'Filters survive tab changes');
     id('reset-filters').click();
+    id('live-albums-tab').click();
+    expect(!id('live-albums-panel').hidden && id('studio-panel').hidden, 'Live Albums has a separate page');
+    const savedAlbumBridge = window.toolMac.player;
+    const albumActions = [];
+    window.toolMac.player = action => albumActions.push(action);
+    id('live-album-play').click();
+    const albumRequest = albumActions.at(-1);
+    const albumIndex = albumRequest.tracks.findIndex(song=>song.sources.length);
+    expect(albumRequest.action === 'liveAlbum' && albumIndex >= 0 && !id('live-album-cancel').hidden, 'Live Albums requests ranked candidates');
+    window.macLiveAlbumState({requestId:albumRequest.requestId,status:'ready',completed:albumRequest.tracks.length,
+      entries:[{index:albumIndex,...albumRequest.tracks[albumIndex].sources[0]}]});
+    expect(id('live-album-tracks').textContent.includes('Queued') && id('live-album-cancel').hidden, 'Live Albums identifies actual queued sources');
+    id('live-album-play').click();
+    id('live-album-cancel').click();
+    expect(albumActions.at(-1).action === 'cancelLiveAlbum' && id('live-album-status').textContent.includes('Canceled'), 'Live Albums supports cancellation');
+    window.toolMac.player = savedAlbumBridge;
+    id('archive-tab').click();
     expect(id('studio-tab').getBoundingClientRect().width > 0, 'Studio Albums tab is visible');
     id('studio-tab').click();
     expect(!id('studio-panel').hidden && id('archive-panel').hidden && id('discover-panel').hidden, 'Studio Albums page');

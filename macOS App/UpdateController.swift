@@ -30,6 +30,7 @@ extension AppDelegate {
                         try FileManager.default.createDirectory(at: self.dataURL, withIntermediateDirectories: true)
                         let cache: [String: Any] = ["catalog": candidate, "checkedAt": ISO8601DateFormatter().string(from: Date())]
                         try CatalogUpdate.serialize(cache).write(to: self.dataURL.appendingPathComponent("catalog-update.json"), options: .atomic)
+                        self.cancelLiveAlbum()
                         self.activeCatalog = candidate
                         let json = self.javascriptJSON(candidate)
                         self.web.evaluateJavaScript("window.applyMacCatalog(\(json))") { _, error in
