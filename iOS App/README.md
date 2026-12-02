@@ -99,11 +99,11 @@ removal/clearing. Current tracks, audio files and saved album metadata are prese
 See the [queue guide](../docs/PLAYBACK_QUEUE.md).
 
 
-### Seven visualizer presets
+### Ten visualizer presets
 
-Version 3.0.1 adds Golden Orbits, Neon Lattice and Verdant Rosette alongside the original
-four choices. Existing saved preset IDs remain valid. The three new Canvas modes use
-the same original geometry source as desktop, render locally, and honor pause,
+The visualizer includes Phase Pendulums, Signal Wavefront and Eclipse Array alongside
+the seven earlier presets. The six geometric presets use the same Canvas renderer as
+desktop and honor pause,
 Reduce Motion and scene/background suspension. Use **Low power** in the Visualizer
 menu to reduce canvas size, animation frequency and audio-level polling. The app
 remembers this setting. Unsigned device builds require signing before installation.

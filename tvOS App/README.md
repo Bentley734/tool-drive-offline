@@ -1,6 +1,6 @@
 # iTool for Apple TV
 
-Version 3.0.3.
+Version 3.0.4.
 
 Browse 1,299 documented TOOL shows on Apple TV. The catalog, concert photos, and theme artwork are bundled with the app. Use the Siri Remote to move between the catalog controls and show list. Select a show to see its recordings and setlist. Press Back to return.
 
@@ -12,7 +12,7 @@ Liquid Glass is the default on first launch. An existing theme choice takes prec
 
 ## Listening
 
-Choose an available recording to stream audio from the Tool Drive Project. Now Playing includes a track queue, seeking, an equalizer and a full-screen audio visualizer. Choose **Ripple Rings** (the original visualizer), **Golden Orbits**, **Neon Lattice** or **Verdant Rosette** in the visualizer. Apple TV remembers the choice. Bookmark a show to find it under **Saved**. **Library** lets you play recordings saved for offline listening or refresh the catalog. Apple TV can reclaim cached audio when it needs storage space. Streaming and new downloads need an internet connection.
+Choose an available recording to stream audio from the Tool Drive Project. Now Playing includes a track queue, seeking, an equalizer and a full-screen audio visualizer. Choose from seven visualizers, including the original **Ripple Rings** and the new **Phase Pendulums**, **Signal Wavefront** and **Eclipse Array**. Apple TV remembers the choice. Bookmark a show to find it under **Saved**. **Library** lets you play recordings saved for offline listening or refresh the catalog. Apple TV can reclaim cached audio when it needs storage space. Streaming and new downloads need an internet connection.
 
 ## Run the app
 

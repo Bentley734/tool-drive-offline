@@ -761,3 +761,17 @@ The tvOS project now references the shared artwork, wallpapers, catalog, wallpap
 index and credits directly. The compatibility audit checks that these references still
 resolve to the original assets. Release package validation checks that the Apple app
 bundles and IPA entries contain regular resource files rather than symbolic links.
+
+## Visualizer expansion in 3.0.4
+
+Phase Pendulums, Signal Wavefront and Eclipse Array take the preset count to ten
+on desktop and iPhone/iPad and seven on Apple TV. The tvOS picker uses two rows.
+The existing preset IDs and preference keys still apply across upgrades.
+
+The geometry fixture checks distinct paths, bounded drawing work, separate audio
+and time response, and invalid input handling. The mobile fixture checks picker
+and renderer parity, animation lifecycle and Low power behavior. The Windows
+appearance fixture checks that each added preset is restored on relaunch. WebKit
+rendered all three modes in landscape and portrait. The compatibility audit
+and the 22-choice catalog logo check passed. Physical Apple TV remote and hardware
+performance testing remain open.

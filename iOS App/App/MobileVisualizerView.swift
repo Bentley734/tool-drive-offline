@@ -8,7 +8,18 @@ struct MobileVisualizerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("visualizerPreset") private var preset = "tunnel"
     @AppStorage("iTool.visualizerLowPower") private var lowPower = false
-    private let styles = [("tunnel", "Infinite Filigree"), ("ember", "Ember Bloom"), ("tidal", "Tidal Glass"), ("prism", "Prism Veil"), ("orbits", "Golden Orbits"), ("lattice", "Neon Lattice"), ("rosette", "Verdant Rosette")]
+    private let styles = [
+        ("tunnel", "Infinite Filigree"),
+        ("ember", "Ember Bloom"),
+        ("tidal", "Tidal Glass"),
+        ("prism", "Prism Veil"),
+        ("orbits", "Golden Orbits"),
+        ("lattice", "Neon Lattice"),
+        ("rosette", "Verdant Rosette"),
+        ("pendulum", "Phase Pendulums"),
+        ("wavefront", "Signal Wavefront"),
+        ("eclipse", "Eclipse Array"),
+    ]
     private var animating: Bool { player.phase == .playing && !reduceMotion && scene == .active }
 
     var body: some View {

@@ -72,6 +72,10 @@ bridge.visualizer({action:'preset',id:'orbits'});
 assert.equal(launch().bridge.visualizerPreset,'orbits');
 bridge.visualizer({action:'preset',id:'unrecognized'});
 assert.equal(launch().bridge.visualizerPreset,'orbits');
+for (const id of ['pendulum', 'wavefront', 'eclipse']) {
+  bridge.visualizer({action: 'preset', id});
+  assert.equal(launch().bridge.visualizerPreset, id, `Restore ${id} after relaunch`);
+}
 console.log('Windows appearance, saved shows, media dispatch and 20 cold launches passed.');
 
 bridge.visualizer({action:'lowPower',enabled:true});assert.equal(launch().bridge.visualizerLowPower,true);
