@@ -4,6 +4,6 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("Tool Drive Offline")]
 [assembly: AssemblyDescription("TOOL concert archive, recording library and player")]
 [assembly: AssemblyProduct("Tool Drive Offline")]
-[assembly: AssemblyVersion("3.0.8.0")]
-[assembly: AssemblyFileVersion("3.0.8.0")]
+[assembly: AssemblyVersion("3.0.9.0")]
+[assembly: AssemblyFileVersion("3.0.9.0")]
 [assembly: ComVisible(false)]

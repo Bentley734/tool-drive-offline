@@ -832,6 +832,7 @@ final class PlexService {
     private let credentials: PlexCredentialStore
     private var hasAccount: Bool
     private let work = DispatchQueue(label: "net.bentley734.tooldriveoffline.plex", qos: .utility)
+    private let coverageWork = DispatchQueue(label: "net.bentley734.tooldriveoffline.plex.coverage", qos: .utility)
     private let lock = NSLock()
     private var records = [String: PlexServerRecord]()
     private var selectedID: String?
@@ -843,6 +844,7 @@ final class PlexService {
     private var generation = 0
     private var operation: PlexRequestOperation?
     private var cancellationHandler: (() -> Void)?
+    private var coverageOperation: PlexRequestOperation?
 
     init(clientIdentifier: String? = nil, version: String = "1.0",
          credentials: PlexCredentialStore = PlexKeychainStore(),
@@ -855,7 +857,10 @@ final class PlexService {
         phase = hasAccount ? "connected" : "disconnected"
     }
 
-    deinit { cancelCurrentRequest(notify: false) }
+    deinit {
+        cancelCurrentRequest(notify: false)
+        cancelRecordingCoverage()
+    }
 
     var status: PlexStatus {
         lock.lock(); defer { lock.unlock() }
@@ -1272,6 +1277,220 @@ final class PlexService {
 }
 
 // Studio metadata is a display overlay. Never rewrite Plex titles or reuse live preferences.
+struct PlexCoverageMatch: Hashable {
+    let date: String
+    let version: Int
+
+    var summary: [String: Any] { ["date": date, "version": version] }
+}
+
+struct PlexCoverageResult {
+    enum Status: String { case complete, partial, unavailable }
+    let status: Status
+    let matches: [PlexCoverageMatch]
+
+    static let unavailable = Self(status: .unavailable, matches: [])
+}
+
+extension PlexParser {
+    private struct CoverageGroup: Hashable {
+        let match: PlexCoverageMatch
+        let album: String
+    }
+
+    private struct CoverageTrack {
+        let group: CoverageGroup
+        let number: Int
+    }
+
+    private static let coverageFilePattern = try! NSRegularExpression(
+        pattern: #"^tool([0-9]{4}-[0-9]{2}-[0-9]{2})\.v([0-9]{1,3})\.t([0-9]{1,3})\.([a-z0-9]{2,8})\z"#,
+        options: [.caseInsensitive]
+    )
+
+    static func recordingCoverage(sectionID: String, readPage: (Int, Int) throws -> Data) throws -> PlexCoverageResult {
+        let pageSize = 200
+        let maximumTracks = 20_000
+        var offset = 0
+        var rowsSeen = Set<String>()
+        var groups = [CoverageGroup: [Int]]()
+        var firstTotal: Int?
+        var inventoryComplete = true
+
+        func finish(_ status: PlexCoverageResult.Status) -> PlexCoverageResult {
+            let matches = Set(groups.compactMap { group, numbers -> PlexCoverageMatch? in
+                guard numbers.count <= 250, Set(numbers).count == numbers.count else { return nil }
+                return group.match
+            }).filter { (try? validateDate($0.date)) != nil }.sorted { ($0.date, $0.version) < ($1.date, $1.version) }
+            return PlexCoverageResult(status: status, matches: matches)
+        }
+
+        while offset < maximumTracks {
+            do {
+                let data = try readPage(offset, pageSize)
+                let (rows, total) = try coveragePage(data, sectionID: sectionID, offset: offset, limit: pageSize)
+                if offset == 0 { firstTotal = total }
+                if let firstTotal = firstTotal, let total = total, total != firstTotal {
+                    throw PlexServiceError("The Plex library changed during the scan.")
+                }
+                if total == nil { inventoryComplete = false }
+                let ids = rows.compactMap { numericIdentifier($0["ratingKey"]) }
+                let pageIDs = Set(ids)
+                guard ids.count == rows.count, pageIDs.count == rows.count, rowsSeen.isDisjoint(with: pageIDs) else {
+                    throw PlexServiceError("Plex returned repeated or invalid track identifiers.")
+                }
+                rowsSeen.formUnion(pageIDs)
+                let inspectedRows = rows.prefix(maximumTracks - offset)
+                for row in inspectedRows {
+                    let (track, inspected) = coverageTrack(row)
+                    if !inspected { inventoryComplete = false }
+                    if let track = track { groups[track.group, default: []].append(track.number) }
+                }
+                offset += inspectedRows.count
+                if let total = total, offset == total {
+                    return finish(inventoryComplete ? .complete : .partial)
+                }
+                if rows.isEmpty || (total == nil && rows.count < pageSize) { return finish(.partial) }
+            } catch {
+                if (error as? PlexServiceError)?.isCancellation == true || offset == 0 { throw error }
+                return finish(.partial)
+            }
+        }
+        return finish(.partial)
+    }
+
+    private static func coverageInteger(_ value: Any?) -> Int? {
+        if let number = value as? NSNumber, String(cString: number.objCType) != "c" {
+            return Int(number.stringValue)
+        }
+        if let string = value as? String, !string.isEmpty, string.allSatisfy({ $0.isASCII && $0.isNumber }) {
+            return Int(string)
+        }
+        return nil
+    }
+
+    private static func coveragePage(_ data: Data, sectionID: String, offset: Int, limit: Int) throws ->
+        (rows: [[String: Any]], total: Int?) {
+        let invalid = PlexServiceError("Plex returned an incomplete recording inventory page.")
+        guard data.count <= 8 * 1024 * 1024,
+              let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let container = root["MediaContainer"] as? [String: Any] else { throw invalid }
+        if let section = container["librarySectionID"], numericIdentifier(section) != sectionID { throw invalid }
+        if let returnedOffset = container["offset"], coverageInteger(returnedOffset) != offset { throw invalid }
+        let reportedSize = coverageInteger(container["size"])
+        let rows: [[String: Any]]
+        if let metadata = container["Metadata"] as? [[String: Any]] { rows = metadata }
+        else if container["Metadata"] == nil && reportedSize == 0 { rows = [] }
+        else { throw invalid }
+        if container["size"] != nil && reportedSize != rows.count { throw invalid }
+        guard rows.count <= limit, rows.allSatisfy({ row in
+            guard (row["type"] as? String)?.lowercased() == "track" else { return false }
+            return row["librarySectionID"] == nil || numericIdentifier(row["librarySectionID"]) == sectionID
+        }) else { throw invalid }
+        let total = coverageInteger(container["totalSize"])
+        if let total = total {
+            guard total >= offset + rows.count, !rows.isEmpty || offset == total else { throw invalid }
+        } else if container["totalSize"] != nil { throw invalid }
+        return (rows, total)
+    }
+
+    private static func coverageTrack(_ row: [String: Any]) -> (CoverageTrack?, inspected: Bool) {
+        guard string(row["title"], maximum: 300) != nil,
+              let media = row["Media"] as? [[String: Any]], !media.isEmpty, media.count <= 16 else { return (nil, false) }
+        let albumTitle = string(row["parentTitle"], maximum: 300) ?? ""
+        let albumID = numericIdentifier(row["parentRatingKey"]) ?? albumTitle.lowercased()
+        let hasToolArtist = !artistName(row).isEmpty
+        var inspected = true
+        var candidate: CoverageTrack?
+        for item in media {
+            guard let parts = item["Part"] as? [[String: Any]], !parts.isEmpty, parts.count <= 16 else {
+                inspected = false
+                continue
+            }
+            for part in parts {
+                guard let file = string(part["file"], maximum: 8_192),
+                      let filename = file.replacingOccurrences(of: "\\", with: "/").split(separator: "/").last.map(String.init) else {
+                    inspected = false
+                    continue
+                }
+                guard candidate == nil,
+                      let match = coverageFilePattern.firstMatch(in: filename, range: NSRange(filename.startIndex..., in: filename)),
+                      let dateRange = Range(match.range(at: 1), in: filename),
+                      let versionRange = Range(match.range(at: 2), in: filename),
+                      let numberRange = Range(match.range(at: 3), in: filename),
+                      let formatRange = Range(match.range(at: 4), in: filename),
+                      let version = Int(filename[versionRange]), let number = Int(filename[numberRange]), number > 0 else { continue }
+                let date = String(filename[dateRange])
+                guard (hasToolArtist && albumTitle.contains(date)) || exactArchiveHierarchy(file, showDate: date) else { continue }
+                let fileFormat = filename[formatRange].lowercased()
+                let partFormat = (string(part["container"], maximum: 20)
+                               ?? string(item["container"], maximum: 20) ?? fileFormat).lowercased()
+                guard supportedFormats.contains(fileFormat), supportedFormats.contains(partFormat) else { continue }
+                guard let key = string(part["key"], maximum: 2_048) else {
+                    inspected = false
+                    continue
+                }
+                guard validatedPartPath(key) != nil else { continue }
+                candidate = CoverageTrack(group: CoverageGroup(match: PlexCoverageMatch(date: date, version: version), album: albumID),
+                                          number: number)
+            }
+        }
+        return (candidate, inspected)
+    }
+}
+
+extension PlexService {
+    func scanRecordingCoverage(serverID: String, libraryID: String, completion: @escaping (PlexCoverageResult) -> Void) {
+        lock.lock()
+        guard hasAccount, selectedID == serverID, selectedLibraryID == libraryID,
+              libraries.contains(where: { $0.id == libraryID }), let record = records[serverID] else {
+            lock.unlock()
+            completion(.unavailable)
+            return
+        }
+        let previous = coverageOperation
+        let scan = PlexRequestOperation()
+        coverageOperation = scan
+        lock.unlock()
+        previous?.cancel()
+
+        coverageWork.async { [weak self] in
+            guard let self = self else { return }
+            let deadline = ProcessInfo.processInfo.systemUptime + 60
+            let result = (try? self.withConnection(record: record) { base in
+                try PlexParser.recordingCoverage(sectionID: libraryID) { offset, pageSize in
+                    let remaining = deadline - ProcessInfo.processInfo.systemUptime
+                    guard remaining > 11 else { throw PlexServiceError("The Plex inventory scan timed out.") }
+                    let request = try self.serverRequest(base: base, path: "/library/sections/\(libraryID)/all", query: [
+                        URLQueryItem(name: "type", value: "10"),
+                        URLQueryItem(name: "includeMedia", value: "1"),
+                        URLQueryItem(name: "X-Plex-Container-Start", value: String(offset)),
+                        URLQueryItem(name: "X-Plex-Container-Size", value: String(pageSize))
+                    ], token: record.token)
+                    return try scan.fetch(request, limit: 8 * 1024 * 1024, timeout: min(12, remaining - 10))
+                }
+            }) ?? .unavailable
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.lock.lock()
+                let current = self.coverageOperation === scan
+                let sameScope = self.hasAccount && self.selectedID == serverID && self.selectedLibraryID == libraryID
+                if current { self.coverageOperation = nil }
+                self.lock.unlock()
+                if current && sameScope { completion(result) }
+            }
+        }
+    }
+
+    func cancelRecordingCoverage() {
+        lock.lock()
+        let scan = coverageOperation
+        coverageOperation = nil
+        lock.unlock()
+        scan?.cancel()
+    }
+}
+
 struct StudioEdition: Identifiable {
     let id: String
     let originalTitle: String

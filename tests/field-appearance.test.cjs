@@ -12,7 +12,7 @@ function run(windows=false,saved={},surfaces=[]){
   vm.runInNewContext(source,context);
   return {root,map,messages,window,frames,document,context,resizes};
 }
-const mac=run(false,{searchStyle:'violet',selectionStyle:'ocean',tableStyle:'forest'});
+const mac=run(false,{searchStyle:'violet',selectionStyle:'ocean',tableStyle:'forest',panelStyle:'amber'});
 assert.equal(mac.root.dataset.searchStyle,'violet');assert.equal(mac.root.dataset.selectionStyle,'ocean');
 assert.ok(mac.map['search-appearance'].options.some(o=>o.value==='clear-glass'));
 mac.window.setFieldAppearance('search','rose');assert.equal(mac.root.dataset.selectionStyle,'ocean');assert.equal(mac.messages.at(-1).value,'rose');
@@ -22,16 +22,35 @@ assert.deepEqual({...mac.messages.at(-1)},{action:'style',kind:'table',value:'cl
 assert.equal(mac.root.dataset.searchStyle,'rose');
 assert.equal(mac.root.dataset.selectionStyle,'ocean');
 assert.equal(mac.root.dataset.tableStyle,'clear-glass');
+assert.equal(mac.root.dataset.panelStyle,'amber');
+assert.deepEqual(mac.map['panel-appearance'].options.map(o=>o.value),['theme','slate','ocean','forest','violet','amber','rose']);
+mac.window.setFieldAppearance('panel','violet');
+assert.deepEqual({...mac.messages.at(-1)},{action:'style',kind:'panel',value:'violet'});
+assert.equal(mac.root.dataset.searchStyle,'rose');
+assert.equal(mac.root.dataset.selectionStyle,'ocean');
+assert.equal(mac.root.dataset.tableStyle,'clear-glass');
+mac.window.setFieldAppearance('panel','clear-glass');
+assert.equal(mac.root.dataset.panelStyle,'violet');
+mac.window.setFieldAppearance('panel','theme');
+assert.equal(mac.root.dataset.panelStyle,'theme');
+assert.equal(run(false,{panelStyle:'clear-glass'}).root.dataset.panelStyle,'theme');
 mac.window.setFieldAppearance('selection','invalid');assert.equal(mac.root.dataset.selectionStyle,'ocean');
 assert.equal(run(false,{searchStyle:'invalid'}).root.dataset.searchStyle,'theme');
 assert.equal(run(false,{tableStyle:'invalid'}).root.dataset.tableStyle,'theme');
-const win=run(true,{searchStyle:'forest'});
+const win=run(true,{searchStyle:'forest',panelStyle:'slate'});
 assert.ok(!win.map['search-appearance'].options.some(o=>o.value==='clear-glass'));
 win.window.setFieldAppearance('selection','amber');assert.equal(win.messages.at(-1).selectionStyle,'amber');
 win.window.setFieldAppearance('search','clear-glass');assert.equal(win.root.dataset.searchStyle,'forest');
 assert.ok(!win.map['table-appearance'].options.some(o=>o.value==='clear-glass'));
 win.window.setFieldAppearance('table','ocean');assert.equal(win.messages.at(-1).tableStyle,'ocean');
 win.window.setFieldAppearance('table','clear-glass');assert.equal(win.root.dataset.tableStyle,'ocean');
+assert.equal(win.root.dataset.panelStyle,'slate');
+win.window.setFieldAppearance('panel','rose');
+assert.equal(win.messages.at(-1).panelStyle,'rose');
+assert.equal(win.root.dataset.panelStyle,'rose');
+assert.equal(win.root.dataset.tableStyle,'ocean');
+assert.equal(win.root.dataset.searchStyle,'forest');
+assert.equal(win.root.dataset.selectionStyle,'amber');
 const rect=(x,y,width,height)=>({x,y,left:x,top:y,right:x+width,bottom:y+height,width,height});
 const surface=(position,frame)=>({
  position,frame,children:[],animations:[],contains(el){return this.children.includes(el);},
@@ -85,6 +104,20 @@ tracklist.frame=rect(0,0,200,400);native.frames.shift()();
 assert.ok(!classes.has('native-clear-field')&&!selectClasses.has('native-clear-field'),'Animating side drawers continuously prevent overlapping native fields');
 tracklist.animations=[];tracklist.frame=rect(-200,0,200,400);native.frames.shift()();
 assert.ok(classes.has('native-clear-field')&&selectClasses.has('native-clear-field'),'Native fields return after the overlap ends');
+const disclosure=surface('static',rect(0,60,300,200));
+disclosure.tagName='DETAILS';
+disclosure.open=false;
+disclosure.querySelector=()=>({contains:element=>element===search});
+search.parentElement=disclosure;
+selection.parentElement=disclosure;
+native.window.refreshFieldAppearance(true);
+assert.ok(classes.has('native-clear-field')&&!selectClasses.has('native-clear-field'),'Closed details only promote fields in their summary even if the content has layout rectangles');
+disclosure.open=true;
+native.window.refreshFieldAppearance(true);
+assert.ok(selectClasses.has('native-clear-field'),'Expanded disclosure promotes its visible controls');
+disclosure.open=false;
+native.window.refreshFieldAppearance(true);
+assert.equal(selectAttrs['aria-hidden'],undefined,'Collapsing a disclosure clears the native control immediately');
 native.root.dataset.glassReduceTransparency='true';native.window.refreshFieldAppearance();native.frames.shift()();
 assert.ok(!classes.has('native-clear-field'));assert.equal(attrs['aria-hidden'],undefined);
 // Rendered palette surfaces retain high contrast with their white foreground.
@@ -92,6 +125,6 @@ for(const rgb of ['25313d','123e59','184333','413259','503a17','522c3d']){
  const luminance=[0,2,4].map(i=>parseInt(rgb.slice(i,i+2),16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((sum,c,i)=>sum+c*[.2126,.7152,.0722][i],0);
  assert.ok(1.05/(luminance+.05)>=7,rgb+' text contrast');
 }
-console.log('PASS appearance: saved values, independent field and table colors, validation, Apple-only clear option and palette contrast');
-console.log('PASS native field visibility: player and sticky header overlap, dialog/overlay ownership, and animated drawer geometry');
+console.log('PASS appearance: saved values, independent field, table and panel colors, validation, Apple-only clear options and palette contrast');
+console.log('PASS native field visibility: player and sticky header overlap, closed disclosures, dialog ownership, and animated drawer geometry');
 console.log('PASS explicit native layout refresh without animation frames');

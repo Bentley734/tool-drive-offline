@@ -13,6 +13,12 @@ Search fields, drop-down boxes, and the desktop archive table each have an indep
 
 On Mac and Windows, open **Settings** to preview and choose colors. On iPhone, iPad, and Apple TV, open **Appearance → Search fields and drop-downs**. Select **Follow theme** to restore the theme’s colors.
 
+On desktop, **Settings → Colors → Panel color** also tints panels, cards, tabs,
+the minimum rating field, and playback surfaces. It offers the six solid colors
+above and **Follow theme**. Search fields, drop-down boxes, and archive table
+colors still have their own settings. On macOS 26+, the Liquid Glass titlebar
+uses the selected tint.
+
 Clear Liquid Glass uses native `NSGlassEffectView.Style.clear` controls on macOS 26+
 and SwiftUI’s `.clear` glass on iOS, iPadOS, and tvOS 26+. Earlier Apple systems use a
 translucent material. The Mac archive table uses neutral backdrop blur. Reduce

@@ -285,14 +285,18 @@ visualizer = (
 )
 library = (
     '<dialog id="library-dialog" aria-labelledby="library-title">'
-    '<div class="dialog-top"><div><span class="eyebrow">Downloaded recordings</span>'
+    '<div class="dialog-top"><div><span class="eyebrow">Offline listening</span>'
     '<h2 id="library-title">Library</h2></div><div class="library-top-actions">'
+    '<button id="studio-offline-jump" type="button" aria-controls="studio-offline" hidden>Saved albums</button>'
     '<button id="refresh-library">Refresh</button>'
     '<button class="dialog-close" id="close-library" aria-label="Close library">×</button></div></div>'
     '<div class="dialog-content library-content">'
+    '<section aria-labelledby="library-live-title"><h3 id="library-live-title">Saved live recordings</h3>'
     '<p class="library-status" id="library-status" role="status">Loading your library…</p>'
     '<div class="library-downloads" id="library-downloads" aria-live="polite"></div>'
-    '<div class="library-list" id="library-list"></div></div></dialog>'
+    '<div class="library-list" id="library-list"></div></section>'
+    + (mac / 'studio-library.html').read_text(encoding='utf-8')
+    + '</div></dialog>'
 )
 plex = (
     '<dialog id="plex-dialog" aria-labelledby="plex-title">'
@@ -305,7 +309,8 @@ plex = (
     '<strong id="plex-status-title">Not connected</strong><span id="plex-status-message" role="status">Connect when you are ready.</span></div>'
     '<div class="plex-connection-actions"><button class="primary" id="connect-plex">Connect Plex</button>'
     '<button id="disconnect-plex" hidden>Disconnect</button></div></div>'
-    '<div id="plex-browser" hidden><div class="plex-sources"><label for="plex-server">Server</label>'
+    '<div id="plex-browser" hidden><section aria-labelledby="plex-live-title"><h3 id="plex-live-title">Live recordings</h3>'
+    '<div class="plex-sources"><label for="plex-server">Server</label>'
     '<select id="plex-server" aria-label="Plex server"></select><button id="refresh-plex-servers">Refresh servers</button>'
     '<label for="plex-library">Music library</label><select id="plex-library" aria-describedby="plex-library-status" disabled></select>'
     '<button id="refresh-plex-libraries" disabled>Refresh libraries</button></div>'
@@ -313,7 +318,9 @@ plex = (
     '<form class="plex-search" id="plex-search-form"><label for="plex-search">Search your library</label>'
     '<div><input id="plex-search" type="search" placeholder="Show date or venue" autocomplete="off" disabled>'
     '<button class="primary" type="submit" id="plex-search-submit" disabled>Search</button></div></form>'
-    '<div class="plex-matches" id="plex-matches" aria-live="polite"></div></div></div></dialog>'
+    '<div class="plex-matches" id="plex-matches" aria-live="polite"></div></section>'
+    + (mac / 'studio-plex.html').read_text(encoding='utf-8')
+    + '</div></div></dialog>'
 )
 dialog = ('<dialog id="updates-dialog" aria-labelledby="updates-title">'
           '<div class="dialog-top"><h2 id="updates-title">Updates</h2>'

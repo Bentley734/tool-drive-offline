@@ -3,22 +3,22 @@
 Open **Studio Albums** in the desktop tab bar. The browser includes TOOL studio
 albums, the Opiate EP, **Salival** as a special release, and Opiate² separately.
 
-1. Use **Open Plex sign-in** if needed.
-2. Choose **Refresh servers**.
-3. Choose an **Album server** and **Album music library**. These choices do not
-   select or replace the Live Plex server/library.
-4. Choose **Refresh albums**. Only exact TOOL artist or album artist matches appear.
-5. Search by release or original edition title. Use **Play preferred edition** or expand the editions to play a specific copy.
-   **Use this edition** remembers the choice for that canonical release.
-6. Choose **View tracks** to inspect the edition without starting playback. The list
+1. Open **Plex** and sign in. In **Studio album library**, choose **Refresh album servers**.
+2. Choose an **Album server** and **Album music library**. Live recordings have their
+   own server and library controls in the same dialog.
+3. Choose **Refresh albums** in Plex or on the Studio Albums tab. Only exact TOOL artist
+   or album artist matches appear.
+4. Search Studio Albums by release or original edition title. **Play** starts the preferred
+   edition. When there are multiple editions, expand the list to play a specific copy.
+   **Use this edition** remembers the choice for that release.
+5. Choose **View tracks** to inspect the edition without starting playback. The list
    shows original disc/track numbers, names, durations and available format/bit-depth/
    sample-rate details. **Play from here** starts at that track while retaining the
    complete album queue. Track IDs are checked again after fetching playback data;
    a changed list asks you to refresh rather than starting the wrong song.
-7. Use **Manual album matching** for unfamiliar Plex titles. This changes iTool's
-   display grouping only; Plex titles, IDs, files and original metadata stay intact.
-   Unmatched editions also offer **View tracks**, so they can be inspected before
-   assigning a release.
+6. Open **Plex → Studio album library → Manual album matching** to assign unfamiliar
+   titles to releases. This changes iTool's display grouping. Use **View tracks**
+   inside the matching panel to inspect an edition before assigning it.
 
 Original edition titles remain visible. Unknown titles stay in manual matching until
 assigned. Canonical titles include Ænima, 10,000 Days and Salival; edition labels such
@@ -85,7 +85,8 @@ studio downloads remain pending. Neither action changes files or enables a persi
 shuffle setting, and shuffle does not imply gapless playback.
 
 
-Mac Saved albums shows studio-file usage and a **Studio storage budget** for new saves.
+On Mac, **Library → Saved albums on this device** shows studio-file usage, saved copies,
+download progress and a **Studio storage budget** for new saves.
 It defaults to No limit and never deletes copies automatically. See
 [budget behavior](OFFLINE_ALBUMS.md#studio-storage-budget). Windows studio downloads
 and their storage controls remain pending.

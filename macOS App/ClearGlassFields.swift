@@ -126,6 +126,11 @@ final class ClearGlassFields: NSView, NSSearchFieldDelegate {
 
 extension AppDelegate {
     func handleFieldAppearance(_ payload: [String: Any]) {
+        if payload["action"] as? String == "style", payload["kind"] as? String == "panel",
+           let value = payload["value"] as? String {
+            setCatalogPanelColor(value)
+            return
+        }
         if payload["action"] as? String == "style", let kind = payload["kind"] as? String,
            ["search", "selection", "table"].contains(kind), let value = payload["value"] as? String,
            ["theme","slate","ocean","forest","violet","amber","rose","clear-glass"].contains(value) {

@@ -1,0 +1,23 @@
+<section id="studio-plex" class="studio-settings studio-surface" aria-labelledby="studio-source-title">
+  <h2 id="studio-source-title" tabindex="-1">Studio album library</h2>
+  <p class="muted small">Album server and library choices are saved separately from Live Plex.</p>
+  <div class="studio-source-controls">
+    <div class="field"><label for="studio-server">Album server</label><select id="studio-server" disabled></select></div>
+    <div class="field"><label for="studio-library">Album music library</label><select id="studio-library" disabled></select></div>
+  </div>
+  <div class="studio-actions">
+    <button id="studio-servers" type="button">Refresh album servers</button>
+    <button id="studio-plex-refresh" class="primary" type="button" disabled>Refresh albums</button>
+  </div>
+  <p id="studio-message" class="muted small" role="status">Refresh album servers to choose a library.</p>
+
+  <details id="studio-matching" hidden>
+    <summary>Manual album matching <span id="studio-unmatched" class="small muted"></span></summary>
+    <p class="muted small">Assign an edition to a release in iTool. Plex metadata stays intact.</p>
+    <div id="studio-manual"></div>
+    <section id="studio-plex-detail" class="studio-detail" aria-labelledby="studio-plex-detail-title" hidden>
+      <h3 id="studio-plex-detail-title" tabindex="-1"></h3><p id="studio-plex-detail-summary" class="muted small"></p>
+      <ol id="studio-plex-tracks" class="setlist studio-tracks"></ol>
+    </section>
+  </details>
+</section>

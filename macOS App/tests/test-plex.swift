@@ -116,9 +116,100 @@ struct PlexTests {
         try require(selectedAlbums == ["670"], "Only fetch album children from the chosen library")
     }
 
+    static func testRecordingCoverage() throws {
+        let date = "1993-07-20"
+        let exact = PlexCoverageMatch(date: date, version: 2)
+        let imported = PlexCoverageMatch(date: date, version: 3)
+        func track(_ id: Int, version: Int, number: Int = 1, album: String = "912",
+                   format: String = "flac", artist: String = "TOOL", hierarchy: Bool = false) -> [String: Any] {
+            let stem = "tool\(date).v\(version)"
+            let filename = "\(stem).t\(number).\(format)"
+            let folder = hierarchy ? "D:\\private\\1993\\\(stem)\\" : "/private/"
+            return [
+                "type": "track", "ratingKey": String(id), "parentRatingKey": album, "title": "Private track title",
+                "parentTitle": "\(date) Venue", "grandparentTitle": artist, "librarySectionID": 7,
+                "Media": [["container": format, "Part": [[
+                    "key": "/library/parts/\(id)/1/\(filename)", "file": folder + filename
+                ]]]]
+            ]
+        }
+        func page(_ rows: [[String: Any]], offset: Int, total: Any?, section: Int = 7) throws -> Data {
+            var payload: [String: Any] = ["Metadata": rows, "size": rows.count, "offset": offset, "librarySectionID": section]
+            payload["totalSize"] = total
+            return try JSONSerialization.data(withJSONObject: ["MediaContainer": payload])
+        }
+        let first = track(1, version: 2)
+        let second = track(2, version: 2, number: 2)
+        let importedTrack = track(3, version: 3, album: "913", artist: "Unknown Artist", hierarchy: true)
+        let unsupported = track(4, version: 4, format: "ogg")
+        let nonTool = track(5, version: 5, artist: "Other band")
+        let conflictA = track(6, version: 6, album: "916")
+        let conflictB = track(7, version: 6, album: "916")
+        let alternate = track(8, version: 2, album: "932")
+        var offsets = [Int]()
+        let complete = try PlexParser.recordingCoverage(sectionID: "7") { offset, limit in
+            offsets.append(offset)
+            try require(limit == 200, "Use bounded track pages")
+            if offset == 0 { return try page([first], offset: 0, total: 8) }
+            return try page([second, importedTrack, unsupported, nonTool, conflictA, conflictB, alternate], offset: 1, total: "8")
+        }
+        try require(offsets == [0, 1] && complete.status == .complete && complete.matches == [exact, imported],
+                    "Read the complete scoped library once; retain exact supported versions and reject duplicate numbers")
+        let summary = complete.matches.map(\.summary)
+        try require(summary.allSatisfy { Set($0.keys) == ["date", "version"] },
+                    "No Plex path, track title, credential, or media key in coverage")
+
+        let empty = try PlexParser.recordingCoverage(sectionID: "7") { _, _ in
+            Data(#"{"MediaContainer":{"size":0,"totalSize":0}}"#.utf8)
+        }
+        try require(empty.status == .complete && empty.matches.isEmpty, "An explicitly complete empty section is valid")
+        let unknownTotal = try PlexParser.recordingCoverage(sectionID: "7") { _, _ in
+            try page([first], offset: 0, total: nil)
+        }
+        try require(unknownTotal.status == .partial && unknownTotal.matches == [exact],
+                    "A missing total permits positive matches without claiming absence")
+        var noFiles = track(9, version: 9)
+        noFiles.removeValue(forKey: "Media")
+        let withheld = try PlexParser.recordingCoverage(sectionID: "7") { _, _ in
+            try page([first, noFiles], offset: 0, total: 2)
+        }
+        try require(withheld.status == .partial && withheld.matches == [exact],
+                    "A track without file metadata withholds an absence conclusion")
+        for badPage in [
+            try page([first], offset: 1, total: 2),
+            try page([importedTrack], offset: 0, total: 2),
+            try page([importedTrack], offset: 1, total: 3),
+            try page([importedTrack], offset: 1, total: 2, section: 9),
+            try page([], offset: 1, total: 2)
+        ] {
+            let partial = try PlexParser.recordingCoverage(sectionID: "7") { offset, _ in
+                if offset == 0 { return try page([first], offset: 0, total: 2) }
+                return badPage
+            }
+            try require(partial.status == .partial && partial.matches == [exact],
+                        "Reject stale, repeated, truncated or wrong-scope pages without discarding verified matches")
+        }
+        try rejects("Wrong first page cannot contribute coverage") {
+            _ = try PlexParser.recordingCoverage(sectionID: "7") { _, _ in try page([first], offset: 0, total: 1, section: 9) }
+        }
+        try rejects("Cancellation does not return partial data") {
+            _ = try PlexParser.recordingCoverage(sectionID: "7") { offset, _ in
+                if offset == 0 { return try page([first], offset: 0, total: 2) }
+                throw PlexServiceError.canceled
+            }
+        }
+        let service = PlexService(clientIdentifier: "test-client-identifier", credentials: TestPlexCredentialStore())
+        var unavailable: PlexCoverageResult?
+        service.scanRecordingCoverage(serverID: "different-server", libraryID: "7") { unavailable = $0 }
+        try require(unavailable?.status == .unavailable && unavailable?.matches.isEmpty == true,
+                    "A request outside the active Plex scope never starts a network scan")
+        print("PASS Plex recording coverage: scoped pages, exact versions, omissions, inconsistent pagination, and cancellation")
+    }
+
     static func main() throws {
         try testMusicSections()
         try testScopedTracks()
+        try testRecordingCoverage()
         let pinEndpoint = URL(string: "https://plex.tv/api/v2/pins")!
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }

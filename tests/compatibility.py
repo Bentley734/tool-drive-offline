@@ -102,16 +102,38 @@ def update_checks(source):
 assert update_checks(new_update) == update_checks(old_update), win_update
 update_identity = rb'private const string (?:ApiUrl|ProjectUrl|AssetName) = "[^"]+";'
 assert re.findall(update_identity, new_update) == re.findall(update_identity, old_update), win_update
-# Live Plex routing adds studio dispatch/reset only; credentials and all live behavior remain unchanged.
+# Plex additions share live file recognition and add separate studio/coverage
+# routing. Continue comparing the rest, including credential and playback code.
 win_plex = 'Windows App/WindowsMediaPlex.cs'
 current = (root / win_plex).read_text()
+old_plex = baseline(win_plex).decode()
+current = current.replace('            public string date, album, identity;\n', '            public string album, identity;\n')
+match_end = '        static PlexMatch Best('
+old_match = old_plex.index('        static List<Candidate> Candidates(')
+new_match = current.index('        static readonly Regex ArchiveTrackName')
+current = current[:new_match] + old_plex[old_match:old_plex.index(match_end, old_match)] + current[current.index(match_end, new_match):]
+current = current.replace('                             .Where(PlayablePlexGroup)\n',
+                          '                             .Where(g => g.Count > 0 && g.Count <= 250 &&\n'
+                          '                                         g.Select(x => x.track.number).Distinct().Count() == g.Count)\n')
+current = current.replace(
+    '            string action = Str(p, "action");\n'
+    '            if (action == "coverage") { await ScanPlexCoverage(p); return; }\n'
+    '            if (action == "cancelCoverage") { CancelPlexCoverage(Num(p, "requestId")); return; }\n'
+    '            bool first = !initialized;\n'
+    '            InitPlex();\n',
+    '            bool first = !initialized;\n'
+    '            InitPlex();\n'
+    '            string action = Str(p, "action");\n')
+for indent in (12, 20):
+    current = current.replace('\n' + ' ' * indent + 'InvalidatePlexCoverage();\n', '\n')
+current = current.replace('                    if (selectedSection != id) InvalidatePlexCoverage();\n', '')
 current = current.replace('            if (action.StartsWith("studio", StringComparison.Ordinal)) { await StudioAction(p, request); return; }\n', '')
 current = current.replace('                else if (action == "connect")\n                {\n                    ResetStudio();\n                    await Authorize(token);\n                }', '                else if (action == "connect")\n                    await Authorize(token);')
 current = current.replace('                    ResetStudio();\n', '')
 current = current.replace('                    var studioPreferences = plexPrefs.Where(kv => kv.Key.StartsWith("studio.", StringComparison.Ordinal)).ToArray();\n', '')
 current = current.replace('                    foreach (var kv in studioPreferences) plexPrefs[kv.Key] = kv.Value;\n', '')
 current = current.replace('                StudioState();\n', '')
-assert current.encode() == baseline(win_plex), 'Live Windows Plex and credential implementation'
+assert current == old_plex, 'Live Windows Plex and credential implementation'
 plex_path = 'macOS App/PlexService.swift'
 assert baseline(plex_path).split(b'final class PlexService')[0] == (root / plex_path).read_bytes().split(b'final class PlexService')[0], 'Apple credential store and live parser'
 assembly = (root / 'Windows App/AssemblyInfo.cs').read_text()

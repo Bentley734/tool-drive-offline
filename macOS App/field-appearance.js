@@ -2,23 +2,24 @@
 (() => {
   const root=document.documentElement, host=window.toolMac, windows=window.toolWindows;
   const choices=[['theme','Follow theme'],['slate','Slate'],['ocean','Ocean blue'],['forest','Forest green'],['violet','Violet'],['amber','Amber'],['rose','Rose']];
-  if(!windows)choices.push(['clear-glass','Clear Liquid Glass']);
   const allowed=new Set(choices.map(x=>x[0]));
-  const clean=value=>allowed.has(value)?value:'theme';
-  const picks={};
+  const validChoice=(kind,value)=>allowed.has(value)||(!windows&&kind!=='panel'&&value==='clear-glass');
+  const picks=Object.create(null);
   const group=document.getElementById('settings-source-controls');
-  for(const [kind,label] of [['search','Search fields'],['selection','Drop-down boxes'],['table','Table background']]){
+  for(const [kind,label] of [['search','Search fields'],['selection','Drop-down boxes'],['table','Table background'],['panel','Panel color']]){
     const wrap=document.createElement('div');wrap.className='theme-picker';
     const caption=document.createElement('label');caption.htmlFor=kind+'-appearance';caption.textContent=label;
     const picker=document.createElement('select');picker.id=caption.htmlFor;
-    for(const [value,title] of choices){const option=document.createElement('option');option.value=value;option.textContent=title;picker.append(option);}
+    const options=validChoice(kind,'clear-glass')?[...choices,['clear-glass','Clear Liquid Glass']]:choices;
+    for(const [value,title] of options){const option=document.createElement('option');option.value=value;option.textContent=title;picker.append(option);}
     wrap.append(caption,picker);group.append(wrap);picks[kind]=picker;
-    const value=clean(windows?.preferences[kind+'Style'] ?? host?.[kind+'Style']);
+    const saved=windows?.preferences[kind+'Style'] ?? host?.[kind+'Style'];
+    const value=validChoice(kind,saved)?saved:'theme';
     root.dataset[kind+'Style']=value;picker.value=value;
     picker.addEventListener('change',()=>window.setFieldAppearance(kind,picker.value));
   }
   window.setFieldAppearance=(kind,value)=>{
-    if(!picks[kind]||!allowed.has(value))return;
+    if(!picks[kind]||!validChoice(kind,value))return;
     root.dataset[kind+'Style']=value;picks[kind].value=value;
     if(windows)windows.remember({[kind+'Style']:value});
     else host?.fieldAppearance?.({action:'style',kind,value});
@@ -39,6 +40,18 @@
         ? [{element,rect}] : [];
     });
   }
+  function clippedByAncestor(element, rect) {
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+      // WebKit can expose a rectangle for content in a closed disclosure.
+      if (parent.tagName === 'DETAILS' && !parent.open && !parent.querySelector(':scope > summary')?.contains(element)) return true;
+      const style = getComputedStyle(parent);
+      if (style.contentVisibility === 'hidden') return true;
+      const clip = parent.getBoundingClientRect();
+      if ((/(auto|scroll|hidden|clip)/.test(style.overflowY) && (rect.top < clip.top || rect.bottom > clip.bottom)) ||
+          (/(auto|scroll|hidden|clip)/.test(style.overflowX) && (rect.left < clip.left || rect.right > clip.right))) return true;
+    }
+    return false;
+  }
   let nextID=0, pending=false,lastLayout='',fields=new Map();
   function layout(){
     pending=false;
@@ -48,9 +61,8 @@
     const rows=[];let budget=0,focusAfterLayout=null;fields=new Map();
     for(const element of document.querySelectorAll('input[type="search"],select')){
       const kind=element.tagName==='SELECT'?'selection':'search',rect=element.getBoundingClientRect();
-      let clipped=false;
-      for(let parent=element.parentElement;parent;parent=parent.parentElement){const style=getComputedStyle(parent),clip=parent.getBoundingClientRect();if((/(auto|scroll|hidden|clip)/.test(style.overflowY)&&(rect.top<clip.top||rect.bottom>clip.bottom))||(/(auto|scroll|hidden|clip)/.test(style.overflowX)&&(rect.left<clip.left||rect.right>clip.right))){clipped=true;break;}}
-      const visible=!clipped&&getComputedStyle(element).visibility!=='hidden'&&rect.width>0&&rect.height>0&&rect.top>=0&&rect.left>=0&&rect.bottom<=innerHeight&&rect.right<=innerWidth&&(!dialog||dialog.contains(element));
+      const visible=rect.width>0&&rect.height>0&&rect.top>=0&&rect.left>=0&&rect.bottom<=innerHeight&&rect.right<=innerWidth
+        &&(!dialog||dialog.contains(element))&&getComputedStyle(element).visibility==='visible'&&!clippedByAncestor(element,rect);
       const label=element.getAttribute('aria-label')||element.labels?.[0]?.textContent||element.placeholder||element.id||'Selection';
       const options=kind==='selection'?[...element.options].map(o=>({value:o.value,title:o.textContent,disabled:o.disabled})):[];
       const size=new TextEncoder().encode(JSON.stringify(options)+element.value+label).length+600;

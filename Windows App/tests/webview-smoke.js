@@ -39,6 +39,41 @@ function(phase) {
     expect(id('coverage-results').querySelector('[data-coverage-status="inaccessible"]'), 'Coverage reports an inaccessible source');
     id('coverage-filter').value = 'notSaved'; id('coverage-filter').dispatchEvent(new Event('change'));
     expect(!id('coverage-results').querySelector('[data-open]'), 'Partial scan withholds unsaved conclusions');
+    const originalPlexScan = window.itoolScanPlexCoverage;
+    const originalPlexCancel = window.itoolCancelPlexCoverage;
+    const plexFixture = {status:'connected',serverId:'coverage-server',serverName:'Fixture Plex',
+      libraryId:'10',libraries:[{id:'10',name:'Live recordings'},{id:'11',name:'Other recordings'}]};
+    let coverageRequest, canceledRequest;
+    window.itoolScanPlexCoverage = request => { coverageRequest = request; return true; };
+    window.itoolCancelPlexCoverage = requestId => { canceledRequest = requestId; return true; };
+    window.macPlexState(plexFixture);
+    id('coverage-filter').value = 'all'; id('coverage-filter').dispatchEvent(new Event('change'));
+    id('coverage-plex-scan').click();
+    expect(coverageRequest.libraryId === '10' && coverageRequest.serverId === 'coverage-server' &&
+      id('coverage-plex-scan').textContent === 'Cancel Plex scan', 'Plex coverage requests the selected live scope');
+    const plexEvidence = [{date:coveredShow.date,version:Number(coveredSource.version.slice(2))}];
+    window.macPlexCoverageState({...coverageRequest,libraryId:'11',status:'complete',matches:plexEvidence});
+    expect(id('coverage-plex-field').hidden, 'Plex coverage ignores a different scope');
+    window.macPlexCoverageState({...coverageRequest,status:'partial',matches:plexEvidence});
+    id('coverage-plex-filter').value = 'matched'; id('coverage-plex-filter').dispatchEvent(new Event('change'));
+    expect(id('coverage-results').querySelector('[data-open="'+coveredShow.id+'"] [data-plex-coverage-status="matched"]'),
+      'Plex coverage shows an exact version from a partial scan');
+    id('coverage-plex-filter').value = 'notFound'; id('coverage-plex-filter').dispatchEvent(new Event('change'));
+    expect(!id('coverage-results').querySelector('[data-open]'), 'Plex coverage withholds gaps during partial scans');
+    id('coverage-plex-scan').click();
+    const staleRequest = coverageRequest;
+    window.macPlexState({...plexFixture,libraryId:'11'});
+    expect(canceledRequest === staleRequest.requestId && id('coverage-plex-field').hidden, 'Plex scope changes clear and cancel coverage');
+    id('coverage-plex-scan').click();
+    window.macPlexCoverageState({...staleRequest,status:'complete',matches:plexEvidence});
+    expect(id('coverage-plex-field').hidden, 'Plex coverage ignores a stale scan');
+    window.macPlexCoverageState({...coverageRequest,status:'complete',matches:[]});
+    id('coverage-plex-filter').value = 'notFound'; id('coverage-plex-filter').dispatchEvent(new Event('change'));
+    expect(id('coverage-results').querySelector('[data-plex-coverage-status="notFound"]'),
+      'A completed Plex scan reports gaps in the selected library');
+    window.macPlexState({status:'disconnected'});
+    window.itoolScanPlexCoverage = originalPlexScan;
+    window.itoolCancelPlexCoverage = originalPlexCancel;
     window.itoolScanLibraryCoverage = scanCoverage;
     id('recording-coverage').open = false;
     id('discover-tab').dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true,bubbles:true,cancelable:true}));
@@ -65,6 +100,11 @@ function(phase) {
         {id:'2',originalTitle:'Ænima (pbthal)',canonical:'Ænima',preferred:true,hasCover:true}]});
     const albums = [...id('studio-albums').querySelectorAll('[data-studio-album]:not([hidden])')];
     expect(albums.length === 1 && albums[0].textContent.includes('Salival'), 'Studio Albums title filtering');
+    expect(albums[0].querySelector('[data-studio-action="Play"]').textContent.trim() === 'Play' &&
+      !albums[0].querySelector('[data-group]'), 'Single-edition cards say Play and omit the count');
+    expect(id('studio-server').closest('dialog') === id('plex-dialog') &&
+      id('studio-matching').closest('dialog') === id('plex-dialog') &&
+      id('studio-offline').closest('dialog') === id('library-dialog') && id('studio-offline').hidden, 'Studio management uses the Plex and Library dialogs');
     expect(coverRequests.length === 1 && coverRequests[0].editionId === '1', 'Cover request respects the visible release');
     const picture = document.createElement('canvas'); picture.width = picture.height = 16;
     picture.getContext('2d').fillRect(0,0,16,16);
@@ -84,6 +124,10 @@ function(phase) {
       expect(root.dataset.tableStyle === 'theme', 'Default table background');
       select('table-appearance','ocean');
       expect(root.dataset.tableStyle === 'ocean', 'Custom table background');
+      const tabBackground = getComputedStyle(id('archive-tab').parentElement).backgroundColor;
+      select('panel-appearance','violet');
+      expect(root.dataset.panelStyle === 'violet' && root.dataset.tableStyle === 'ocean' &&
+        getComputedStyle(id('archive-tab').parentElement).backgroundColor !== tabBackground, 'Panel color recolors tabs independently');
       select('theme-choice','front-row');
       select('glass-wallpaper-picker','emerald-lasers');
       expect(root.dataset.theme === 'front-row' && !root.dataset.glassWallpaper, 'Wallpaper can be saved from another theme');
@@ -108,6 +152,7 @@ function(phase) {
       select('windows-zoom','115%');
     } else {
       expect(tile('table-appearance','ocean').checked && root.dataset.tableStyle === 'ocean', 'Restored table background');
+      expect(tile('panel-appearance','violet').checked && root.dataset.panelStyle === 'violet', 'Restored panel color');
       expect(tile('logo-choice','2006').checked && tile('hero-logo-choice','fear-inoculum').checked &&
              tile('app-icon-choice','fear-inoculum').checked, 'Restored logos and app icon');
       expect(tile('windows-layout','columns').checked && window.toolMac.wallpaperChoice === 'shuffle','Restored layout and wallpaper mode');

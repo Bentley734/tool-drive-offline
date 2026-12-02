@@ -1,4 +1,4 @@
-# iTool 3.0.8 roadmap
+# iTool 3.0.9 roadmap
 
 The checklist includes released and in-development work. Preserve existing
 icons, alternate icon choices, selected icon, identities, credentials and user files.
@@ -90,8 +90,9 @@ See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility r
 
 - [x] Desktop recording coverage reconciles the local Library against catalog show
   and source IDs and reports incomplete, inaccessible, and unmatched copies.
-- [ ] Extend recording coverage to Plex and the native Apple clients. Keep server
-  failures separate from confirmed inventory gaps.
+- [x] Desktop Plex recording coverage checks the selected live music library
+  by archive date and version. Partial scans preserve matches and withhold gaps.
+- [ ] Extend recording coverage to the native Apple clients.
 - [ ] Artwork manager: provenance, per-item overrides, bounded cache, original-file
   preservation, missing-art review and explicit reset controls.
 - [ ] Listening statistics: local events, deduplication, partial-play thresholds,

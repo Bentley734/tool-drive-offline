@@ -112,6 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     var plexMatches = [String: PlexSearchResult]()
     var plexMatchOrder = [String]()
     var plexSearching = false
+    var plexCoverageRequest: (id: Int, server: String, library: String)?
     var plexAutoplaySearch = false
     var plexSearchGeneration = 0
     var plexAuthorizationGeneration = 0
@@ -205,6 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             searchStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.search") ?? "theme"])))[0],
             selectionStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.selection") ?? "theme"])))[0],
             tableStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.table") ?? "theme"])))[0],
+            panelStyle: (\(javascriptJSON([CatalogPanelColor.selection])))[0],
             nativeClearFields: \(supportsNativeGlassToolbar),
             fieldReduceTransparency: \(NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency),
             fieldIncreaseContrast: \(NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast),
@@ -338,7 +340,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     }
     func evaluateCallback(_ name: String, _ value: Any) {
         guard ["macLiveLinks", "macPlayerState", "macLibraryState", "macDownloadState", "macPlexState",
-               "macVisualizerLevels", "macVisualizerWindowState", "macEqualizerState", "macStudioState", "itoolStudioCoverState"].contains(name) else { return }
+               "macVisualizerLevels", "macVisualizerWindowState", "macEqualizerState", "macStudioState", "itoolStudioCoverState",
+               "macPlexCoverageState"].contains(name) else { return }
         web?.evaluateJavaScript("window.\(name)?.(\(javascriptJSON(value)))", completionHandler: nil)
     }
     func configurePlayerCallbacks() {
@@ -483,6 +486,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         }
     }
     func clearPlexLibraries() {
+        cancelPlexRecordingCoverage()
         plexLibraryGeneration += 1
         plexLibraries = []
         plexLibraryMessage = ""
@@ -631,18 +635,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             playerController.loadRemoteTracks(tracks, collection: match.collection, startTrack: startTrack, autoplay: true)
         }
     }
+    func cancelPlexRecordingCoverage(notify: Bool = true) {
+        guard let request = plexCoverageRequest else { return }
+        plexCoverageRequest = nil
+        plexService.cancelRecordingCoverage()
+        if notify {
+            evaluateCallback("macPlexCoverageState", [
+                "requestId": request.id, "serverId": request.server, "libraryId": request.library,
+                "status": "idle", "matches": []
+            ])
+        }
+    }
+    func startPlexRecordingCoverage(_ request: [String: Any]) {
+        guard let requestID = request["requestId"] as? Int, (1...9_007_199_254_740_991).contains(requestID),
+              let serverID = request["serverId"] as? String, !serverID.isEmpty, serverID.count <= 200,
+              let libraryID = request["libraryId"] as? String, !libraryID.isEmpty, libraryID.count <= 20 else { return }
+        let publish: (PlexCoverageResult) -> Void = { [weak self] result in
+            self?.evaluateCallback("macPlexCoverageState", [
+                "requestId": requestID, "serverId": serverID, "libraryId": libraryID,
+                "status": result.status.rawValue, "matches": result.matches.map(\.summary)
+            ])
+        }
+        guard !testing else { publish(.unavailable); return }
+        let status = plexService.status
+        guard status.connected, !plexLoadingLibraries, status.selectedServerID == serverID,
+              status.selectedLibraryID == libraryID, plexLibraries.contains(where: { $0.id == libraryID }) else {
+            publish(.unavailable)
+            return
+        }
+        plexCoverageRequest = (requestID, serverID, libraryID)
+        plexService.scanRecordingCoverage(serverID: serverID, libraryID: libraryID) { [weak self] result in
+            guard let self = self, self.plexCoverageRequest?.id == requestID else { return }
+            self.plexCoverageRequest = nil
+            publish(result)
+        }
+    }
     func handlePlex(_ request: [String: Any]) {
+        guard let action = request["action"] as? String else { return }
+        if action == "coverage" { startPlexRecordingCoverage(request); return }
+        if action == "cancelCoverage" {
+            if let requestID = request["requestId"] as? Int, plexCoverageRequest?.id == requestID {
+                cancelPlexRecordingCoverage(notify: false)
+            }
+            return
+        }
         // Appearance/catalog smoke tests must not access the user's Plex account.
         if testing {
             evaluateCallback("macPlexState", ["status": "disconnected", "message": "Isolated UI fixture", "servers": [], "libraries": [], "matches": []])
             return
         }
-        if let action = request["action"] as? String, action.hasPrefix("studio") {
+        if action.hasPrefix("studio") {
             if action == "studioPlay" { cancelPlexSearch() }
             if ["studioArtworkChoose", "studioArtworkRemove"].contains(action) { studioArtwork.handle(request); return }
             studioController.handle(request); return
         }
-        guard let action = request["action"] as? String else { return }
         switch action {
         case "status":
             let status = plexService.status
@@ -693,6 +739,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             guard !plexLoadingLibraries, let id = request["libraryId"] as? String,
                   id != plexService.status.selectedLibraryID, plexLibraries.contains(where: { $0.id == id }) else { return }
             cancelPlexSearch()
+            cancelPlexRecordingCoverage()
             do {
                 try plexService.selectLibrary(id: id)
                 plexMatches = [:]
@@ -1168,6 +1215,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           window.macLibraryState({coverage:{status:'unavailable',issues:[]},items:libraryItems});
           assert(!$('coverage-results').querySelector('[data-open]'), 'Inaccessible Library suppresses stale saved copies');
           window.macLibraryState({coverage:{status:'unavailable',issues:[]},items:[]});
+          const originalPlexScan = window.itoolScanPlexCoverage;
+          const originalPlexCancel = window.itoolCancelPlexCoverage;
+          const plexFixture = {status:'connected',serverId:'coverage-server',serverName:'Fixture Plex',
+            libraryId:'10',libraries:[{id:'10',name:'Live recordings'},{id:'11',name:'Other recordings'}]};
+          let coverageRequest, canceledRequest;
+          window.itoolScanPlexCoverage = request => { coverageRequest = request; return true; };
+          window.itoolCancelPlexCoverage = requestId => { canceledRequest = requestId; return true; };
+          window.macPlexState(plexFixture);
+          $('coverage-filter').value = 'all'; $('coverage-filter').dispatchEvent(new Event('change'));
+          $('coverage-plex-scan').click();
+          assert(coverageRequest.libraryId === '10' && coverageRequest.serverId === 'coverage-server' &&
+            $('coverage-plex-scan').textContent === 'Cancel Plex scan', 'Plex coverage requests the selected live scope');
+          const plexEvidence = [{date:coveredShow.date,version:Number(coveredSource.version.slice(2))}];
+          window.macPlexCoverageState({...coverageRequest,libraryId:'11',status:'complete',matches:plexEvidence});
+          assert($('coverage-plex-field').hidden, 'Plex coverage ignores a different scope');
+          window.macPlexCoverageState({...coverageRequest,status:'partial',matches:plexEvidence});
+          $('coverage-plex-filter').value = 'matched'; $('coverage-plex-filter').dispatchEvent(new Event('change'));
+          assert($('coverage-results').querySelector('[data-open="'+coveredShow.id+'"] [data-plex-coverage-status="matched"]'),
+            'Plex coverage shows an exact version from a partial scan');
+          $('coverage-plex-filter').value = 'notFound'; $('coverage-plex-filter').dispatchEvent(new Event('change'));
+          assert(!$('coverage-results').querySelector('[data-open]'), 'Plex coverage withholds gaps during partial scans');
+          $('coverage-plex-scan').click();
+          const staleRequest = coverageRequest;
+          window.macPlexState({...plexFixture,libraryId:'11'});
+          assert(canceledRequest === staleRequest.requestId && $('coverage-plex-field').hidden, 'Plex scope changes clear and cancel coverage');
+          $('coverage-plex-scan').click();
+          window.macPlexCoverageState({...staleRequest,status:'complete',matches:plexEvidence});
+          assert($('coverage-plex-field').hidden, 'Plex coverage ignores a stale scan');
+          window.macPlexCoverageState({...coverageRequest,status:'complete',matches:[]});
+          $('coverage-plex-filter').value = 'notFound'; $('coverage-plex-filter').dispatchEvent(new Event('change'));
+          assert($('coverage-results').querySelector('[data-plex-coverage-status="notFound"]'),
+            'A completed Plex scan reports gaps in the selected library');
+          window.macPlexState({status:'disconnected'});
+          window.itoolScanPlexCoverage = originalPlexScan;
+          window.itoolCancelPlexCoverage = originalPlexCancel;
           window.itoolScanLibraryCoverage = coverageScan;
           $('recording-coverage').open = false;
           assert($('discovery-picks').querySelectorAll('[data-open]').length === 6, 'Discovery suggestions');
@@ -1214,13 +1296,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           window.toolMac.setAppIcon=iconBridge;
           $('archive-tab').click();
           const fieldBridge=window.toolMac.fieldAppearance; window.toolMac.fieldAppearance=()=>{};
-          const {searchStyle:oldSearch,selectionStyle:oldSelection,tableStyle:oldTable}=document.documentElement.dataset;
+          const {searchStyle:oldSearch,selectionStyle:oldSelection,tableStyle:oldTable,panelStyle:oldPanel}=document.documentElement.dataset;
           window.setFieldAppearance('search','ocean'); window.setFieldAppearance('selection','rose');
           assert(document.documentElement.dataset.searchStyle==='ocean' && document.documentElement.dataset.selectionStyle==='rose', 'Independent field colors');
           assert([...$('selection-appearance').options].some(o=>o.value==='clear-glass'), 'Apple clear field choice');
           window.setFieldAppearance('table','clear-glass');
           assert(document.documentElement.dataset.tableStyle==='clear-glass' && [...$('table-appearance').options].some(o=>o.value==='clear-glass'), 'Apple clear table choice');
           assert(document.documentElement.dataset.searchStyle==='ocean' && document.documentElement.dataset.selectionStyle==='rose', 'Table style is independent of field styles');
+          const tabBackground = getComputedStyle($('archive-tab').parentElement).backgroundColor;
+          window.setFieldAppearance('panel','violet');
+          assert(document.documentElement.dataset.panelStyle==='violet' &&
+            getComputedStyle($('archive-tab').parentElement).backgroundColor!==tabBackground &&
+            document.documentElement.dataset.tableStyle==='clear-glass' &&
+            document.documentElement.dataset.searchStyle==='ocean', 'Panel color changes tabs independently of table and search colors');
+          window.setFieldAppearance('panel',oldPanel);
           window.setFieldAppearance('search',oldSearch);window.setFieldAppearance('selection',oldSelection);window.setFieldAppearance('table',oldTable);window.toolMac.fieldAppearance=fieldBridge;
           const logoBridge=window.toolMac.setLogo; const logoChanges=[];
           window.toolMac.setLogo=(position,id)=>logoChanges.push({position,id});
@@ -1243,20 +1332,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           $('studio-tab').click();
           window.macStudioState({connected:true,scanComplete:true,artworkSupported:true,offlineSupported:true,offlineEntries:[{id:'a'.repeat(64),title:'Ænima',originalTitle:'Ænima (pbthal)',tracks:2,bytes:2048,available:true}],servers:[{id:'s',name:'Fixture server'}],libraries:[{id:'7',name:'Music'}],serverId:'s',libraryId:'7',busy:false,
             detail:{editionId:'2',title:'Ænima <edition>',tracks:[{index:0,id:'90',disc:1,number:1,title:'Stinkfist <live>',durationSeconds:300,format:'flac',bitDepth:24,sampleRate:96000}]},
-            editions:[{id:'1',originalTitle:'Salival [HDCD]',canonical:'Salival',preferred:true},{id:'2',originalTitle:'Ænima <edition>',canonical:'Ænima',preferred:true}]});
+            editions:[{id:'1',originalTitle:'Salival [HDCD]',canonical:'Salival',preferred:true},{id:'2',originalTitle:'Ænima <edition>',canonical:'Ænima',preferred:true},
+              {id:'3',originalTitle:'Ænima (alternate)',canonical:'Ænima',preferred:false}]});
           const coverCanvas=document.createElement('canvas');coverCanvas.width=16;coverCanvas.height=16;coverCanvas.getContext('2d').fillRect(0,0,16,16);
           window.macStudioArtworkState({references:{'online:s:7:Ænima':'b'.repeat(64),['offline:'+'a'.repeat(64)]:'b'.repeat(64)},covers:{['b'.repeat(64)]:{image:coverCanvas.toDataURL('image/jpeg'),sourceName:'Cover <fixture>.jpg'}}});
           assert($('studio-albums').querySelector('[data-studio-action="ArtworkChoose"]'), 'Native cover picker action');
           assert($('studio-offline-list').querySelector('img')?.src.startsWith('data:image/jpeg;base64,'), 'Saved album uses local cover bytes');
           assert(!$('studio-albums').querySelector('fixture'), 'Cover provenance escaped');
           assert($('studio-albums').textContent.includes('Salival · Special release'), 'Salival included');
-          assert(!$('studio-offline').hidden && $('studio-offline-list').textContent.includes('Play offline'), 'Saved albums surface without Plex');
+          assert(!$('studio-offline').hidden && $('studio-offline-list').textContent.includes('Play offline') &&
+            $('studio-offline').closest('dialog')===$('library-dialog'), 'Library includes saved albums without Plex');
           assert($('studio-albums').querySelector('[data-studio-action="Download"]'), 'Download edition action');
           assert($('studio-remove-dialog') && $('studio-cancel-download'), 'Download cancellation and removal controls');
-          assert($('studio-albums').querySelectorAll('[data-studio-action="Play"]:not([data-shuffle])').length===4, 'Preferred and explicit edition playback');
-          assert($('studio-albums').querySelectorAll('[data-shuffle="true"]').length===2, 'Explicit edition shuffle actions');
+          const albumCards=[...$('studio-albums').querySelectorAll('[data-studio-album]:not([data-studio-absent])')];
+          const salival=albumCards.find(card=>card.querySelector('h3').textContent.includes('Salival'));
+          const aenima=albumCards.find(card=>card.querySelector('h3').textContent==='Ænima');
+          assert(salival.querySelector('[data-studio-action="Play"]').textContent.trim()==='Play' &&
+            !salival.querySelector('[data-group]') && aenima.querySelector('[data-group] summary').textContent.trim()==='2 editions' &&
+            aenima.querySelector('[data-studio-action="Play"]').dataset.id==='2', 'Album playback respects preference and only counts multiple editions');
           assert(!$('studio-albums').querySelector('edition'), 'Original metadata escaped');
-          assert($('studio-server').value==='s' && $('studio-library').value==='7', 'Independent album selectors');
+          assert($('studio-server').value==='s' && $('studio-library').value==='7' &&
+            $('studio-server').closest('dialog')===$('plex-dialog') && $('studio-matching').closest('dialog')===$('plex-dialog'), 'Plex holds studio setup and manual matching');
           assert(!$('studio-detail').hidden && $('studio-tracks').textContent.includes('96 kHz'), 'Track details and quality');
           assert($('studio-tracks').querySelector('button').dataset.trackId==='90', 'Original track identity');
           assert(!$('studio-tracks').querySelector('live'), 'Track metadata escaped');
@@ -1360,6 +1456,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     }
     func applicationWillTerminate(_ notification: Notification) {
         plexAuthorizationGeneration += 1
+        cancelPlexRecordingCoverage(notify: false)
         liveLinkService.cancelAll()
         playerMediaService.cancelAll()
         downloadResolvers.values.forEach { $0.cancelAll() }

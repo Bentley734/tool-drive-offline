@@ -1,14 +1,23 @@
 <details id="recording-coverage">
-  <summary><span>Recording coverage</span><small>Compare the archive with this device’s Library</small></summary>
+  <summary><span>Recording coverage</span><small>Compare the archive with your Library and Plex</small></summary>
   <div class="coverage-content">
-    <div class="coverage-toolbar">
-      <p id="coverage-status" role="status">Scan this device’s Library to check for saved copies.</p>
-      <button id="coverage-scan" type="button">Scan Library</button>
+    <div class="coverage-inventories">
+      <section class="coverage-inventory" aria-labelledby="coverage-local-heading">
+        <h3 id="coverage-local-heading">This device</h3>
+        <p id="coverage-status" role="status">Scan this device’s Library to check for saved copies.</p>
+        <button id="coverage-scan" type="button">Scan Library</button>
+      </section>
+      <section class="coverage-inventory" aria-labelledby="coverage-plex-heading">
+        <h3 id="coverage-plex-heading">Plex</h3>
+        <p id="coverage-plex-scope" class="small" hidden></p>
+        <p id="coverage-plex-status" role="status">Choose your live music library in Plex.</p>
+        <button id="coverage-plex-scan" type="button">Open Plex</button>
+      </section>
     </div>
     <div id="coverage-report" hidden>
       <div class="coverage-controls">
         <div class="field"><label for="coverage-query">Find a show</label><input id="coverage-query" type="search" placeholder="Date, venue, or city…" autocomplete="off"></div>
-        <div class="field"><label for="coverage-filter">Recording status</label><select id="coverage-filter">
+        <div class="field"><label for="coverage-filter">Library status</label><select id="coverage-filter">
           <option value="all">All shows</option>
           <option value="notSaved">Not saved here</option>
           <option value="saved">Saved here</option>
@@ -17,6 +26,14 @@
           <option value="unchecked">Library unverified</option>
           <option value="unavailable">Archive copy unavailable</option>
           <option value="unconfirmed">No confirmed recording</option>
+        </select></div>
+        <div class="field" id="coverage-plex-field" hidden><label for="coverage-plex-filter">Plex status</label><select id="coverage-plex-filter">
+          <option value="all">All Plex statuses</option>
+          <option value="matched">Matched in Plex</option>
+          <option value="possible">Possible Plex match</option>
+          <option value="notFound">No exact Plex match</option>
+          <option value="unchecked">Plex unverified</option>
+          <option value="unversioned">No unique archive version</option>
         </select></div>
       </div>
       <p id="coverage-count" class="small muted" role="status"></p>
@@ -28,5 +45,10 @@
         <button id="coverage-open-library" type="button" aria-haspopup="dialog">Open Library</button>
       </details>
     </div>
+    <details id="coverage-plex-unmatched" hidden>
+      <summary><span id="coverage-plex-unmatched-title"></span></summary>
+      <ul id="coverage-plex-unmatched-items"></ul>
+      <button id="coverage-plex-unmatched-more" type="button" hidden>Show more</button>
+    </details>
   </div>
 </details>
