@@ -9,6 +9,7 @@ protocol DesktopStudioService: AnyObject {
     func selectLibrary(id: String) throws
     func studioAlbums(completion: @escaping (Result<[StudioEdition], Error>) -> Void)
     func studioAlbumDetails(edition: StudioEdition, completion: @escaping (Result<StudioAlbumDetails, Error>) -> Void)
+    func studioCover(edition: StudioEdition, serverID: String, libraryID: String, operation: PlexRequestOperation) throws -> Data
 }
 
 extension PlexService: DesktopStudioService {}
@@ -33,10 +34,19 @@ final class DesktopStudio {
     private var editions = [StudioEdition]()
     private var detail: [String: Any] = [:]
     private var scanComplete = false
+    private var coverRevision = 0
+    private var coverRequests = [String: (editionID: String, operation: PlexRequestOperation)]()
+    private let coverWork: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 2
+        queue.qualityOfService = .utility
+        return queue
+    }()
     private var generation = 0
     private var busy = false
     private var message = "Sign in through Plex, then refresh album servers."
     var publish: (([String: Any]) -> Void)?
+    var publishCover: (([String: String]) -> Void)?
     var play: ((PlexSearchResult, Int) -> Void)?
     private(set) var playbackArtworkTarget: DesktopArtworkTarget?
 
@@ -76,7 +86,7 @@ final class DesktopStudio {
     }
     func state() {
         let status = service.status
-        publish?(["connected": status.connected, "scanComplete": scanComplete,
+        publish?(["connected": status.connected, "scanComplete": scanComplete, "coverRevision": coverRevision,
             "busy": busy || (offline?.busy ?? false), "message": message, "detail": detail,
             "offlineSupported": offline != nil,
             "offlineBudgetGiB": offline?.budgetGiB ?? 0,
@@ -95,6 +105,7 @@ final class DesktopStudio {
             "editions": editions.map { edition -> [String: Any] in
                 let title = canonical(edition)
                 return ["id": edition.id, "originalTitle": edition.originalTitle, "canonical": title ?? "",
+                        "hasCover": edition.coverPath != nil,
                         "preferred": title.map { preferred($0) == edition.id } ?? false,
                         "downloaded": offline?.entries.contains(where: { $0.identity.server == status.selectedServerID && $0.identity.library == status.selectedLibraryID && $0.identity.album == edition.id }) ?? false]
             }])
@@ -110,6 +121,46 @@ final class DesktopStudio {
     }
     private func clearAlbumScan() {
         editions = []; detail = [:]; scanComplete = false
+        invalidateCovers()
+    }
+    private func invalidateCovers() {
+        coverRevision += 1
+        cancelCovers()
+    }
+    private func cancelCovers() {
+        let canceled = coverRequests
+        coverRequests.removeAll()
+        coverWork.cancelAllOperations()
+        for (requestID, cover) in canceled {
+            cover.operation.cancel()
+            publishCover?(["editionId": cover.editionID, "requestId": requestID, "image": ""])
+        }
+    }
+    private func loadCover(_ request: [String: Any]) {
+        guard let requestID = request["requestId"] as? String, (1...12).contains(requestID.utf8.count),
+              requestID.utf8.allSatisfy({ (48...57).contains($0) }),
+              let editionID = request["editionId"] as? String, (1...20).contains(editionID.utf8.count),
+              editionID.utf8.allSatisfy({ (48...57).contains($0) }), coverRequests[requestID] == nil else { return }
+        let status = service.status
+        guard coverRequests.count < coverWork.maxConcurrentOperationCount, scanComplete, status.connected,
+              let server = status.selectedServerID, let library = status.selectedLibraryID,
+              let edition = editions.first(where: { $0.id == editionID && $0.coverPath != nil }) else {
+            publishCover?(["editionId": editionID, "requestId": requestID, "image": ""])
+            return
+        }
+        let operation = PlexRequestOperation()
+        coverRequests[requestID] = (editionID, operation)
+        let service = self.service
+        coverWork.addOperation { [weak self] in
+            let thumbnail = try? StudioArtworkStore.thumbnail(service.studioCover(
+                edition: edition, serverID: server, libraryID: library, operation: operation), remote: true)
+            let image = thumbnail.map { "data:image/jpeg;base64," + $0.base64EncodedString() } ?? ""
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, self.coverRequests[requestID]?.operation === operation else { return }
+                self.coverRequests.removeValue(forKey: requestID)
+                self.publishCover?(["editionId": editionID, "requestId": requestID, "image": image])
+            }
+        }
     }
     private func loadLibraries() {
         libraries = []; clearAlbumScan()
@@ -128,7 +179,8 @@ final class DesktopStudio {
             busy = false; servers = []; libraries = []; clearAlbumScan()
             message = "Refresh album servers after signing in through Plex."; state(); return
         }
-        if action == "studioCancel" { offline?.cancelVerification(); generation += 1; service.cancelSearch(); busy = false; state(); return }
+        if action == "studioCover" { loadCover(request); return }
+        if action == "studioCancel" { cancelCovers(); offline?.cancelVerification(); generation += 1; service.cancelSearch(); busy = false; state(); return }
         if action == "studioStatus" { offline?.refresh(); state(); return }
         if action == "studioBudget", let value = request["budgetGiB"] as? Int { offline?.setBudgetGiB(value); return }
         if action == "studioCancelDownload" { offline?.cancel(); return }
@@ -178,6 +230,7 @@ final class DesktopStudio {
                 service.studioAlbums { [weak self] result in
                     self?.finish(result, id) { list in
                         self?.editions = list; self?.detail = [:]; self?.scanComplete = true
+                        self?.invalidateCovers()
                         self?.message = "\(list.count) TOOL editions found."
                     }
                 }

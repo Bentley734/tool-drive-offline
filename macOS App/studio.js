@@ -9,18 +9,63 @@
   let active=false, pendingTracks=null, removeID=null, removeOpener=null;
   let lastBrowser='', lastOffline='';
   let artwork={references:{},covers:{}};
-  const coverSlot=ref=>state.artworkSupported?`<div data-artwork-ref="${escape(ref)}"></div>`:'';
+  let coverScope='', coverRequest=0;
+  const plexCovers=new Map(), pendingCovers=new Map(), shownCovers=new WeakMap();
+  const validCover=image=>typeof image==='string'&&image.length<=350000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(image);
+  const coverSlot=(ref,edition)=>`<div class="studio-cover-preview" data-artwork-ref="${escape(ref)}"${edition?` data-cover-edition="${escape(edition.id)}"`:''}></div>`;
+  const coverControls=ref=>state.artworkSupported?`<div data-artwork-controls="${escape(ref)}"></div>`:'';
+  function cardHeader(ref,title,subtitle,edition){
+    return `<div class="studio-card-heading">${coverSlot(ref,edition)}<div class="studio-card-title"><h3>${escape(title)}</h3><p class="small muted">${escape(subtitle)}</p></div></div>${coverControls(ref)}`;
+  }
+  function localCover(ref){
+    const id=artwork.references?.[ref];
+    return /^[a-f0-9]{64}$/.test(id||'')?artwork.covers?.[id]:null;
+  }
   function renderCovers(){
-    $('studio-artwork-message').textContent=artwork.message||'';
-    for(const node of document.querySelectorAll?.('[data-artwork-ref]')||[]){
-      const id=artwork.references?.[node.dataset.artworkRef];
-      if(!id||!(/^[a-f0-9]{64}$/).test(id)){node.innerHTML='';continue;}
-      const cover=artwork.covers?.[id], image=cover?.image;
-      const valid=typeof image==='string'&&image.length<=350000&&(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/).test(image);
-      node.innerHTML=`${valid?`<img alt="Local album cover" class="studio-cover" width="72" height="72" src="${image}"><p class="small muted">Local image · ${escape(cover.sourceName)}</p>`:''}<div class="studio-actions"><button data-studio-action="ArtworkChoose" data-scope-id="${id}" ${artwork.busy?'disabled':''}>${valid?'Replace local cover':'Choose local cover'}</button>${valid?`<button data-studio-action="ArtworkRemove" data-scope-id="${id}" ${artwork.busy?'disabled':''}>Remove local cover…</button>`:''}</div>`;
+    for(const node of document.querySelectorAll('#studio-panel [data-artwork-ref]')){
+      const local=localCover(node.dataset.artworkRef)?.image;
+      const image=validCover(local)?local:plexCovers.get(node.dataset.coverEdition)||'';
+      if(shownCovers.get(node)===image)continue;
+      shownCovers.set(node,image);
+      node.innerHTML=image?`<img alt="Album cover" loading="lazy" width="120" height="120" src="${image}">`:'';
     }
   }
-  window.macStudioArtworkState=value=>{artwork=value||{};renderCovers();};
+  function renderArtworkControls(){
+    $('studio-artwork-message').textContent=artwork.message||'';
+    for(const node of document.querySelectorAll('#studio-panel [data-artwork-controls]')){
+      const ref=node.dataset.artworkControls;
+      const id=artwork.references?.[ref];
+      if(!id||!(/^[a-f0-9]{64}$/).test(id)){node.innerHTML='';continue;}
+      const cover=localCover(ref), valid=validCover(cover?.image);
+      node.innerHTML=`${valid?`<p class="small muted">Local image · ${escape(cover.sourceName)}</p>`:''}<div class="studio-actions"><button data-studio-action="ArtworkChoose" data-scope-id="${id}" ${artwork.busy?'disabled':''}>${valid?'Replace local cover':'Choose local cover'}</button>${valid?`<button data-studio-action="ArtworkRemove" data-scope-id="${id}" ${artwork.busy?'disabled':''}>Remove local cover…</button>`:''}</div>`;
+    }
+  }
+  function requestPlexCovers(){
+    if(!active||!state.connected)return;
+    for(const node of document.querySelectorAll('#studio-albums [data-cover-edition]')){
+      if(pendingCovers.size>=2)break;
+      const editionId=node.dataset.coverEdition;
+      if(node.closest('[hidden]')||plexCovers.has(editionId)||[...pendingCovers.values()].includes(editionId)||
+          validCover(localCover(node.dataset.artworkRef)?.image))continue;
+      const requestId=String(++coverRequest);
+      pendingCovers.set(requestId,editionId);
+      send('Cover',{editionId,requestId});
+    }
+  }
+  window.macStudioArtworkState=value=>{
+    artwork=value||{};
+    renderCovers();
+    renderArtworkControls();
+    requestPlexCovers();
+  };
+  window.itoolStudioCoverState=value=>{
+    const {editionId,requestId,image}=value||{};
+    if(!pendingCovers.has(requestId)||pendingCovers.get(requestId)!==editionId)return;
+    pendingCovers.delete(requestId);
+    plexCovers.set(editionId,validCover(image)?image:'');
+    renderCovers();
+    requestPlexCovers();
+  };
   let state = {editions:[],servers:[],libraries:[],busy:false};
   function send(action, values={}) {
     const body = {action:'studio'+action,...values};
@@ -32,7 +77,9 @@
     if(visible===active)return;
     active=visible;
     pendingTracks=null;
+    if(!active)pendingCovers.clear();
     send(active?'Status':'Cancel');
+    if(active)requestPlexCovers();
   });
   $('studio-connect').addEventListener('click',()=>$('show-plex').click());
   $('studio-offline-budget').addEventListener('change',()=>send('Budget',{budgetGiB:Number($('studio-offline-budget').value)}));
@@ -87,12 +134,19 @@
     if($('studio-filter-status').textContent!==status)$('studio-filter-status').textContent=status;
     $('studio-offline-empty').hidden=savedCount>0;
     $('studio-offline-empty').textContent=(state.offlineEntries||[]).length?'No saved albums match this search.':'Save an edition to listen without Plex.';
+    requestPlexCovers();
   }
   $('studio-query').addEventListener('input',filterAlbums);
   $('studio-show-absent').addEventListener('change',filterAlbums);
   function options(rows,selected,label){return '<option value="">'+label+'</option>'+rows.map(r=>`<option value="${escape(r.id)}" ${String(r.id)===String(selected)?'selected':''}>${escape(r.name)}</option>`).join('');}
   window.macStudioState = value => {
     state={editions:[],servers:[],libraries:[],...value};
+    const scope=JSON.stringify([state.connected,state.serverId,state.libraryId,state.coverRevision]);
+    if(scope!==coverScope){
+      coverScope=scope;
+      plexCovers.clear();
+      pendingCovers.clear();
+    }
     $('studio-offline').hidden=!state.offlineSupported;
     $('studio-offline-budget').value=String(state.offlineBudgetGiB || 0);
     $('studio-offline-budget').disabled=!!state.offlineBusy;
@@ -107,11 +161,15 @@
     const offlineChanged=offlineSignature!==lastOffline;
     if(offlineChanged){
       lastOffline=offlineSignature;
-      $('studio-offline-list').innerHTML=(state.offlineEntries||[]).map(entry=>`<article class="studio-card" data-studio-saved ${searchAttribute(entry.title,entry.originalTitle)}><h3>${escape(entry.title)}</h3><p class="small muted">${escape(entry.originalTitle)} · ${escape(entry.tracks)} ${entry.tracks===1?'track':'tracks'} · ${fileSize(entry.bytes)}${entry.available?'':' · Missing or incomplete files'}</p>${coverSlot('offline:'+entry.id)}<div class="studio-actions"><button class="primary" data-studio-action="PlayOffline" data-id="${escape(entry.id)}" ${state.busy||!entry.available?'disabled':''}>Play offline</button><button data-studio-action="PlayOffline" data-shuffle="true" data-id="${escape(entry.id)}" ${state.busy||!entry.available?'disabled':''}>Shuffle offline tracks</button><button data-studio-action="AskRemoveOffline" data-id="${escape(entry.id)}" ${state.busy?'disabled':''}>Remove saved copy</button></div></article>`).join('');
+      $('studio-offline-list').innerHTML=(state.offlineEntries||[]).map(entry=>{
+        const subtitle=`${entry.originalTitle} · ${entry.tracks} ${entry.tracks===1?'track':'tracks'} · ${fileSize(entry.bytes)}${entry.available?'':' · Missing or incomplete files'}`;
+        const header=cardHeader('offline:'+entry.id,entry.title,subtitle);
+        return `<article class="studio-card" data-studio-saved ${searchAttribute(entry.title,entry.originalTitle)}>${header}<div class="studio-actions"><button class="primary" data-studio-action="PlayOffline" data-id="${escape(entry.id)}" ${state.busy||!entry.available?'disabled':''}>Play offline</button><button data-studio-action="PlayOffline" data-shuffle="true" data-id="${escape(entry.id)}" ${state.busy||!entry.available?'disabled':''}>Shuffle offline tracks</button><button data-studio-action="AskRemoveOffline" data-id="${escape(entry.id)}" ${state.busy?'disabled':''}>Remove saved copy</button></div></article>`;
+      }).join('');
     }
-    const signature=JSON.stringify([state.busy,state.message,state.connected,state.scanComplete,state.servers,state.libraries,state.editions,state.detail,state.serverId,state.libraryId,state.offlineSupported,state.artworkSupported]);
+    const signature=JSON.stringify([coverScope,state.busy,state.message,state.scanComplete,state.servers,state.libraries,state.editions,state.detail,state.offlineSupported,state.artworkSupported]);
     if(signature===lastBrowser){
-      if(offlineChanged){filterAlbums();renderCovers();}
+      if(offlineChanged){filterAlbums();renderCovers();renderArtworkControls();}
       return;
     }
     lastBrowser=signature;
@@ -136,7 +194,9 @@
         return state.scanComplete?`<article class="studio-card" data-studio-absent ${searchAttribute(title)} hidden><h3>${heading}</h3><p class="small muted">Absent from this scan</p></article>`:'';
       }
       const preferred=editions.find(e=>e.preferred)||editions[0];
-      return `<article class="studio-card" data-studio-album ${searchAttribute(title,...editions.map(e=>e.originalTitle))}><div class="studio-card-title"><h3>${heading}</h3><p class="small muted">${escape(preferred.originalTitle)}</p></div>${coverSlot('online:'+state.serverId+':'+state.libraryId+':'+title)}<div class="studio-actions">${action('Play',preferred,title,'Play preferred edition',true)}</div><details data-group="${escape(title)}" ${expanded.has(title)?'open':''}><summary>${editions.length} edition${editions.length===1?'':'s'}</summary>${editions.map(e=>`<div class="studio-edition"><p>${escape(e.originalTitle)}</p><div class="studio-actions">${action('Prefer',e,title,e.id===preferred.id?'Preferred':'Use this edition')} ${action('Play',e,title,'Play')} ${action('Shuffle',e,title,'Shuffle tracks')} ${action('Tracks',e,title,'View tracks')} ${state.offlineSupported?action('Download',e,title,'Save offline'):''}</div></div>`).join('')}</details></article>`;
+      const editionWithCover=preferred.hasCover===true?preferred:editions.find(e=>e.hasCover===true);
+      const header=cardHeader('online:'+state.serverId+':'+state.libraryId+':'+title,heading,preferred.originalTitle,editionWithCover);
+      return `<article class="studio-card" data-studio-album ${searchAttribute(title,...editions.map(e=>e.originalTitle))}>${header}<div class="studio-actions">${action('Play',preferred,title,'Play preferred edition',true)}</div><details data-group="${escape(title)}" ${expanded.has(title)?'open':''}><summary>${editions.length} edition${editions.length===1?'':'s'}</summary>${editions.map(e=>`<div class="studio-edition"><p>${escape(e.originalTitle)}</p><div class="studio-actions">${action('Prefer',e,title,e.id===preferred.id?'Preferred':'Use this edition')} ${action('Play',e,title,'Play')} ${action('Shuffle',e,title,'Shuffle tracks')} ${action('Tracks',e,title,'View tracks')} ${state.offlineSupported?action('Download',e,title,'Save offline'):''}</div></div>`).join('')}</details></article>`;
     }).join('');
     const detail=state.detail || {};
     const tracks=Array.isArray(detail.tracks)?detail.tracks:[];
@@ -154,6 +214,7 @@
     $('studio-manual').innerHTML=state.editions.map(e=>`<div class="studio-match" ${searchAttribute(e.originalTitle,e.canonical)}><div class="field"><label for="studio-match-${escape(e.id)}">${escape(e.originalTitle)}</label><select id="studio-match-${escape(e.id)}" data-edition="${escape(e.id)}" ${state.busy?'disabled':''}><option value="">Automatic / unmatched</option>${titles.map(t=>`<option ${e.canonical===t?'selected':''}>${escape(t)}</option>`).join('')}</select></div><div class="studio-actions">${action('Tracks',e,e.canonical||'','View tracks')} ${state.offlineSupported?action('Download',e,e.canonical||'','Save offline'):''}</div></div>`).join('');
     filterAlbums();
     renderCovers();
+    renderArtworkControls();
     if(!state.busy&&pendingTracks){
       if(active&&!$('studio-detail').hidden&&detail.editionId===pendingTracks){
         $('studio-detail-title').focus({preventScroll:true});

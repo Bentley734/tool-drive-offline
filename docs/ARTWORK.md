@@ -1,14 +1,22 @@
-# Local studio covers (Mac and iPhone/iPad development)
+# Studio album artwork
 
-On Mac, open Albums and choose **Choose local cover** on a canonical release or
+The **Studio Albums** cards on Mac and Windows show covers from the selected Plex
+music library. The preferred edition supplies the cover when it has one. Another
+edition in the same release can supply it when the preferred edition has no cover.
+The app fetches thumbnails through the selected Plex server and displays a preview.
+An unavailable cover leaves the album playable. These previews last for the current
+album scan and can refresh with the library.
+
+## Local covers
+
+On Mac, open **Studio Albums** and choose **Choose local cover** on a canonical release or
 saved album. On iPhone/iPad, expand a release and choose **Choose local cover**.
 Select a still image with the native file picker. The chosen cover appears across editions of that canonical release in the
 same studio server and music library. Salival is included; Opiate² stays separate.
 
 Saved studio albums show the same choice while offline, without Plex sign-in. Use
 **Replace local cover** to select another image. **Remove local cover** asks for
-confirmation and returns to the disc placeholder. It removes only this local choice;
-original images, Plex artwork, saved audio and preferred editions stay intact.
+confirmation. On connected Mac cards, the Plex cover can then appear again.
 The image's filename is shown as provenance. Unmatched albums need a canonical
 manual match before they can have a canonical cover; rematching does not delete
 previous cover choices. A saved album retains its canonical title from when saved.
@@ -24,13 +32,10 @@ Artwork lives separately in the app's new StudioArtwork folder. It does not coun
 against the studio-audio budget, which covers StudioAlbums only. No existing profile
 or audio format is migrated. Unknown versions, damaged records and links are
 preserved instead of being overwritten or removed. Imported originals are untouched.
-The cover manager makes no Plex or external image requests. Local choices are not
-excluded from normal app-data backup.
+Local covers take priority over Plex previews and are included in normal app-data backup.
 
-Local canonical overrides are supported on Mac and iPhone/iPad. Windows artwork,
-Plex artwork fetching and edition-specific overrides remain
-on the roadmap. Real device file-provider, accessibility and populated-profile upgrade
-checks remain pending.
+Local canonical overrides are supported on Mac and iPhone/iPad. Windows local
+imports and edition-specific overrides remain on the roadmap.
 
 
 Mac uses its native image picker and a native confirmation sheet before removal.
@@ -38,7 +43,7 @@ Canceling either keeps the current cover. The same canonical key is used by conn
 and saved albums. Switching server/library cannot display another selection's cover,
 and a picker opened for one scope always saves to that original scope. The browser
 receives validated inline JPEGs and basename provenance, never filesystem paths or
-remote image URLs. Windows hides these controls until a native artwork host is added.
+remote image URLs. Windows displays Plex previews and uses the desktop player as before.
 
 
 ## Now Playing covers
@@ -57,5 +62,4 @@ beside the album label. The Mac transport shows a bounded thumbnail alongside it
 
 Operating-system presentation of media artwork depends on the system/player state.
 Mac metadata is covered by native fixtures; physical iPhone/iPad lock-screen, Control
-Center, external controls and accessibility behavior still need device QA. Windows
-artwork remains pending.
+Center, external controls and accessibility behavior still need device QA.

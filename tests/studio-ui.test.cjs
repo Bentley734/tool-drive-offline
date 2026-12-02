@@ -99,12 +99,14 @@ context.window.macStudioState({...state,offlineSupported:false});assert.equal(el
 // Artwork can only populate matching scoped slots; image data never contains a path.
 const coverID='b'.repeat(64), onlineRef='online:server:2:Ænima';
 const artworkNodes=[{dataset:{artworkRef:onlineRef},innerHTML:''},{dataset:{artworkRef:'offline:'+offlineID},innerHTML:''}];
-context.document.querySelectorAll=selector=>selector==='[data-artwork-ref]'?artworkNodes:[];
+const artworkControls=artworkNodes.map(node=>({dataset:{artworkControls:node.dataset.artworkRef},innerHTML:''}));
+context.document.querySelectorAll=selector=>selector==='#studio-panel [data-artwork-ref]'?artworkNodes:
+  selector==='#studio-panel [data-artwork-controls]'?artworkControls:[];
 context.window.macStudioState({...offlineState,artworkSupported:true});
 assert.match(element('studio-albums').innerHTML,/data-artwork-ref="online:server:2:Ænima"/);
 context.window.macStudioArtworkState({references:{[onlineRef]:coverID,['offline:'+offlineID]:coverID},covers:{[coverID]:{image:'data:image/jpeg;base64,/9j/2Q==',sourceName:'Cover <script>.png'}}});
-assert.match(artworkNodes[0].innerHTML,/Replace local cover/);
-assert.match(artworkNodes[0].innerHTML,/Cover &lt;script&gt;.png/);
+assert.match(artworkControls[0].innerHTML,/Replace local cover/);
+assert.match(artworkControls[0].innerHTML,/Cover &lt;script&gt;.png/);
 assert.match(artworkNodes[1].innerHTML,/data:image\/jpeg;base64,/);
 element('studio-panel').events.click({target:{closest:()=>({disabled:false,dataset:{studioAction:'ArtworkChoose',scopeId:coverID}})}});
 assert.equal(messages.at(-1).body.scopeId,coverID);assert.equal(messages.at(-1).body.action,'studioArtworkChoose');
@@ -113,11 +115,41 @@ context.window.macStudioArtworkState({references:{[onlineRef]:coverID},covers:{[
 assert.equal(artworkNodes[0].innerHTML,'','Old library cover cannot populate a different scoped slot');
 artworkNodes[0].dataset.artworkRef=onlineRef;
 context.window.macStudioArtworkState({busy:true,references:{[onlineRef]:coverID},covers:{[coverID]:{image:'https://untrusted.invalid/image.jpg',sourceName:'bad'}}});
-assert.ok(!artworkNodes[0].innerHTML.includes('<img'));assert.match(artworkNodes[0].innerHTML,/disabled/);
+assert.ok(!artworkNodes[0].innerHTML.includes('<img'));assert.match(artworkControls[0].innerHTML,/disabled/);
 context.window.macStudioArtworkState({references:{},covers:{}});
 assert.equal(artworkNodes[0].innerHTML,'','Removed mappings clear stale covers');
 context.window.macStudioState({...state,artworkSupported:false});
-assert.ok(!element('studio-albums').innerHTML.includes('data-artwork-ref'));
+assert.ok(!element('studio-albums').innerHTML.includes('data-artwork-controls'));
+assert.match(element('studio-albums').innerHTML,/data-artwork-ref/,'Windows has preview slots without local artwork controls');
+
+const remoteImage='data:image/jpeg;base64,/9j/2Q==', localImage='data:image/jpeg;base64,/9j/AQ==';
+const plexNodes=[['3',onlineRef],['1','online:server:2:Salival'],['4','online:server:2:Opiate²']].map(([coverEdition,artworkRef])=>({
+  dataset:{coverEdition,artworkRef},innerHTML:'',closest:()=>null
+}));
+context.document.querySelectorAll=selector=>['#studio-panel [data-artwork-ref]','#studio-albums [data-cover-edition]'].includes(selector)?plexNodes:[];
+const withCovers={...state,connected:true,coverRevision:1,editions:state.editions.map(edition=>({...edition,hasCover:true}))};
+context.window.macStudioState(withCovers);
+assert.match(element('studio-albums').innerHTML,/data-artwork-ref="online:server:2:Ænima" data-cover-edition="3"/);
+const beforeEnter=messages.length;
+element('studio-panel').hidden=false;documentEvents.catalogtabchange();
+const requests=()=>messages.slice(beforeEnter).filter(message=>message.body.action==='studioCover').map(message=>message.body);
+assert.deepEqual(requests().map(r=>r.editionId),['3','1'],'Only two image requests run at once');
+const answer=(r,image)=>context.window.itoolStudioCoverState({requestId:r.requestId,editionId:r.editionId,image});
+answer(requests()[0],remoteImage);
+assert.match(plexNodes[0].innerHTML,/src="data:image\/jpeg;base64,/);
+assert.equal(requests().at(-1).editionId,'4','Completion advances the cover queue');
+context.window.macStudioArtworkState({references:{[onlineRef]:coverID},covers:{[coverID]:{image:localImage,sourceName:'Local.jpg'}}});
+assert.ok(plexNodes[0].innerHTML.includes(localImage),'Local cover overrides Plex');
+context.window.macStudioArtworkState({references:{[onlineRef]:coverID},covers:{}});
+assert.ok(plexNodes[0].innerHTML.includes(remoteImage),'Removing local art restores the Plex cover');
+answer(requests()[1],'https://untrusted.invalid/cover.jpg');
+assert.equal(plexNodes[1].innerHTML,'','Non-image bridge replies never become remote img URLs');
+const late=requests().at(-1);
+context.window.macStudioState({...withCovers,coverRevision:2});
+assert.equal(plexNodes[0].innerHTML,'','A fresh scan invalidates previously cached previews');
+answer(late,remoteImage);
+assert.equal(plexNodes[2].innerHTML,'','Replies from a prior scan are ignored');
+element('studio-panel').hidden=true;documentEvents.catalogtabchange();
 // Mac uses the same UI and native-only bridge contract.
 delete context.window.windowsMedia;
 context.window.webkit={messageHandlers:{plex:{postMessage:text=>messages.push(JSON.parse(text))}}};
@@ -133,4 +165,6 @@ win.window.windowsMediaReply({request:1,tracks:[]});assert.equal(calls.length,3)
 const revision=player.revision;
 win.window.windowsMedia.send('plex',{action:'studioTracks',editionId:'3'});
 assert.equal(player.revision,revision);assert.equal(calls.at(-1).body.request,undefined);
+win.window.windowsMedia.send('plex',{action:'studioCover',editionId:'3',requestId:'1'});
+assert.equal(player.revision,revision);assert.equal(calls.at(-1).body.requestId,'1');
 console.log('PASS studio UI: Salival, grouping, preferred editions, escaping, busy states, both bridges, cancellation, Windows playback revisions, track details/quality, stale-detail isolation and track identity, offline capability/progress, storage budget controls and confirmed removal');

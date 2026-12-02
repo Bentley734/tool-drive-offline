@@ -78,15 +78,18 @@ namespace ToolDriveOffline
         {
             Send("macStudioState", new {
                 connected = ValidToken(account), scanComplete = studioScanComplete,
+                coverRevision = Interlocked.Read(ref studioCoverRevision),
                 busy = studioBusy, message = studioMessage, detail = studioDetail, serverId = studioServer, libraryId = studioSection,
                 servers = studioServers.Values.OrderBy(s => s.Name).Select(s => new { id = s.Id, name = s.Name }).ToArray(),
                 libraries = studioSections.Select(s => new { s.id, s.name }).ToArray(),
                 editions = studioAlbums.Select(a => new { id = a.Id, originalTitle = a.Title, canonical = StudioTitle(a) ?? "",
-                    preferred = StudioTitle(a) != null && StudioPreferred(StudioTitle(a)) == a.Id }).ToArray()
+                    preferred = StudioTitle(a) != null && StudioPreferred(StudioTitle(a)) == a.Id,
+                    hasCover = StudioCoverPath(a.Id, Str(a.Original, "thumb")) != null }).ToArray()
             });
         }
         void ClearStudioScan()
         {
+            InvalidateStudioCovers();
             studioAlbums.Clear(); studioDetail = new { }; studioScanComplete = false;
         }
         void ResetStudio()
@@ -212,8 +215,9 @@ namespace ToolDriveOffline
         async Task StudioAction(Dictionary<string, object> p, long request)
         {
             string action = Str(p, "action");
-            if (action == "studioCancel") { if (studioJob != null) studioJob.Cancel(); studioBusy = false; StudioState(); return; }
+            if (action == "studioCancel") { CancelStudioCovers(); if (studioJob != null) studioJob.Cancel(); studioBusy = false; StudioState(); return; }
             if (action == "studioStatus") { StudioState(); return; }
+            if (action == "studioCover") { await StudioCover(p); return; }
             if (studioBusy) {
                 if (request != 0) Send("windowsMediaReply", new { request, error = "Albums are busy; wait for the current request." });
                 return;
@@ -237,6 +241,7 @@ namespace ToolDriveOffline
                 else if (action == "studioRefresh") {
                     if (!studioSections.Any(s => s.id == studioSection)) throw Problem("Choose an album music library first.");
                     var fresh = await StudioReadAlbums(StudioServer(), ct); ct.ThrowIfCancellationRequested();
+                    InvalidateStudioCovers();
                     studioAlbums = fresh; studioDetail = new { }; studioScanComplete = true; studioMessage = fresh.Count + " TOOL editions found.";
                 }
                 else if (action == "studioMatch" || action == "studioPrefer" || action == "studioPlay" || action == "studioTracks") {

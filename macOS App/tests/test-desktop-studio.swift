@@ -9,6 +9,14 @@ private final class FixtureService: DesktopStudioService {
     var details: StudioAlbumDetails!
     var failRefresh = false
     var emptyRefresh = false
+    let coverGate = DispatchSemaphore(value: 0)
+    let coverImage = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==")!
+    private let coverLock = NSLock()
+    private var coverCalls = [[String]]()
+    var startedCovers: [[String]] {
+        coverLock.lock(); defer { coverLock.unlock() }
+        return coverCalls
+    }
     var status: PlexStatus {
         PlexStatus(phase: connected ? "connected" : "disconnected", connected: connected, serverCount: 2,
             selectedServerID: server, selectedServerName: server, selectedLibraryID: library,
@@ -28,13 +36,18 @@ private final class FixtureService: DesktopStudioService {
         if failRefresh { completion(.failure(PlexServiceError("Fixture refresh failed"))); return }
         if emptyRefresh { completion(.success([])); return }
         completion(.success([
-            StudioEdition(id: "101", originalTitle: "Ænima (pbthal)", artist: "TOOL", albumArtist: "", originalMetadata: [:]),
-            StudioEdition(id: "102", originalTitle: "Ænima [CD]", artist: "TOOL", albumArtist: "", originalMetadata: [:]),
+            StudioEdition(id: "101", originalTitle: "Ænima (pbthal)", artist: "TOOL", albumArtist: "", originalMetadata: ["thumb": "/library/metadata/101/thumb/123"]),
+            StudioEdition(id: "102", originalTitle: "Ænima [CD]", artist: "TOOL", albumArtist: "", originalMetadata: ["thumb": "/library/metadata/102/thumb"]),
             StudioEdition(id: "103", originalTitle: "Salival (HDCD)", artist: "TOOL", albumArtist: "", originalMetadata: [:]),
             StudioEdition(id: "104", originalTitle: "Mystery HDCD", artist: "TOOL", albumArtist: "", originalMetadata: [:])]))
     }
     func studioAlbumDetails(edition: StudioEdition, completion: @escaping (Result<StudioAlbumDetails, Error>) -> Void) {
         if deferred { pending = completion } else { completion(.success(details)) }
+    }
+    func studioCover(edition: StudioEdition, serverID: String, libraryID: String, operation: PlexRequestOperation) throws -> Data {
+        coverLock.lock(); coverCalls.append([edition.id, serverID, libraryID]); coverLock.unlock()
+        guard coverGate.wait(timeout: .now() + 4) == .success else { throw PlexServiceError("Cover fixture timed out") }
+        return coverImage
     }
 }
 
@@ -54,6 +67,11 @@ struct DesktopStudioChecks {
         defer { defaults.removePersistentDomain(forName: suite) }
         var checks = 0
         func check(_ value: Bool, _ label: String) { precondition(value, label); checks += 1 }
+        func waitFor(_ ready: () -> Bool) {
+            let end = Date().addingTimeInterval(8)
+            while !ready() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            check(ready(), "Asynchronous studio operation finished")
+        }
         let service = FixtureService()
         let album = StudioEdition(id: "102", originalTitle: "Ænima [CD]", artist: "TOOL", albumArtist: "", originalMetadata: [:])
         let rows = (1...2).map { index -> [String: Any] in
@@ -84,6 +102,9 @@ struct DesktopStudioChecks {
         check(editions().isEmpty && !scanComplete(), "First failed refresh does not complete a scan")
         service.failRefresh = false; send("Refresh")
         check(editions().count == 4 && scanComplete(), "Completed scan publishes loaded albums")
+        check(selected("101")["hasCover"] as? Bool == true && selected("103")["hasCover"] as? Bool == false,
+              "Only a validated Plex thumbnail sets the cover indicator")
+        let initialCoverRevision = state["coverRevision"] as! Int
         send("Library", ["libraryId": "7"]); send("Server", ["serverId": "one"])
         check(editions().count == 4 && scanComplete(), "Reselecting the same library and server retains the completed scan")
         check(selected("103")["canonical"] as? String == "Salival", "Salival remains available")
@@ -91,6 +112,42 @@ struct DesktopStudioChecks {
         send("Match", ["editionId": "104", "title": "Salival"])
         check(selected("102")["preferred"] as? Bool == true, "Preferred edition")
         check(selected("104")["canonical"] as? String == "Salival", "Manual matching")
+        check(state["coverRevision"] as? Int == initialCoverRevision, "Appearance and album choices do not invalidate the scan")
+        var covers = [[String: String]]()
+        controller.publishCover = { covers.append($0) }
+        func cover(_ edition: String, _ id: String) {
+            send("Cover", ["editionId": edition, "requestId": id])
+        }
+        cover("103", "1")
+        cover("999", "2")
+        cover("101", "1234567890123")
+        check(covers.count == 2 && covers.allSatisfy { $0["image"] == "" } && service.startedCovers.isEmpty,
+              "Unscanned, coverless and malformed requests cannot fetch")
+        service.deferred = true
+        send("Tracks", ["editionId": "102"])
+        cover("101", "3"); cover("102", "4"); cover("101", "5")
+        check(state["busy"] as? Bool == true && covers.last?["requestId"] == "5" && covers.last?["image"] == "",
+              "Two cover requests can run independently of pending album details")
+        waitFor { service.startedCovers.count == 2 }
+        check(service.startedCovers.allSatisfy { $0.suffix(2).elementsEqual(["one", "7"]) }, "Cover requests stay in the selected Plex scope")
+        service.coverGate.signal()
+        waitFor { covers.contains { $0["image"]?.hasPrefix("data:image/jpeg;base64,") == true } }
+        let successful = covers.last!
+        let image = Data(base64Encoded: String(successful["image"]!.dropFirst("data:image/jpeg;base64,".count)))!
+        check(image.starts(with: [0xff, 0xd8]) && image.count <= StudioArtworkStore.imageLimit, "Plex bytes are re-encoded into bounded JPEG")
+        send("Cancel")
+        let countAfterCancel = covers.count
+        check(covers.last?["image"] == "" && covers.last?["requestId"] != successful["requestId"], "Leaving the studio cancels outstanding covers")
+        service.coverGate.signal()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        check(covers.count == countAfterCancel, "Canceled cover completions cannot publish stale images")
+        service.deferred = false
+        cover("101", "6")
+        waitFor { service.startedCovers.count == 3 }
+        send("Refresh")
+        check(state["coverRevision"] as! Int > initialCoverRevision && covers.last?["requestId"] == "6" && covers.last?["image"] == "",
+              "A new completed scan cancels prior work and advances the cover revision")
+        service.coverGate.signal()
         send("Tracks", ["editionId": "102"])
         let detail = state["detail"] as! [String: Any]
         let tracks = detail["tracks"] as! [[String: Any]]
@@ -141,7 +198,8 @@ struct DesktopStudioChecks {
         check(selected("104")["canonical"] as? String == "Salival" && selected("102")["preferred"] as? Bool == true, "Edition and matching preferences survive relaunch")
         reopened.handle(["action": "studioTracks", "editionId": "102"])
         let serialized = String(data: try JSONSerialization.data(withJSONObject: state), encoding: .utf8)!
-        check(!serialized.contains("private-native-token") && !serialized.contains("plex.direct") && !serialized.contains("/library/parts"), "Only safe track summaries leave native code")
+        check(!serialized.contains("private-native-token") && !serialized.contains("plex.direct") &&
+              !serialized.contains("/library/parts") && !serialized.contains("/library/metadata"), "Only safe track and cover summaries leave native code")
         reopened.handle(["action": "studioReset"])
         check(editions().isEmpty && !scanComplete() && (state["detail"] as? [String: Any])?.isEmpty == true, "Account reset clears cached album access and completed scan")
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("iTool-controller-offline-" + UUID().uuidString)
@@ -158,11 +216,6 @@ struct DesktopStudioChecks {
         localController.handle(["action":"studioLibrary", "libraryId":"7"])
         localController.handle(["action":"studioRefresh"])
         localController.handle(["action":"studioDownload", "editionId":"102"])
-        func waitFor(_ ready: () -> Bool) {
-            let end = Date().addingTimeInterval(8)
-            while !ready() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-            check(ready(), "Controller offline operation finished")
-        }
         waitFor { !offline.busy && offline.entries.count == 1 }
         check(state["offlineSupported"] as? Bool == true && (state["offlineEntries"] as? [[String:Any]])?.count == 1, "Connected download appears in offline UI")
         check((state["offlineStoredBytes"] as? Int64 ?? -1) > 0, "Bridge publishes measured bytes without file paths")

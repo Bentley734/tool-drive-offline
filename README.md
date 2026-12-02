@@ -1,9 +1,8 @@
-# iTool 3.0.6
+# iTool 3.0.7
 
-Version 3.0.6 gives **Studio Albums** its own tab on Mac and Windows. Search by
-release or edition title and browse the independently configured Plex music
-library. The desktop updaters now clean up their previous copy after a healthy
-launch and keep a recovery copy if startup fails.
+Version 3.0.7 shows Plex album artwork in **Studio Albums** on Mac and Windows.
+Custom Mac covers take priority. The Studio Albums tab lets you browse the
+independently configured Plex music library and search by release or edition title.
 
 New here: desktop/offline and native iPhone/iPad/Apple TV discovery with explained
 suggestions and a song explorer;
@@ -34,7 +33,7 @@ See [ROADMAP.md](ROADMAP.md), [architecture/migration notes](docs/ARCHITECTURE.m
 
 A Windows, macOS, iPhone, iPad and Apple TV show browser for finding a Tool recording. The included catalog contains **1,299 documented shows**, captured on **November 21, 2026**.
 
-Windows/Mac builds and Apple source projects use version **3.0.6**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
+Windows/Mac builds and Apple source projects use version **3.0.7**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
 
 ## Features
 
