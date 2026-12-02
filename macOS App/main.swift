@@ -79,6 +79,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         }
         controller.playOffline = { [weak self] entry, tracks in
             guard let self = self else { return }
+            self.cancelLiveAlbum()
+            self.liveAlbumNotice = ""
             self.cancelPlexSearch(); self.resetRecordingEQ()
             self.playerClosed = false; self.playerUsesPlex = false
             self.playerContextLabel = "Offline album · " + entry.originalTitle
@@ -102,6 +104,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     var playerTracks = [[String: Any]]()
     var lastPlayerState = [String: Any]()
     var playerContextLabel = ""
+    var liveAlbumPreparation: LiveAlbumPreparation?
+    var liveAlbumNotice = ""
     var playerClosed = true
     var playerUsesPlex = false
     var plexServers = [PlexServer]()
@@ -343,7 +347,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
     func evaluateCallback(_ name: String, _ value: Any) {
-        guard ["macLiveLinks", "macPlayerState", "macLibraryState", "macDownloadState", "macPlexState",
+        guard ["macLiveLinks", "macLiveAlbumState", "macPlayerState", "macLibraryState", "macDownloadState", "macPlexState",
                "macVisualizerLevels", "macVisualizerWindowState", "macEqualizerState", "macStudioState", "itoolStudioCoverState",
                "macPlexCoverageState"].contains(name) else { return }
         web?.evaluateJavaScript("window.\(name)?.(\(javascriptJSON(value)))", completionHandler: nil)
@@ -595,6 +599,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         plexSearchGeneration += 1
         let searchGeneration = plexSearchGeneration
         if autoplay {
+            cancelLiveAlbum()
+            liveAlbumNotice = ""
             playerController.stop()
             playerClosed = false
             playerUsesPlex = false
@@ -628,6 +634,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         }
     }
     func playPlexMatch(_ match: PlexSearchResult, context: String? = nil, startTrack: Int = 0) {
+        cancelLiveAlbum()
+        liveAlbumNotice = ""
         resetRecordingEQ()
         playerClosed = false
         playerUsesPlex = true
@@ -689,6 +697,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             return
         }
         if action.hasPrefix("studio") {
+            if action == "studioPlay" || action == "studioPlayOffline" { cancelLiveAlbum() }
             if action == "studioPlay" { cancelPlexSearch() }
             if ["studioArtworkChoose", "studioArtworkRemove"].contains(action) { studioArtwork.handle(request); return }
             studioController.handle(request); return
@@ -785,12 +794,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         else if nativeStatus == "failed" { mappedStatus = "error" }
         else if nativeStatus == "buffering" && playerTracks.isEmpty { mappedStatus = "loading" }
         else { mappedStatus = nativeStatus }
+        let playbackMessage = lastPlayerState["message"] as? String ?? ""
         var state: [String: Any] = [
             "visible": !playerClosed && mappedStatus != "closed",
             "status": mappedStatus,
             "title": lastPlayerState["title"] as? String ?? (mappedStatus == "loading" ? "Loading recording…" : "Nothing playing"),
             "context": playerContextLabel,
-            "message": lastPlayerState["message"] as? String ?? "",
+            "message": playbackMessage.isEmpty ? liveAlbumNotice : playbackMessage,
             "elapsed": lastPlayerState["elapsed"] ?? 0,
             "duration": lastPlayerState["duration"] ?? NSNull(),
             "trackIndex": lastPlayerState["trackIndex"] ?? -1,
@@ -898,7 +908,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     func handlePlayer(_ request: [String: Any]) {
         guard let action = request["action"] as? String else { return }
         switch action {
+        case "liveAlbum":
+            startLiveAlbum(request)
+        case "cancelLiveAlbum":
+            guard let id = LiveAlbumRequest.requestID(request["requestId"]), liveAlbumPreparation?.requestID == id else { return }
+            cancelLiveAlbum()
         case "load":
+            cancelLiveAlbum()
+            liveAlbumNotice = ""
             guard let showID = integer(request["showId"]), let sourceID = integer(request["sourceId"]),
                   let context = catalogSource(showID: showID, sourceID: sourceID), context.isOnDrive else {
                 lastPlayerState = ["status": "failed", "message": "This recording is not currently streamable."]
@@ -931,6 +948,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         case "playTrack":
             if let index = integer(request["index"]) { playerController.selectTrack(index) }
         case "close":
+            cancelLiveAlbum()
+            liveAlbumNotice = ""
             if plexAutoplaySearch { cancelPlexSearch(closePendingPlayer: false) }
             playerClosed = true; playerUsesPlex = false
             playerController.stop(); publishPlayerState(overrideStatus: "closed")
@@ -940,6 +959,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         default: break
         }
     }
+    func cancelLiveAlbum(notify: Bool = true) {
+        liveAlbumPreparation?.cancel(notify: notify)
+        liveAlbumPreparation = nil
+    }
+
+    func startLiveAlbum(_ request: [String: Any]) {
+        guard let id = LiveAlbumRequest.requestID(request["requestId"]) else { return }
+        cancelLiveAlbum()
+        guard !testing, let album = LiveAlbumRequest.parse(request, catalog: activeCatalog) else {
+            evaluateCallback("macLiveAlbumState", LiveAlbumUpdate(requestID: id, status: .unavailable, completed: 0,
+                             total: (request["tracks"] as? [[String: Any]])?.count ?? 0, matches: []).summary)
+            return
+        }
+        if plexAutoplaySearch { cancelPlexSearch() }
+        let media = LiveMediaService()
+        let preparation = LiveAlbumPreparation(album, resolve: { source, complete in
+            media.resolveTracks(showID: source.showID, sourceID: source.sourceID, date: source.manifest.date,
+                                version: source.manifest.version, completion: complete)
+        }, stopResolver: media.cancelTrackResolution) { [weak self] update in
+            guard let self = self, self.liveAlbumPreparation?.requestID == update.requestID else { return }
+            if update.status != .preparing { self.liveAlbumPreparation = nil }
+            if update.status == .ready {
+                let skipped = update.total - update.matches.count
+                self.liveAlbumNotice = skipped == 0 ? "" : "Skipped \(skipped) unverified \(skipped == 1 ? "track" : "tracks")."
+                self.playerClosed = false
+                self.playerUsesPlex = false
+                self.playerContextLabel = album.title
+                self.playerTracks = []
+                self.lastPlayerState = ["status": "loading"]
+                self.resetRecordingEQ()
+                self.playerController.loadResolvedArchiveAlbum(update.matches.map(\.track), collection: album.title)
+            }
+            self.evaluateCallback("macLiveAlbumState", update.summary)
+        }
+        liveAlbumPreparation = preparation
+        preparation.start()
+    }
+
     func playLibrary(sourceID: Int, startTrack: Int) {
         guard let library = libraryController, let entry = library.entry(sourceID: sourceID) else {
             alert("Recording unavailable", "This recording is no longer in the Library."); publishLibrary(); return
@@ -950,6 +1007,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         guard urls.count == sorted.count, !urls.isEmpty else {
             alert("Recording unavailable", "One or more audio files are missing from this Library recording."); return
         }
+        cancelLiveAlbum()
+        liveAlbumNotice = ""
         playerClosed = false
         playerUsesPlex = false
         playerContextLabel = [entry.source.date, entry.source.venue, entry.source.version].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -1299,6 +1358,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           $('discover-tab').click();
           assert($('song-explorer').open && $('explorer-query').value === 'Sober' && $('explorer-song').value === 'Sober', 'Song search survives tab switching');
           $('archive-tab').click(); $('reset-filters').click();
+          $('live-albums-tab').click();
+          assert(!$('live-albums-panel').hidden && $('studio-panel').hidden, 'Live Albums has a separate tab');
+          const savedLiveAlbumBridge = window.toolMac.player;
+          const liveAlbumActions = [];
+          window.toolMac.player = action => liveAlbumActions.push(action);
+          $('live-album-play').click();
+          const liveAlbumRequest = liveAlbumActions.at(-1);
+          const liveAlbumIndex = liveAlbumRequest.tracks.findIndex(song=>song.sources.length);
+          assert(liveAlbumRequest.action==='liveAlbum' && liveAlbumIndex>=0 && !$('live-album-cancel').hidden,
+            'Live Albums requests ordered songs and rated archive candidates');
+          const liveAlbumSource = liveAlbumRequest.tracks[liveAlbumIndex].sources[0];
+          window.macLiveAlbumState({requestId:liveAlbumRequest.requestId-1,status:'ready',completed:1,
+            entries:[{index:liveAlbumIndex,...liveAlbumSource}]});
+          assert(!$('live-album-cancel').hidden, 'Live Albums ignores a stale queue result');
+          window.macLiveAlbumState({requestId:liveAlbumRequest.requestId,status:'ready',completed:liveAlbumRequest.tracks.length,
+            entries:[{index:liveAlbumIndex,...liveAlbumSource}]});
+          assert($('live-album-status').textContent.includes('songs queued') &&
+            $('live-album-tracks').textContent.includes('Queued'), 'Live Albums identifies actual queued sources');
+          $('live-album-play').click();
+          $('live-album-cancel').click();
+          assert(liveAlbumActions.at(-1).action==='cancelLiveAlbum' && $('live-album-status').textContent.includes('Canceled'),
+            'Live Albums supports canceling preparation');
+          window.toolMac.player = savedLiveAlbumBridge;
+          $('archive-tab').click();
           assert($('studio-tab') && $('studio-panel').hidden, 'Desktop album tab is visible in navigation');
           $('studio-tab').click();
           assert(!$('studio-panel').hidden && $('archive-panel').hidden && $('discover-panel').hidden, 'Studio Albums opens in its own tab');
@@ -1603,6 +1686,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     func applicationWillTerminate(_ notification: Notification) {
         plexAuthorizationGeneration += 1
         cancelPlexRecordingCoverage(notify: false)
+        cancelLiveAlbum(notify: false)
         liveLinkService.cancelAll()
         playerMediaService.cancelAll()
         downloadResolvers.values.forEach { $0.cancelAll() }

@@ -1,0 +1,30 @@
+.live-albums-page { margin-block: clamp(18px, 2.6vw, 32px); }
+.live-albums-heading h1 { font-size: clamp(1.6rem, 3vw, 2.45rem); }
+.live-albums-heading p { margin-block: 9px 20px; }
+.live-albums-layout { display: grid; grid-template-columns: minmax(175px, 1fr) minmax(0, 3fr); gap: 16px; align-items: start; }
+#live-albums-choices { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+#live-albums-choices button {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--panel);
+  text-align: start;
+}
+#live-albums-choices button[aria-pressed="true"] { background: var(--raised); border-color: var(--rim, var(--line)); color: var(--amber); }
+.live-album { min-width: 0; padding: clamp(12px, 2vw, 24px); border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); }
+.live-album-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 9px; }
+.live-album-actions { display: flex; gap: 7px; }
+#live-album-status { margin-block: 9px 14px; }
+#live-album-tracks { margin: 0; padding-inline-start: 2.1ch; }
+#live-album-tracks li { padding: 9px 0; border-bottom: 1px solid var(--line); }
+#live-album-tracks li:first-child { border-top: 1px solid var(--line); }
+.live-album-track-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 5px 12px; }
+.live-album-track-row strong { overflow-wrap: anywhere; }
+.live-album-track-row button { padding: 0; border: none; color: var(--amber); text-align: start; }
+@media (max-width: 650px) {
+  .live-albums-layout { grid-template-columns: 1fr; }
+  #live-albums-choices { grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); }
+}

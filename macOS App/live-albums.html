@@ -1,0 +1,20 @@
+<section id="live-albums-panel" class="live-albums-page" role="tabpanel" aria-labelledby="live-albums-tab" hidden>
+  <header class="live-albums-heading">
+    <h1>Live Albums</h1>
+    <p class="muted">Hear an album in order, with each song drawn from the highest-rated archive sources iTool can verify.</p>
+  </header>
+  <div class="live-albums-layout">
+    <ul id="live-albums-choices" aria-label="Available albums"></ul>
+    <section class="live-album" aria-labelledby="live-album-title">
+      <header class="live-album-header">
+        <h2 id="live-album-title"></h2>
+        <div class="live-album-actions">
+          <button type="button" id="live-album-play" class="primary">Play live album</button>
+          <button type="button" id="live-album-cancel" hidden>Cancel</button>
+        </div>
+      </header>
+      <p id="live-album-status" class="small muted" role="status"></p>
+      <ol id="live-album-tracks"></ol>
+    </section>
+  </div>
+</section>

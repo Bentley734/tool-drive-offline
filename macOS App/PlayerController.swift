@@ -237,6 +237,15 @@ final class PlayerController {
         }
     }
 
+    // The live-album resolver yields only validated Tool Drive Project streams.
+    func loadResolvedArchiveAlbum(_ tracks: [LiveTrack], collection: String) {
+        onMain { [weak self] in
+            guard let self = self, !tracks.isEmpty else { return }
+            self.resetArtwork()
+            self.loadPreparedTracks(tracks, collection: collection, startTrack: 0, autoplay: true)
+        }
+    }
+
     // PlexSearchResult is sealed by PlexService: web content cannot construct it or supply a URL.
     func loadPlexResult(_ result: PlexSearchResult, startTrack: Int = 0, autoplay: Bool = true) {
         result.withNativePlaybackTracks { [weak self] tracks in

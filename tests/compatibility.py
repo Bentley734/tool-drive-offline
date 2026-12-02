@@ -89,6 +89,8 @@ def without_win_inventory(source):
 assert without_win_inventory((root / win_library).read_bytes()) == without_win_inventory(baseline(win_library)), win_library
 mac_update = 'macOS App/UpdateController.swift'
 def without_helper_launch(source):
+    # A catalog replacement cancels any album preparation based on the old snapshot.
+    source = source.replace(b'                        self.cancelLiveAlbum()\n', b'')
     start = source.index(b'            let process = Process()')
     end = source.index(b'            process.standardInput', start)
     return source[:start] + source[end:]

@@ -727,6 +727,135 @@ namespace ToolDriveOffline
                   "Remove moves whole recording to Recycle Bin");
             service.Dispose();
         }
+        sealed class LiveAlbumFixture : HttpMessageHandler
+        {
+            internal const string AltDate = "2024-02-04";
+            internal const long AltShow = Show + 1, AltSource = Source + 1;
+            internal readonly List<string> Requests = new List<string>();
+            internal TaskCompletionSource<bool> Gate;
+
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+            {
+                Uri uri = request.RequestUri;
+                if (uri.Host != "tooldriveproject.net" || uri.Scheme != "https")
+                    throw new Exception("Live Albums use the trusted archive only");
+                if (uri.AbsolutePath.StartsWith("/mp3_2.0/2024/tool", StringComparison.Ordinal))
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(audio) };
+                if (uri.AbsolutePath != "/api/stream/resolve.php")
+                    throw new Exception("Live Albums use the archive resolver only");
+                Requests.Add(uri.Query);
+                bool first = uri.Query == "?date=" + Date + "&ver=2";
+                if (!first && uri.Query != "?date=" + AltDate + "&ver=1")
+                    throw new Exception("Live Albums resolve only canonical catalog dates and versions");
+                var gate = Gate;
+                if (first && gate != null)
+                    using (token.Register(() => gate.TrySetCanceled())) await gate.Task;
+                token.ThrowIfCancellationRequested();
+                string stem = first ? "tool" + Date + ".v2" : "tool" + AltDate + ".v1";
+                var titles = first ? new[] { "Parabol", "  STÍNKFIST  ", "Ænema", "Aenema" }
+                                   : new[] { "Pàrabola", "Ænema", "Forty Six and 2", "LAMC" };
+                var response = new { ok = true, data = new { tracks = titles.Select((title, i) => new
+                {
+                    trackNumber = i + 1, title, durationSeconds = 48 + i,
+                    url = "/mp3_2.0/2024/" + stem + "/" + stem + ".t0" + (i + 1) + ".mp3"
+                }).ToArray() } };
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json.Serialize(response)) };
+            }
+        }
+
+        static async Task CheckLiveAlbums(string root)
+        {
+            const long publicRequest = 1760000000000L;
+            const long otherShow = LiveAlbumFixture.AltShow, otherSource = LiveAlbumFixture.AltSource;
+            const string otherDate = LiveAlbumFixture.AltDate;
+            string catalog = json.Serialize(new { shows = new[]
+            {
+                new { id = Show, date = Date, venue = "Preferred", songs = new[] { "Stinkfist", "Parabola", "Ænema" },
+                    setlist = new[] { new { title = "Other" } },
+                    sources = new[] { new { id = Source, status = "OTD", version = "V.02" } } },
+                new { id = otherShow, date = otherDate, venue = "Fallback", songs = new[] { "Parabola", "L.A.M.C." },
+                    setlist = new[] { new { title = "Ænema" }, new { title = "Forty Six and 2" } },
+                    sources = new[] { new { id = otherSource, status = "OTD", version = "V.01" } } }
+            } });
+            var output = new ConcurrentDictionary<string, Dictionary<string, object>>();
+            var handler = new LiveAlbumFixture();
+            var phases = new List<string>();
+            using (var service = new WindowsMediaService(root, () => catalog, (name, state) =>
+                {
+                    var body = Body(state);
+                    if (name == "macLiveAlbumState") phases.Add((string)body["status"]);
+                    output[name] = body;
+                }, handler))
+            {
+                var first = new { showId = Show, sourceId = Source, date = Date, version = 2 };
+                var fallback = new { showId = otherShow, sourceId = otherSource, date = otherDate, version = 1 };
+                var incorrectDate = new { showId = Show, sourceId = Source, date = otherDate, version = 2 };
+                var incorrectVersion = new { showId = Show, sourceId = Source, date = Date, version = 4 };
+                var slots = new[]
+                {
+                    new { title = "Parabola", aliases = new string[0], sources = new[] { first, fallback } },
+                    new { title = "Stinkfist", aliases = new string[0], sources = new[] { incorrectDate, incorrectVersion, first } },
+                    new { title = "Ænema", aliases = new string[0], sources = new[] { first, fallback } },
+                    new { title = "Forty Six & 2", aliases = new[] { "Forty Six and 2" }, sources = new[] { fallback } },
+                    new { title = "Parabol", aliases = new string[0], sources = new[] { first } },
+                    new { title = "Parabola", aliases = new string[0], sources = new[] { fallback } },
+                    new { title = "L.A.M.C.", aliases = new string[0], sources = new[] { fallback } }
+                };
+                Func<long, long, object, Task> album = (request, id, tracks) => service.HandleAsync("player",
+                    Body(new { action = "liveAlbum", albumTitle = "Live album fixture", request, requestId = id, tracks }));
+                Func<long, Task> cancel = id => service.HandleAsync("player", Body(new { action = "cancelLiveAlbum", requestId = id }));
+                Func<string, Dictionary<string, object>[]> rows = callback =>
+                    ((System.Collections.IList)output[callback][callback == "macLiveAlbumState" ? "entries" : "tracks"])
+                    .Cast<Dictionary<string, object>>().ToArray();
+
+                await album(101, publicRequest, slots);
+                var entries = rows("macLiveAlbumState");
+                var queued = rows("windowsMediaReply");
+                var terminal = output["macLiveAlbumState"];
+                Check((string)terminal["status"] == "ready" && Convert.ToInt32(terminal["completed"]) == slots.Length &&
+                    Convert.ToInt32(terminal["total"]) == slots.Length && phases.First() == "preparing",
+                    "Live album reports preparation and its completed partial result");
+                Check(queued.Select(t => t["title"]).SequenceEqual(new[] { "Parabola", "Stinkfist", "Ænema", "Forty Six & 2" }) &&
+                      entries.Select(e => Convert.ToInt32(e["index"])).SequenceEqual(Enumerable.Range(0, 4)) &&
+                      entries.Select(e => Convert.ToInt64(e["sourceId"])).SequenceEqual(new[] { otherSource, Source, otherSource, otherSource }),
+                      "Live album keeps album order, follows explicit aliases, falls back from ambiguity, and skips unavailable or reused tracks");
+                Check(handler.Requests.SequenceEqual(new[] { "?date=" + Date + "&ver=2", "?date=" + otherDate + "&ver=1" }),
+                      "Live album validates source references and fetches each manifest once");
+                Check(queued.All(t => ((string)t["url"]).StartsWith("https://media.tooldrive.invalid/", StringComparison.Ordinal)) &&
+                      entries.All(e => e.Count == 3), "Live album exposes opaque audio handles and catalog identities");
+                var audioReply = await service.OpenAsync(new Uri((string)queued[0]["url"]), "GET", null);
+                using (audioReply.Content)
+                    Check(audioReply.Status == 200 && audioReply.Content.ReadByte() == 73,
+                          "Live album uses the existing archive audio proxy");
+
+                int fetched = handler.Requests.Count;
+                await album(102, publicRequest + 1, Enumerable.Repeat(slots[0], 26).ToArray());
+                Check((string)output["macLiveAlbumState"]["status"] == "unavailable" &&
+                      output["windowsMediaReply"].ContainsKey("error") && handler.Requests.Count == fetched,
+                      "Oversized live album plans are refused before network access");
+
+                handler.Gate = new TaskCompletionSource<bool>();
+                var pending = album(103, publicRequest + 2, new[] { slots[1] });
+                await cancel(publicRequest + 1);
+                Check(!pending.IsCompleted, "An obsolete cancel cannot stop the active album");
+                await cancel(publicRequest + 2);
+                await pending;
+                Check((string)output["macLiveAlbumState"]["status"] == "cancelled" &&
+                      Convert.ToInt64(output["windowsMediaReply"]["request"]) == 102,
+                      "Canceling the active album publishes no queue");
+
+                handler.Gate = new TaskCompletionSource<bool>();
+                pending = album(104, publicRequest + 3, new[] { slots[1] });
+                await service.HandleAsync("player", Body(new { action = "load", showId = otherShow,
+                                                               sourceId = otherSource, request = 105 }));
+                await pending;
+                Check((string)output["macLiveAlbumState"]["status"] == "cancelled" &&
+                      Convert.ToInt64(output["macLiveAlbumState"]["requestId"]) == publicRequest + 3 &&
+                      Convert.ToInt64(output["windowsMediaReply"]["request"]) == 105,
+                      "A later playback request cancels live album preparation without replacing its queue");
+            }
+        }
+
         static async Task Replay(string root, string list, string sample)
         {
             var handler = new Fixture { publicListing = File.ReadAllText(list),
@@ -763,6 +892,7 @@ namespace ToolDriveOffline
             try
             {
                 Run(root).GetAwaiter().GetResult();
+                CheckLiveAlbums(Path.Combine(root, "LiveAlbumFixture")).GetAwaiter().GetResult();
                 if (args.Length == 2)
                     Replay(root, args[0], args[1]).GetAwaiter().GetResult();
                 return 0;

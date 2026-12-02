@@ -35,6 +35,9 @@ jobs:
       - name: Check archive recording coverage
         shell: pwsh
         run: node tests/recording-coverage.test.cjs
+      - name: Check Live Albums source ranking and track order
+        shell: pwsh
+        run: node tests/live-albums.test.cjs
       - name: Check shared studio album UI and playback bridge
         shell: pwsh
         run: node tests/studio-ui.test.cjs
