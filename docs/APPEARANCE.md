@@ -16,13 +16,18 @@ On Mac and Windows, open **Settings** to preview and choose colors. On iPhone, i
 On desktop, **Settings → Colors → Panel color** changes panels, cards, tabs,
 the minimum rating field, and playback surfaces. **Option border color** changes
 the outlines of the Settings tiles, including icons, logos, wallpaper and color
-previews. Each has its own saved choice, preview, and **Follow theme** option.
-Selected and keyboard-focused tiles keep their theme indicators.
+previews. **Option background color** changes the fill inside those outlines.
+Each has its own saved choice, preview, and **Follow theme** option. Selected
+and keyboard-focused tiles keep their theme indicators.
 
-Mac adds **Clear Liquid Glass** to both settings. It gives panels an untinted
-blurred background and option tiles a neutral glass edge. On macOS 26+, the
-Liquid Glass titlebar uses the selected solid tint or the system color when
-Clear Liquid Glass is selected.
+On Mac, select **Clear Liquid Glass** to show the **Transparency** slider for
+that color setting. Search fields, drop-down boxes, the archive table, panels,
+option borders, and option backgrounds each remember their own amount. A
+higher setting reveals more of the surface behind the glass. Reduce
+Transparency and Increase Contrast take priority over the sliders.
+
+On macOS 26+, the Liquid Glass titlebar uses the selected solid panel tint
+or the system color when Clear Liquid Glass is selected.
 
 Clear Liquid Glass uses native `NSGlassEffectView.Style.clear` controls on macOS 26+
 and SwiftUI’s `.clear` glass on iOS, iPadOS, and tvOS 26+. Earlier Apple systems use a

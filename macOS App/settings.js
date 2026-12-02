@@ -48,10 +48,49 @@
     return frame;
   }
 
+  function addGlassTransparency(group, source, title) {
+    if(!source.id.endsWith('-appearance')||![...source.options].some(option=>option.value==='clear-glass'))return;
+    const kind=source.id.slice(0,-'-appearance'.length);
+    if(window.fieldGlassTransparency(kind)===undefined)return;
+    const row=element('div','settings-glass-transparency');
+    const range=element('input');
+    range.id=kind+'-glass-transparency';
+    range.type='range';
+    range.min='0';
+    range.max='100';
+    range.step='1';
+    range.setAttribute('aria-label',title+' transparency');
+    const label=element('label','','Transparency');
+    label.htmlFor=range.id;
+    const output=element('output');
+    output.setAttribute('for',range.id);
+    output.setAttribute('aria-hidden','true');
+    row.append(label,range,output);
+    group.append(row);
+    const syncValue=()=>{
+      const value=String(window.fieldGlassTransparency(kind));
+      const percentage=value+'%';
+      if(range.value!==value)range.value=value;
+      if(output.textContent!==percentage){
+        range.setAttribute('aria-valuetext',percentage);
+        output.textContent=percentage;
+      }
+    };
+    range.addEventListener('input',()=>window.setFieldGlassTransparency(kind,range.valueAsNumber));
+    range.addEventListener('change',()=>window.setFieldGlassTransparency(kind,range.valueAsNumber,true));
+    document.addEventListener('fieldglasstransparencychange',syncValue);
+    updateGroups.push(()=>{
+      row.hidden=source.value!=='clear-glass';
+      range.disabled=source.disabled;
+      syncValue();
+    });
+  }
+
   function addChoices(section, id, title, type) {
     const source = document.getElementById(id);
     if(!source)return;
     const group = element('fieldset', 'settings-group');
+    group.dataset.setting = id;
     const choices = element('div', 'settings-choices settings-choices--' + type);
     group.append(element('legend', '', title), choices);
     section.append(group);
@@ -84,6 +123,7 @@
     };
     source.addEventListener('change', sync);
     updateGroups.push(sync);
+    addGlassTransparency(group,source,title);
   }
 
   function addSection(title, groups) {
@@ -124,7 +164,8 @@
     ['selection-appearance', 'Drop-down boxes', 'color'],
     ['table-appearance', 'Table background', 'color'],
     ['panel-appearance', 'Panel color', 'color'],
-    ['border-appearance', 'Option border color', 'border']
+    ['border-appearance', 'Option border color', 'border'],
+    ['option-appearance', 'Option background color', 'color']
   ]);
   if(document.getElementById('windows-layout'))addSection('Display', [
     ['windows-layout', 'Show list', 'option'],

@@ -117,7 +117,9 @@ function(phase) {
     expect(id('settings-panel').querySelectorAll('input[name="setting-glass-wallpaper-picker"]').length === 10, 'Ten wallpaper tiles');
     expect(id('settings-panel').querySelectorAll('input[name="setting-theme-choice"]').length === 5, 'Five desktop themes');
     expect(!tile('table-appearance','clear-glass'), 'Table colors on Windows');
-    expect(!tile('panel-appearance','clear-glass') && !tile('border-appearance','clear-glass'), 'Desktop clear glass remains Mac-only');
+    expect(!tile('panel-appearance','clear-glass') && !tile('border-appearance','clear-glass') &&
+      !tile('option-appearance','clear-glass') && !id('settings-panel').querySelector('.settings-glass-transparency'),
+      'Desktop clear glass and its sliders remain Mac-only');
     expect(tile('app-icon-choice','2006')?.labels[0]?.querySelector('img')?.getAttribute('src') === 'icons/2006.ico', 'App icon artwork preview');
     const appIcons = id('settings-panel').querySelectorAll('input[name="setting-app-icon-choice"]');
     expect(appIcons.length === window.IToolLogoChoices.length && [...appIcons].every(radio => radio.labels[0]?.querySelector('img')), 'App icon artwork for every logo');
@@ -134,6 +136,11 @@ function(phase) {
       select('border-appearance','violet');
       expect(root.dataset.borderStyle === 'violet' && root.dataset.panelStyle === 'violet' &&
         getComputedStyle(optionCard).borderTopColor !== defaultBorder, 'Option border color applies independently');
+      const violetBorder = getComputedStyle(optionCard).borderTopColor;
+      select('option-appearance','forest');
+      expect(root.dataset.optionStyle === 'forest' && root.dataset.panelStyle === 'violet' &&
+        getComputedStyle(optionCard).backgroundColor === 'rgb(24, 67, 51)' &&
+        getComputedStyle(optionCard).borderTopColor === violetBorder, 'Option background preserves the chosen border and panel');
       select('theme-choice','front-row');
       select('glass-wallpaper-picker','emerald-lasers');
       expect(root.dataset.theme === 'front-row' && !root.dataset.glassWallpaper, 'Wallpaper can be saved from another theme');
@@ -160,6 +167,7 @@ function(phase) {
       expect(tile('table-appearance','ocean').checked && root.dataset.tableStyle === 'ocean', 'Restored table background');
       expect(tile('panel-appearance','violet').checked && root.dataset.panelStyle === 'violet', 'Restored panel color');
       expect(tile('border-appearance','violet').checked && root.dataset.borderStyle === 'violet', 'Restored option border color');
+      expect(tile('option-appearance','forest').checked && root.dataset.optionStyle === 'forest', 'Restored option background color');
       expect(tile('logo-choice','2006').checked && tile('hero-logo-choice','fear-inoculum').checked &&
              tile('app-icon-choice','fear-inoculum').checked, 'Restored logos and app icon');
       expect(tile('windows-layout','columns').checked && window.toolMac.wallpaperChoice === 'shuffle','Restored layout and wallpaper mode');

@@ -208,6 +208,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             tableStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.table") ?? "theme"])))[0],
             panelStyle: (\(javascriptJSON([CatalogPanelColor.selection])))[0],
             borderStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.border") ?? "theme"])))[0],
+            optionStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.option") ?? "theme"])))[0],
+            glassTransparency: (\(javascriptJSON([CatalogGlassTransparency.saved])))[0],
             nativeClearFields: \(supportsNativeGlassToolbar),
             fieldReduceTransparency: \(NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency),
             fieldIncreaseContrast: \(NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast),
@@ -1163,14 +1165,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             let sample = ClearGlassFields(frame: NSRect(x: 0, y: 0, width: 600, height: 160))
             var received = [String]()
             sample.change = { received.append($0 + ":" + $1) }
-            sample.update([
+            let fields: [[String: Any]] = [
                 ["id": "field-1", "kind": "search", "x": 0.0, "y": 0.0, "width": 250.0, "height": 44.0, "value": "", "label": "Search"],
                 ["id": "field-2", "kind": "selection", "x": 0.0, "y": 60.0, "width": 250.0, "height": 44.0, "value": "b", "label": "Selection",
                  "options": [["value": "a", "title": "Same"], ["value": "b", "title": "Same"]]]
-            ], scale: 1)
+            ]
+            sample.update(fields, scale: 1)
             sample.layoutSubtreeIfNeeded()
             let boxes = sample.subviews.compactMap { $0 as? NSGlassEffectView }
-            nativeFieldsOK = boxes.count == 2 && boxes.allSatisfy { $0.style == .clear }
+            nativeFieldsOK = boxes.count == 2 && boxes.allSatisfy { $0.style == .clear && $0.tintColor == nil }
+            var adjustedFields = fields
+            adjustedFields[0]["transparency"] = 0
+            adjustedFields[1]["transparency"] = 75
+            sample.update(adjustedFields, scale: 1)
+            let searchTint = boxes.first { !($0.contentView is NSPopUpButton) }?.tintColor?.alphaComponent
+            let selectTint = boxes.first { $0.contentView is NSPopUpButton }?.tintColor?.alphaComponent
+            nativeFieldsOK = nativeFieldsOK && abs((searchTint ?? 0) - 0.82) < 0.01 && abs((selectTint ?? 0) - 0.205) < 0.01
+            sample.update(fields, scale: 1)
+            nativeFieldsOK = nativeFieldsOK && boxes.allSatisfy { $0.tintColor == nil }
             if let search = boxes.flatMap({ $0.contentView?.subviews ?? [] }).compactMap({ $0 as? NSSearchField }).first,
                let container = search.superview,
                let select = boxes.compactMap({ $0.contentView as? NSPopUpButton }).first {
@@ -1296,10 +1308,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           assert(iconTile(selectedIcon).checked, 'Settings reconciles the Dock icon with native state');
           window.toolMac.setAppIcon=iconBridge;
           $('archive-tab').click();
-          const fieldBridge=window.toolMac.fieldAppearance; window.toolMac.fieldAppearance=()=>{};
+          const fieldBridge=window.toolMac.fieldAppearance;
+          const glassWrites=[];
+          window.toolMac.fieldAppearance=payload=>{if(payload.action==='transparency')glassWrites.push(payload);};
           const appearance = document.documentElement.dataset;
           const {searchStyle:oldSearch,selectionStyle:oldSelection,tableStyle:oldTable,panelStyle:oldPanel,borderStyle:oldBorder,
-            glassReduceTransparency:oldTransparency,glassIncreaseContrast:oldContrast}=appearance;
+            optionStyle:oldOption,glassReduceTransparency:oldTransparency,glassIncreaseContrast:oldContrast}=appearance;
           window.setFieldAppearance('search','ocean'); window.setFieldAppearance('selection','rose');
           assert(document.documentElement.dataset.searchStyle==='ocean' && document.documentElement.dataset.selectionStyle==='rose', 'Independent field colors');
           assert([...$('selection-appearance').options].some(o=>o.value==='clear-glass'), 'Apple clear field choice');
@@ -1316,16 +1330,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           const colorTile = (kind,value) => $('settings-panel').querySelector('input[name="setting-'+kind+'-appearance"][value="'+value+'"]');
           const panelClear = colorTile('panel','clear-glass');
           const borderClear = colorTile('border','clear-glass');
-          assert(panelClear && borderClear, 'Mac offers both Clear Liquid Glass tiles');
+          const optionClear = colorTile('option','clear-glass');
+          assert(panelClear && borderClear && optionClear, 'Mac offers clear panels, borders, and option backgrounds');
+          const glassKinds=['search','selection','table','panel','border','option'];
+          const oldGlass=Object.fromEntries(glassKinds.map(kind=>[kind,window.fieldGlassTransparency(kind)]));
+          window.setFieldGlassTransparency('border',57);
+          window.setFieldGlassTransparency('option',76);
+          assert($('search-glass-transparency').closest('[hidden]'), 'Transparency is shown only for clear glass');
           panelClear.click();
           assert(panelClear.checked && appearance.panelStyle==='clear-glass' && appearance.tableStyle==='clear-glass' &&
             appearance.searchStyle==='ocean' && appearance.selectionStyle==='rose', 'Clear panels are independent of fields and table');
           const optionCard = $('settings-panel').querySelector('.settings-choices--photo input:not(:checked)').nextElementSibling;
           window.setFieldAppearance('border','violet');
           assert(getComputedStyle(optionCard).borderTopColor==='rgb(210, 182, 255)', 'Option border color reaches artwork tiles');
+          colorTile('option','forest').click();
+          assert(appearance.optionStyle==='forest' && getComputedStyle(optionCard).backgroundColor==='rgb(24, 67, 51)' &&
+            getComputedStyle(optionCard).borderTopColor==='rgb(210, 182, 255)', 'Option background changes the tile fill independently');
           borderClear.click();
-          assert(borderClear.checked && appearance.borderStyle==='clear-glass' && appearance.panelStyle==='clear-glass',
+          assert(borderClear.checked && appearance.borderStyle==='clear-glass' && appearance.panelStyle==='clear-glass' &&
+            appearance.optionStyle==='forest',
             'Clear option borders are independently selected');
+          optionClear.click();
+          assert(optionClear.checked && appearance.optionStyle==='clear-glass' && appearance.borderStyle==='clear-glass' &&
+            appearance.panelStyle==='clear-glass', 'Clear option backgrounds are independently selected');
           const tabs = $('archive-tab').parentElement;
           appearance.glassReduceTransparency = 'false';
           appearance.glassIncreaseContrast = 'false';
@@ -1333,14 +1360,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           if (!accessibilityMedia.some(query => matchMedia(query).matches)) {
             assert(getComputedStyle(tabs).backdropFilter.includes('blur(') &&
               getComputedStyle(optionCard).borderLeftColor.startsWith('rgba(255, 255, 255,'), 'Clear panels blur and option borders have a neutral edge');
+            assert(getComputedStyle(optionCard).backgroundColor.startsWith('rgba(0, 0, 0,'), 'Clear options have a neutral translucent fill');
           }
+          for(const kind of glassKinds) colorTile(kind,'clear-glass').click();
+          const variedLevels=[0,25,35,45,55,65];
+          for(const [index,kind] of glassKinds.entries()){
+            const slider=$(kind+'-glass-transparency');
+            assert(slider && slider.type==='range' && !slider.closest('[hidden]'), 'Visible transparency slider for '+kind);
+            slider.value=String(variedLevels[index]);
+            slider.dispatchEvent(new Event('input',{bubbles:true}));
+          }
+          assert(glassWrites.length===0 && glassKinds.every((kind,index)=>window.fieldGlassTransparency(kind)===variedLevels[index]),
+            'Each transparency slider previews independently');
+          $('option-glass-transparency').dispatchEvent(new Event('change',{bubbles:true}));
+          assert(glassWrites.length===1 && glassWrites[0].kind==='option' && glassWrites[0].value===65,
+            'Released transparency slider saves its own value');
           appearance.glassReduceTransparency = 'true';
           assert(getComputedStyle(tabs).backdropFilter==='none' && getComputedStyle(tabs).backgroundColor==='rgb(26, 26, 26)' &&
             getComputedStyle(optionCard).borderLeftColor==='rgb(165, 165, 165)', 'Clear panels and borders use accessible solid colors');
+          assert(getComputedStyle(optionCard).backgroundColor.startsWith('rgb('), 'Clear options use a solid fill when reducing transparency');
           if (oldTransparency===undefined) delete appearance.glassReduceTransparency;
           else appearance.glassReduceTransparency=oldTransparency;
           if (oldContrast===undefined) delete appearance.glassIncreaseContrast;
           else appearance.glassIncreaseContrast=oldContrast;
+          for(const kind of glassKinds)window.setFieldGlassTransparency(kind,oldGlass[kind]);
+          window.setFieldAppearance('option',oldOption);
           window.setFieldAppearance('border',oldBorder);
           window.setFieldAppearance('panel',oldPanel);
           window.setFieldAppearance('search',oldSearch);window.setFieldAppearance('selection',oldSelection);window.setFieldAppearance('table',oldTable);window.toolMac.fieldAppearance=fieldBridge;
