@@ -5,17 +5,23 @@ live album**. iTool builds an archive streaming queue in release order. The
 available groups include Opiate, Undertow, Ænima, Salival, Lateralus, 10,000
 Days, Fear Inoculum, and Covers.
 
-Each song starts with ranked candidates from shows whose catalog records that
-song. iTool considers on-drive sources with a valid recording version. Higher
-archive sound ratings come first, and unrated sources follow rated sources.
-Ties use show date and source identity. The initial candidate shown in the
-list is a preview.
+Each song starts with candidates from shows whose catalog records that song.
+iTool considers on-drive sources with a valid recording version.
+
+- **Highest rated** tries the highest sound ratings first, with unrated
+  sources last. Ties use show date and source identity. The initial candidate
+  shown in the list is a preview.
+- **Random** draws a fresh set of candidates for each song when you select
+  **Play live album**. Choose **Any rating** to include unrated sources or set a
+  **Minimum sound rating** in half-point steps. Every candidate, including
+  fallback recordings, must meet the selected minimum. Songs without an
+  eligible verified recording are skipped.
 
 Playback verifies the actual title from the archive track manifest before
-queuing it. iTool tries the next ranked source if the current source is
+queuing it. iTool tries the next candidate if the current source is
 unavailable, missing the song, or has duplicate matches. Exact spelling
 aliases handle known variations. The setlist position is never treated as an
-audio track number. During a request, the app checks at most six ranked
+audio track number. During a request, the app checks at most six
 candidates per song and reuses track lists across songs.
 
 Once the queue is ready, each matched song displays the date, version, and

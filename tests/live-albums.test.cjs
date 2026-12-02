@@ -55,6 +55,27 @@ const opiate = plan('opiate', {shows:sample});
 assert.equal(opiate.tracks[3].sources[0].sourceId, 23, 'The documented title alias matches an exact title');
 assert.equal(opiate.tracks[5].sources.length, 0, 'Opiate² is a different arrangement');
 
+const randomOptions = {mode:'random', random:() => 0.999};
+const randomAlbum = plan('aenima', sample, randomOptions);
+const shuffled = list(randomAlbum.tracks[4].sources);
+assert.deepEqual(list(randomAlbum.tracks).map(track => track.title), list(albums[2].tracks),
+  'Random changes source selection while preserving album track order');
+assert.equal(shuffled[0].sourceId, 27, 'No minimum can choose an unrated source outside the six highest');
+assert.equal(shuffled.length, 6);
+assert.equal(new Set(shuffled.map(({date,version}) => `${date}/${version}`)).size, shuffled.length,
+  'Random sampling is without replacement across unique archive addresses');
+const firstDraws = [...expected, 27].map((_, i, all) => plan('aenima', sample, {
+  mode:'random', random:() => (i + 0.5) / all.length
+}).tracks[4].sources[0].sourceId);
+assert.deepEqual(firstDraws, [...expected, 27], 'Every eligible archive address has an equal first-draw interval');
+const exactFloor = plan('aenima', sample, {...randomOptions, minimumRating:9});
+assert.deepEqual(list(exactFloor.tracks[4].sources).map(row => row.sourceId), [12,26,30,11],
+  'Random fallback candidates meet the minimum including sources rated exactly at it');
+assert.equal(plan('aenima', sample, {...randomOptions, minimumRating:9.1}).tracks[4].sources.length, 0,
+  'Unavailable songs remain empty at a fractional threshold above the best source rating');
+assert.deepEqual(list(plan('aenima', sample, {minimumRating:10}).tracks[4].sources).map(row => row.sourceId), expected,
+  'The Random rating floor has no effect on Highest rated mode');
+
 const archive = JSON.parse(fs.readFileSync(path.join(root, 'catalog.json'), 'utf8'));
 const catalogShows = new Map(archive.shows.map(show => [show.id,show]));
 for (const album of albums) {
@@ -76,4 +97,4 @@ for (const album of albums) {
 const covers = plan('covers', archive);
 assert.ok(covers.tracks.find(({title}) => title === 'No Quarter').sources.length);
 assert.ok(covers.tracks.find(({title}) => title === 'You Lied').sources.length);
-console.log('PASS live albums: release order, exact aliases, verified source identity, rating order, and bounded archive fallback');
+console.log('PASS live albums: release order, exact aliases, source identity, highest and random selection, rating floor, and bounded fallback');

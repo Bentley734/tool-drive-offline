@@ -1,7 +1,7 @@
 <section id="live-albums-panel" class="live-albums-page" role="tabpanel" aria-labelledby="live-albums-tab" hidden>
   <header class="live-albums-heading">
     <h1>Live Albums</h1>
-    <p class="muted">Hear an album in order, with each song drawn from the highest-rated archive sources iTool can verify.</p>
+    <p class="muted">Hear an album in track order using live recordings from the archive.</p>
   </header>
   <div class="live-albums-layout">
     <ul id="live-albums-choices" aria-label="Available albums"></ul>
@@ -13,6 +13,21 @@
           <button type="button" id="live-album-cancel" hidden>Cancel</button>
         </div>
       </header>
+      <div class="live-album-options">
+        <div class="field">
+          <label for="live-album-mode">Recording selection</label>
+          <select id="live-album-mode">
+            <option value="highest">Highest rated</option>
+            <option value="random">Random</option>
+          </select>
+        </div>
+        <div class="field" id="live-album-min-rating-field" hidden>
+          <label for="live-album-min-rating">Minimum sound rating</label>
+          <select id="live-album-min-rating" disabled>
+            <option value="0">Any rating</option>
+          </select>
+        </div>
+      </div>
       <p id="live-album-status" class="small muted" role="status"></p>
       <ol id="live-album-tracks"></ol>
     </section>

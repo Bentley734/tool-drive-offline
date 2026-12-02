@@ -85,6 +85,11 @@ function(phase) {
     id('reset-filters').click();
     id('live-albums-tab').click();
     expect(!id('live-albums-panel').hidden && id('studio-panel').hidden, 'Live Albums has a separate page');
+    const albumMode = id('live-album-mode');
+    const albumMinimum = id('live-album-min-rating');
+    const albumMinimumField = id('live-album-min-rating-field');
+    expect(albumMode.value === 'highest' && albumMinimumField.hidden && albumMinimum.disabled,
+      'Live Albums defaults to highest rated with no minimum field');
     const savedAlbumBridge = window.toolMac.player;
     const albumActions = [];
     window.toolMac.player = action => albumActions.push(action);
@@ -98,6 +103,23 @@ function(phase) {
     id('live-album-play').click();
     id('live-album-cancel').click();
     expect(albumActions.at(-1).action === 'cancelLiveAlbum' && id('live-album-status').textContent.includes('Canceled'), 'Live Albums supports cancellation');
+    albumMode.value = 'random'; albumMode.dispatchEvent(new Event('change'));
+    expect(!albumMinimumField.hidden && !albumMinimum.disabled && albumMinimum.value === '0',
+      'Random Live Albums reveals the minimum rating and allows any rating by default');
+    albumMinimum.value = '8'; albumMinimum.dispatchEvent(new Event('change'));
+    id('archive-tab').click(); id('live-albums-tab').click();
+    expect(albumMode.value === 'random' && albumMinimum.value === '8', 'Live Albums options survive tab switching');
+    id('live-album-play').click();
+    const randomAlbumRequest = albumActions.at(-1);
+    const randomAlbumSources = randomAlbumRequest.tracks.flatMap(song => song.sources);
+    expect(randomAlbumRequest.action === 'liveAlbum' && randomAlbumSources.length > 0 && randomAlbumSources.every(candidate =>
+      window.CATALOG.shows.find(show => show.id === candidate.showId)?.sources.find(source => source.id === candidate.sourceId)?.rating >= 8),
+      'Random Live Albums sends only archive candidates meeting the selected minimum rating');
+    expect(JSON.stringify(randomAlbumRequest.tracks.map(song => song.title)) === JSON.stringify(albumRequest.tracks.map(song => song.title)),
+      'Random Live Albums preserves album order');
+    id('live-album-cancel').click();
+    albumMinimum.value = '0'; albumMinimum.dispatchEvent(new Event('change'));
+    albumMode.value = 'highest'; albumMode.dispatchEvent(new Event('change'));
     window.toolMac.player = savedAlbumBridge;
     id('archive-tab').click();
     expect(id('studio-tab').getBoundingClientRect().width > 0, 'Studio Albums tab is visible');
