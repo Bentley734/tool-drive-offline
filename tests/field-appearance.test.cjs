@@ -1,18 +1,19 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../macOS App/field-appearance.js'),'utf8');
 function run(windows=false,saved={},surfaces=[]){
-  const map={},messages=[],frames=[],resizes=[];
+  const map={},messages=[],frames=[],resizes=[],events=[];
   function element(tag){return {tagName:tag.toUpperCase(),dataset:{},options:[],events:{},value:'',textContent:'',classList:{contains(){return false},toggle(){}},setAttribute(){},append(...nodes){for(const node of nodes){if(node.tagName==='OPTION')this.options.push(node);if(node.id)map[node.id]=node;}},addEventListener(n,f){this.events[n]=f;}};}
-  const root={dataset:{}};
+  const properties=new Map();
+  const root={dataset:{},style:{setProperty:(key,value)=>properties.set(key,String(value)),getPropertyValue:key=>properties.get(key)??''}};
   const group=element('div');
-  const document={documentElement:root,body:element('body'),createElement:element,getElementById:()=>group,querySelectorAll:selector=>selector.startsWith('.topbar')?surfaces:[],addEventListener(){},dispatchEvent(){}};
+  const document={documentElement:root,body:element('body'),createElement:element,getElementById:()=>group,querySelectorAll:selector=>selector.startsWith('.topbar')?surfaces:[],addEventListener(){},dispatchEvent(event){events.push(event.type);}};
   const host={...saved,fieldAppearance:x=>messages.push(x)};
   const window={toolMac:host};if(windows)window.toolWindows={preferences:saved,remember:x=>messages.push(x)};
-  const context={window,document,MutationObserver:class{observe(){}},ResizeObserver:class{constructor(fn){resizes.push(fn);}observe(){}},requestAnimationFrame:f=>frames.push(f),addEventListener(){},Event:class{},TextEncoder,innerHeight:900,innerWidth:1200,getComputedStyle:el=>({position:el.position||'static',visibility:'visible',overflowX:'visible',overflowY:'visible'})};
+  const context={window,document,MutationObserver:class{observe(){}},ResizeObserver:class{constructor(fn){resizes.push(fn);}observe(){}},requestAnimationFrame:f=>frames.push(f),addEventListener(){},Event:class{constructor(type){this.type=type;}},TextEncoder,innerHeight:900,innerWidth:1200,getComputedStyle:el=>({position:el.position||'static',visibility:'visible',overflowX:'visible',overflowY:'visible'})};
   vm.runInNewContext(source,context);
-  return {root,map,messages,window,frames,document,context,resizes};
+  return {root,map,messages,window,frames,document,context,resizes,events};
 }
-const mac=run(false,{searchStyle:'violet',selectionStyle:'ocean',tableStyle:'forest',panelStyle:'amber',borderStyle:'slate'});
+const mac=run(false,{searchStyle:'violet',selectionStyle:'ocean',tableStyle:'forest',panelStyle:'amber',borderStyle:'slate',optionStyle:'forest'});
 assert.equal(mac.root.dataset.searchStyle,'violet');assert.equal(mac.root.dataset.selectionStyle,'ocean');
 assert.ok(mac.map['search-appearance'].options.some(o=>o.value==='clear-glass'));
 mac.window.setFieldAppearance('search','rose');assert.equal(mac.root.dataset.selectionStyle,'ocean');assert.equal(mac.messages.at(-1).value,'rose');
@@ -26,6 +27,7 @@ assert.equal(mac.root.dataset.panelStyle,'amber');
 const macColors=['theme','slate','ocean','forest','violet','amber','rose','clear-glass'];
 assert.deepEqual(mac.map['panel-appearance'].options.map(o=>o.value),macColors);
 assert.deepEqual(mac.map['border-appearance'].options.map(o=>o.value),macColors);
+assert.deepEqual(mac.map['option-appearance'].options.map(o=>o.value),macColors);
 mac.window.setFieldAppearance('panel','violet');
 assert.deepEqual({...mac.messages.at(-1)},{action:'style',kind:'panel',value:'violet'});
 assert.equal(mac.root.dataset.searchStyle,'rose');
@@ -43,13 +45,28 @@ assert.equal(mac.root.dataset.tableStyle,'clear-glass');
 mac.window.setFieldAppearance('panel','theme');
 assert.equal(mac.root.dataset.panelStyle,'theme');
 assert.equal(mac.root.dataset.borderStyle,'clear-glass');
-const macRestored=run(false,{panelStyle:'clear-glass',borderStyle:'clear-glass'});
+const {optionStyle: macOptionStyle,...macOtherStyles}=mac.root.dataset;
+const macOptionPicker=mac.map['option-appearance'];
+assert.equal(macOptionStyle,'forest');
+assert.equal(macOptionPicker.value,'forest');
+macOptionPicker.value='clear-glass';macOptionPicker.events.change();
+assert.deepEqual({...mac.messages.at(-1)},{action:'style',kind:'option',value:'clear-glass'});
+assert.deepEqual(mac.root.dataset,{...macOtherStyles,optionStyle:'clear-glass'});
+const macRestored=run(false,{panelStyle:'clear-glass',borderStyle:'clear-glass',optionStyle:'clear-glass'});
 assert.equal(macRestored.map['panel-appearance'].value,'clear-glass');
 assert.equal(macRestored.map['border-appearance'].value,'clear-glass');
+assert.equal(macRestored.map['option-appearance'].value,'clear-glass');
+assert.equal(macRestored.root.dataset.optionStyle,'clear-glass');
+const macMessageCount=mac.messages.length;
+mac.window.setFieldAppearance('option','invalid');
+assert.equal(mac.root.dataset.optionStyle,'clear-glass');
+assert.equal(mac.messages.length,macMessageCount);
+assert.equal(run().root.dataset.optionStyle,'theme');
+assert.equal(run(false,{optionStyle:'invalid'}).root.dataset.optionStyle,'theme');
 mac.window.setFieldAppearance('selection','invalid');assert.equal(mac.root.dataset.selectionStyle,'ocean');
 assert.equal(run(false,{searchStyle:'invalid'}).root.dataset.searchStyle,'theme');
 assert.equal(run(false,{tableStyle:'invalid'}).root.dataset.tableStyle,'theme');
-const win=run(true,{searchStyle:'forest',panelStyle:'slate',borderStyle:'violet'});
+const win=run(true,{searchStyle:'forest',panelStyle:'slate',borderStyle:'violet',optionStyle:'amber'});
 assert.ok(!win.map['search-appearance'].options.some(o=>o.value==='clear-glass'));
 win.window.setFieldAppearance('selection','amber');assert.equal(win.messages.at(-1).selectionStyle,'amber');
 win.window.setFieldAppearance('search','clear-glass');assert.equal(win.root.dataset.searchStyle,'forest');
@@ -63,7 +80,7 @@ assert.equal(win.root.dataset.panelStyle,'rose');
 assert.equal(win.root.dataset.tableStyle,'ocean');
 assert.equal(win.root.dataset.searchStyle,'forest');
 assert.equal(win.root.dataset.selectionStyle,'amber');
-for(const kind of ['panel','border']){
+for(const kind of ['panel','border','option']){
   assert.deepEqual(win.map[kind+'-appearance'].options.map(o=>o.value),macColors.slice(0,-1));
   const previous=win.root.dataset[kind+'Style'];
   win.window.setFieldAppearance(kind,'clear-glass');assert.equal(win.root.dataset[kind+'Style'],previous);
@@ -72,6 +89,53 @@ win.window.setFieldAppearance('border','ocean');
 assert.equal(win.messages.at(-1).borderStyle,'ocean');
 assert.equal(win.root.dataset.borderStyle,'ocean');
 assert.equal(win.root.dataset.panelStyle,'rose');
+const {optionStyle: winOptionStyle,...winOtherStyles}=win.root.dataset;
+const winOptionPicker=win.map['option-appearance'];
+assert.equal(winOptionStyle,'amber');
+assert.equal(winOptionPicker.value,'amber');
+win.window.setFieldAppearance('option','violet');
+assert.deepEqual({...win.messages.at(-1)},{optionStyle:'violet'});
+assert.deepEqual(win.root.dataset,{...winOtherStyles,optionStyle:'violet'});
+assert.equal(winOptionPicker.value,'violet');
+assert.equal(run(true,{optionStyle:'clear-glass'}).map['option-appearance'].value,'theme');
+
+const glassDefaults={search:100,selection:100,table:42,panel:74,border:57,option:76};
+const glass=run();
+const malformedGlass=run(false,{glassTransparency:{search:-1,selection:101,table:null,panel:2.5,border:'33',option:NaN}});
+for(const [kind,expected] of Object.entries(glassDefaults)){
+  assert.equal(glass.window.fieldGlassTransparency(kind),expected,kind+' default transparency');
+  assert.equal(malformedGlass.window.fieldGlassTransparency(kind),expected,kind+' invalid saved value falls back');
+}
+const savedGlass={search:0,selection:100,table:19,panel:33,border:58,option:71};
+const restoredGlass=run(false,{glassTransparency:savedGlass});
+for(const [kind,expected] of Object.entries(savedGlass)){
+  assert.equal(restoredGlass.window.fieldGlassTransparency(kind),expected,kind+' saved transparency');
+  assert.equal(restoredGlass.root.style.getPropertyValue('--'+kind+'-glass-transparency'),String(expected/100));
+}
+const glassStyles={...glass.root.dataset};
+const editedGlass={...glassDefaults};
+for(const [index,kind] of Object.keys(editedGlass).entries()){
+  const percent=index*20;
+  const previousCount=glass.messages.length;
+  glass.window.setFieldGlassTransparency(kind,percent);
+  assert.equal(glass.messages.length,previousCount,'A live preview does not save');
+  assert.equal(glass.root.style.getPropertyValue('--'+kind+'-glass-transparency'),String(percent/100));
+  assert.equal(glass.events.at(-1),'fieldglasstransparencychange');
+  glass.window.setFieldGlassTransparency(kind,percent,true);
+  assert.deepEqual({...glass.messages.at(-1)},{action:'transparency',kind,value:percent});
+  editedGlass[kind]=percent;
+  for(const [other,value] of Object.entries(editedGlass))assert.equal(glass.window.fieldGlassTransparency(other),value);
+}
+assert.deepEqual(glass.root.dataset,glassStyles,'Editing transparency preserves every color choice');
+const glassMessageCount=glass.messages.length;
+for(const invalid of [-1,101,4.5,'20',null,NaN])assert.equal(glass.window.setFieldGlassTransparency('option',invalid,true),false);
+assert.equal(glass.window.setFieldGlassTransparency('unknown',50,true),false);
+assert.equal(glass.window.fieldGlassTransparency('option'),100);
+assert.equal(glass.messages.length,glassMessageCount);
+const windowsGlass=run(true,{glassTransparency:savedGlass});
+assert.equal(windowsGlass.window.setFieldGlassTransparency('option',12,true),false);
+assert.equal(windowsGlass.root.style.getPropertyValue('--option-glass-transparency'),'');
+assert.equal(windowsGlass.messages.length,0);
 const rect=(x,y,width,height)=>({x,y,left:x,top:y,right:x+width,bottom:y+height,width,height});
 const surface=(position,frame)=>({
  position,frame,children:[],animations:[],contains(el){return this.children.includes(el);},
@@ -80,7 +144,7 @@ const surface=(position,frame)=>({
 const player=surface('fixed',rect(0,820,1200,80));
 const tracklist=surface('fixed',rect(-200,0,200,400));
 const header=surface('sticky',rect(0,-80,1200,80));
-const native=run(false,{nativeClearFields:true,selectionStyle:'clear-glass'},[player,tracklist,header]);
+const native=run(false,{nativeClearFields:true,selectionStyle:'clear-glass',glassTransparency:{search:0,selection:65}},[player,tracklist,header]);
 const classes=new Set(),attrs={};
 const search={tagName:'INPUT',value:'Sober',placeholder:'Search',dataset:{},disabled:false,options:[],
  getBoundingClientRect:()=>rect(10,20,300,44),closest:()=>null,
@@ -97,6 +161,8 @@ assert.equal(native.messages.at(-1).action,'style','The normal layout waits for 
 native.window.refreshFieldAppearance(true);
 assert.ok(classes.has('native-clear-field'));assert.equal(attrs['aria-hidden'],'true');
 assert.equal(native.messages.at(-1).fields[0].value,'Sober');
+assert.equal(native.messages.at(-1).fields.find(field=>field.kind==='search').transparency,0);
+assert.equal(native.messages.at(-1).fields.find(field=>field.kind==='selection').transparency,65);
 const lastLayout=native.messages.at(-1);
 native.window.refreshFieldAppearance(true);
 assert.notEqual(native.messages.at(-1),lastLayout,'An explicit refresh resends the layout without an animation frame');
@@ -146,6 +212,7 @@ for(const rgb of ['25313d','123e59','184333','413259','503a17','522c3d']){
  const luminance=[0,2,4].map(i=>parseInt(rgb.slice(i,i+2),16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((sum,c,i)=>sum+c*[.2126,.7152,.0722][i],0);
  assert.ok(1.05/(luminance+.05)>=7,rgb+' text contrast');
 }
-console.log('PASS appearance: saved values, independent field, table, panel and border colors, validation, Apple-only clear options and palette contrast');
+console.log('PASS appearance: saved values, independent field, table, panel, option border and background colors, validation, Apple-only clear options and palette contrast');
+console.log('PASS clear glass transparency: six independent saved controls, live preview, zero to full transparency and per-field native layouts');
 console.log('PASS native field visibility: player and sticky header overlap, closed disclosures, dialog ownership, and animated drawer geometry');
 console.log('PASS explicit native layout refresh without animation frames');

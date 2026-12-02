@@ -1,5 +1,24 @@
 import AppKit
+import CoreFoundation
 import WebKit
+
+enum CatalogGlassTransparency {
+    static let kinds = ["search", "selection", "table", "panel", "border", "option"]
+
+    static func percent(_ raw: Any?) -> Int? {
+        guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              let value = Int(exactly: number.doubleValue), (0...100).contains(value) else { return nil }
+        return value
+    }
+
+    static func preferenceKey(for kind: String) -> String { "iTool.fields.transparency." + kind }
+
+    static var saved: [String: Int] {
+        kinds.reduce(into: [:]) { result, kind in
+            result[kind] = percent(UserDefaults.standard.object(forKey: preferenceKey(for: kind)))
+        }
+    }
+}
 
 @available(macOS 26.0, *)
 final class ClearGlassFields: NSView, NSSearchFieldDelegate {
@@ -75,6 +94,10 @@ final class ClearGlassFields: NSView, NSSearchFieldDelegate {
                 addSubview(box); boxes[id] = box; controls[id] = control
             }
             box.frame = frame
+            let transparency = CatalogGlassTransparency.percent(row["transparency"]) ?? 100
+            // Adjust the glass treatment while keeping native control labels and focus rings opaque.
+            let tint = transparency == 100 ? nil : NSColor(white: 0.08, alpha: 0.82 * CGFloat(100 - transparency) / 100)
+            if box.tintColor != tint { box.tintColor = tint }
             control.isEnabled = !(row["disabled"] as? Bool ?? false)
             control.setAccessibilityLabel(row["label"] as? String ?? "Selection")
             let value = row["value"] as? String ?? ""
@@ -126,13 +149,19 @@ final class ClearGlassFields: NSView, NSSearchFieldDelegate {
 
 extension AppDelegate {
     func handleFieldAppearance(_ payload: [String: Any]) {
+        if payload["action"] as? String == "transparency" {
+            guard let kind = payload["kind"] as? String, CatalogGlassTransparency.kinds.contains(kind),
+                  let value = CatalogGlassTransparency.percent(payload["value"]) else { return }
+            UserDefaults.standard.set(value, forKey: CatalogGlassTransparency.preferenceKey(for: kind))
+            return
+        }
         if payload["action"] as? String == "style", payload["kind"] as? String == "panel",
            let value = payload["value"] as? String {
             setCatalogPanelColor(value)
             return
         }
         if payload["action"] as? String == "style", let kind = payload["kind"] as? String,
-           ["search", "selection", "table", "border"].contains(kind), let value = payload["value"] as? String,
+           ["search", "selection", "table", "border", "option"].contains(kind), let value = payload["value"] as? String,
            CatalogPanelColor.supports(value) {
             UserDefaults.standard.set(value, forKey: "iTool.fields." + kind)
             return

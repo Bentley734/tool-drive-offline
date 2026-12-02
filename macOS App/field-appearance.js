@@ -5,8 +5,19 @@
   if(!windows)choices.push(['clear-glass','Clear Liquid Glass']);
   const allowed=new Set(choices.map(x=>x[0]));
   const picks=Object.create(null);
+  const glassTransparency=Object.create(null);
   const group=document.getElementById('settings-source-controls');
-  for(const [kind,label] of [['search','Search fields'],['selection','Drop-down boxes'],['table','Table background'],['panel','Panel color'],['border','Option border color']]){
+  const controls=[
+    ['search','Search fields',100], ['selection','Drop-down boxes',100],
+    ['table','Table background',42], ['panel','Panel color',74],
+    ['border','Option border color',57], ['option','Option background color',76]
+  ];
+  const isTransparency=value=>Number.isInteger(value)&&value>=0&&value<=100;
+  function applyTransparency(kind, value) {
+    glassTransparency[kind]=value;
+    root.style.setProperty('--'+kind+'-glass-transparency',String(value/100));
+  }
+  for(const [kind,label,defaultTransparency] of controls){
     const wrap=document.createElement('div');wrap.className='theme-picker';
     const caption=document.createElement('label');caption.htmlFor=kind+'-appearance';caption.textContent=label;
     const picker=document.createElement('select');picker.id=caption.htmlFor;
@@ -15,6 +26,10 @@
     const saved=windows?.preferences[kind+'Style'] ?? host?.[kind+'Style'];
     const value=allowed.has(saved)?saved:'theme';
     root.dataset[kind+'Style']=value;picker.value=value;
+    if(!windows){
+      const transparency=host?.glassTransparency?.[kind];
+      applyTransparency(kind,isTransparency(transparency)?transparency:defaultTransparency);
+    }
     picker.addEventListener('change',()=>window.setFieldAppearance(kind,picker.value));
   }
   window.setFieldAppearance=(kind,value)=>{
@@ -23,6 +38,17 @@
     if(windows)windows.remember({[kind+'Style']:value});
     else host?.fieldAppearance?.({action:'style',kind,value});
     document.dispatchEvent(new Event('fieldappearancechange'));schedule();
+  };
+  window.fieldGlassTransparency=kind=>glassTransparency[kind];
+  window.setFieldGlassTransparency=(kind,value,persist=false)=>{
+    if(glassTransparency[kind]===undefined||!isTransparency(value))return false;
+    if(glassTransparency[kind]!==value){
+      applyTransparency(kind,value);
+      document.dispatchEvent(new Event('fieldglasstransparencychange'));
+      if(kind==='search'||kind==='selection')schedule();
+    }
+    if(persist===true)host?.fieldAppearance?.({action:'transparency',kind,value});
+    return true;
   };
   const surfaces = [...document.querySelectorAll('.topbar, #mac-player, #mac-tracklist-panel, #mac-eq-panel, #mac-visualizer')];
   const animatedLayout = [...surfaces, ...document.querySelectorAll('main')];
@@ -77,7 +103,7 @@
       if(!wasNative&&!element.disabled&&document.activeElement===element)focusAfterLayout=id;
       budget+=size;
       rows.push({id,kind,x:rect.x,y:rect.y,width:rect.width,height:rect.height,value:element.value,disabled:element.disabled,label:label.trim(),placeholder:element.placeholder||'',
-        options});
+        transparency:glassTransparency[kind],options});
     }
     const payload=JSON.stringify({action:'layout',fields:rows});
     if(payload!==lastLayout){lastLayout=payload;host?.fieldAppearance?.(JSON.parse(payload));}
