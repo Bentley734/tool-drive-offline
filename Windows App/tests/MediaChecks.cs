@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -33,7 +36,7 @@ namespace ToolDriveOffline
                                                     144, 0,  16, 20, 6, 100, 19, 11, 0, 0, 0,   0 };
         static Dictionary<string, object> Body(object o)
         {
-            return json.Deserialize<Dictionary<string, object>>(json.Serialize(o));
+            lock (json) return json.Deserialize<Dictionary<string, object>>(json.Serialize(o));
         }
         static void Check(bool b, string what)
         {
@@ -41,12 +44,49 @@ namespace ToolDriveOffline
                 throw new Exception(what);
             Console.WriteLine("PASS " + what);
         }
+        static byte[] CoverImage(ImageFormat format)
+        {
+            using (var image = new Bitmap(600, 300))
+            using (var graphics = Graphics.FromImage(image))
+            using (var bytes = new MemoryStream())
+            {
+                graphics.Clear(Color.DarkGoldenrod);
+                image.Save(bytes, format);
+                return bytes.ToArray();
+            }
+        }
         sealed class Fixture : HttpMessageHandler
         {
             public bool failAudio, breakTransfer, offline, repeatStudioPage, badStudioTrack;
             public byte[] publicSample;
             public string publicListing;
             public int resources, partRequests;
+            public int coverRequests;
+            public string coverMode;
+            public TaskCompletionSource<bool> coverGate, scanGate;
+            static readonly byte[] coverPng = CoverImage(ImageFormat.Png);
+            static async Task<HttpResponseMessage> WaitForResponse(TaskCompletionSource<bool> gate, CancellationToken token,
+                                                                  HttpResponseMessage response)
+            {
+                using (token.Register(() => gate.TrySetCanceled()))
+                {
+                    try { await gate.Task; token.ThrowIfCancellationRequested(); return response; }
+                    catch { response.Dispose(); throw; }
+                }
+            }
+            HttpResponseMessage CoverResponse()
+            {
+                if (coverMode == "redirect")
+                {
+                    var redirect = new HttpResponseMessage(HttpStatusCode.Redirect);
+                    redirect.Headers.Location = new Uri("https://invalid.example/private-cover");
+                    return redirect;
+                }
+                var content = new ByteArrayContent(coverMode == "malformed" ? new byte[12] : coverPng);
+                content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+                if (coverMode == "oversize") content.Headers.ContentLength = 7 * 1024 * 1024;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+            }
             static HttpResponseMessage Json(object o)
             {
                 return new HttpResponseMessage(HttpStatusCode.OK) {
@@ -99,17 +139,28 @@ namespace ToolDriveOffline
                     else if (path == "/library/sections/2/all")
                     {
                         var albums = new[] {
-                            new { type = "album", ratingKey = "101", parentTitle = "TOOL", title = "Ænima (pbthal)", librarySectionID = "2" },
-                            new { type = "album", ratingKey = "102", parentTitle = "Tool", title = "Ænima [CD]", librarySectionID = "2" },
-                            new { type = "album", ratingKey = "103", parentTitle = "TOOL", title = "Salival (HDCD)", librarySectionID = "2" },
-                            new { type = "album", ratingKey = "104", parentTitle = "TOOL", title = "Mystery HDCD", librarySectionID = "2" },
-                            new { type = "album", ratingKey = "105", parentTitle = "TOOL", title = "Opiate²", librarySectionID = "2" },
-                            new { type = "album", ratingKey = "106", parentTitle = "Other artist", title = "Lateralus", librarySectionID = "2" },
-                            new { type = "album", ratingKey = "107", parentTitle = "TOOL", title = "Opiate", librarySectionID = "2" }
+                            new { type = "album", ratingKey = "101", parentTitle = "TOOL", title = "Ænima (pbthal)", librarySectionID = "2", thumb = "/library/metadata/101/thumb/1234" },
+                            new { type = "album", ratingKey = "102", parentTitle = "Tool", title = "Ænima [CD]", librarySectionID = "2", thumb = "/library/metadata/102/thumb" },
+                            new { type = "album", ratingKey = "103", parentTitle = "TOOL", title = "Salival (HDCD)", librarySectionID = "2", thumb = "/library/metadata/102/thumb" },
+                            new { type = "album", ratingKey = "104", parentTitle = "TOOL", title = "Mystery HDCD", librarySectionID = "2", thumb = "https://invalid.example/cover" },
+                            new { type = "album", ratingKey = "105", parentTitle = "TOOL", title = "Opiate²", librarySectionID = "2", thumb = "" },
+                            new { type = "album", ratingKey = "106", parentTitle = "Other artist", title = "Lateralus", librarySectionID = "2", thumb = "/library/metadata/106/thumb" },
+                            new { type = "album", ratingKey = "107", parentTitle = "TOOL", title = "Opiate", librarySectionID = "2", thumb = "/library/metadata/107/thumb" }
                         };
                         bool second = uri.Query.Contains("Start=6");
                         res = Json(new { MediaContainer = new { totalSize = 7, offset = second ? 6 : 0,
                             Metadata = second && !repeatStudioPage ? albums.Skip(6).ToArray() : albums.Take(6).ToArray() } });
+                        var gate = scanGate;
+                        if (gate != null && !second) return WaitForResponse(gate, token, res);
+                    }
+                    else if (path == "/library/metadata/101/thumb/1234" || path == "/library/metadata/102/thumb" || path == "/library/metadata/107/thumb")
+                    {
+                        Check(uri.Scheme == "https" && uri.Query == "" && req.Headers.Accept.Any(accept => accept.MediaType == "image/jpeg"),
+                              "Plex cover uses a scoped native HTTPS request");
+                        Interlocked.Increment(ref coverRequests);
+                        var gate = coverGate;
+                        res = CoverResponse();
+                        if (gate != null) return WaitForResponse(gate, token, res);
                     }
                     else if (path == "/library/metadata/102/children")
                         res = Json(new { MediaContainer = new { totalSize = 2, Metadata = new[] {
@@ -189,15 +240,97 @@ namespace ToolDriveOffline
                 return Task.FromResult(res);
             }
         }
+        static async Task CheckStudioCovers(Func<string, object, Task> send, Fixture handler,
+            ConcurrentDictionary<string, Dictionary<string, object>> output, ConcurrentDictionary<string, string> replies)
+        {
+            Func<string, string, Task> request = (edition, id) => send("plex", new { action = "studioCover", editionId = edition, requestId = id });
+            Func<long> revision = () => Convert.ToInt64(output["macStudioState"]["coverRevision"]);
+            const string prefix = "data:image/jpeg;base64,";
+
+            Check(WindowsMediaService.StudioCoverPath("101", "/library/metadata/101/thumb/12") != null &&
+                  WindowsMediaService.StudioCoverPath("101", "/library/metadata/101/thumb?token=secret") == null &&
+                  WindowsMediaService.StudioCoverPath("101", "/library/metadata/101/thumb/%31") == null &&
+                  WindowsMediaService.StudioCoverPath("101", "/library/metadata/101/thumb/../102") == null,
+                  "Cover paths are exact edition metadata paths with an optional numeric revision");
+            var oversizedDimensions = CoverImage(ImageFormat.Png);
+            oversizedDimensions[18] = 0x20; oversizedDimensions[19] = 0;
+            Check(WindowsMediaService.NormalizeStudioCover(oversizedDimensions) == "" &&
+                  WindowsMediaService.NormalizeStudioCover(CoverImage(ImageFormat.Jpeg)).StartsWith(prefix, StringComparison.Ordinal),
+                  "Decoder rejects oversized PNG dimensions and supports JPEG input");
+
+            var editions = ((System.Collections.IList)output["macStudioState"]["editions"]).Cast<object>()
+                .Select(x => (Dictionary<string, object>)x).ToArray();
+            Check(editions.Where(a => (bool)a["hasCover"]).Select(a => (string)a["id"]).SequenceEqual(new[] { "101", "102", "107" }) &&
+                  editions.All(a => !a.ContainsKey("thumb")), "Cover availability excludes foreign paths and never exposes thumbs");
+            long initialRevision = revision();
+            string playback = json.Serialize(output["windowsMediaReply"]);
+            await send("plex", new { action = "studioCover", editionId = "101", requestId = "1", request = 9999 });
+            string image = replies["1"];
+            Check(image.StartsWith(prefix, StringComparison.Ordinal) && image.Length < 350000 &&
+                  json.Serialize(output["windowsMediaReply"]) == playback,
+                  "Studio cover returns only bounded JPEG data and leaves playback state alone");
+            using (var jpg = new MemoryStream(Convert.FromBase64String(image.Substring(prefix.Length))))
+            using (var decoded = Image.FromStream(jpg))
+                Check(decoded.Width == 384 && decoded.Height == 192, "Studio cover keeps aspect ratio within 384 pixels");
+
+            foreach (var id in new[] { "103", "104", "105", "106", "999" })
+            {
+                await request(id, id);
+                Check(replies[id] == "", "No image fetch for unverified cover or edition " + id);
+            }
+            await request("101", "1234567890123");
+            Check(handler.coverRequests == 1 && !replies.ContainsKey("1234567890123"), "Cover request IDs must be decimal strings of at most 12 characters");
+            foreach (var mode in new[] { "redirect", "malformed", "oversize" })
+            {
+                handler.coverMode = mode;
+                string id = (handler.coverRequests + 200).ToString();
+                await request("102", id);
+                Check(replies[id] == "", "Cover request safely handles " + mode);
+            }
+            handler.coverMode = null;
+
+            var scan = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            handler.scanGate = scan;
+            var refresh = send("plex", new { action = "studioRefresh" });
+            Check((bool)output["macStudioState"]["busy"], "Fixture holds the metadata scan in progress");
+            await request("102", "3");
+            Check(replies["3"].StartsWith(prefix, StringComparison.Ordinal), "Cover can load during an independent metadata scan");
+            scan.SetResult(true);
+            await refresh;
+            handler.scanGate = null;
+            Check(revision() > initialRevision, "Completing a scan advances its cover revision");
+
+            int before = handler.coverRequests;
+            handler.coverGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var first = request("101", "4");
+            var second = request("102", "5");
+            var third = request("107", "6");
+            Check(handler.coverRequests == before + 2, "Only two cover fetches are active");
+            initialRevision = revision();
+            await send("plex", new { action = "studioLibrary", libraryId = "1" });
+            await Task.WhenAll(first, second, third);
+            handler.coverGate = null;
+            Check(revision() > initialRevision && replies["4"] == "" && replies["5"] == "" && replies["6"] == "",
+                  "Changing studio libraries cancels active and waiting covers and discards their images");
+            await request("101", "7");
+            Check(replies["7"] == "", "A previously loaded edition cannot fetch covers in another library");
+            await send("plex", new { action = "studioLibrary", libraryId = "2" });
+            await send("plex", new { action = "studioRefresh" });
+        }
+
         static async Task Run(string root)
         {
-            var output = new Dictionary<string, Dictionary<string, object>>();
+            var output = new ConcurrentDictionary<string, Dictionary<string, object>>();
+            var replies = new ConcurrentDictionary<string, string>();
             Action<string, object> emit = (name, data) =>
             {
-                var raw = json.Serialize(data);
+                string raw;
+                lock (json) raw = json.Serialize(data);
                 Check(!raw.Contains("private-") && !raw.Contains("fixture.plex.direct"),
                       "UI receives only safe state: " + name);
-                output[name] = Body(data);
+                var fields = Body(data);
+                if (name == "itoolStudioCoverState") replies[(string)fields["requestId"]] = (string)fields["image"];
+                output[name] = fields;
             };
             var handler = new Fixture();
             var service = new WindowsMediaService(root, () => Catalog, emit, handler);
@@ -309,6 +442,7 @@ namespace ToolDriveOffline
             await send("plex", new { action = "studioRefresh" });
             Check(albums().Count == 6 && albums().Any(a => (string)a["canonical"] == "Salival") && !albums().Any(a => (string)a["id"] == "106"), "Paginated TOOL albums include Salival and exclude other artists");
             Check(scanComplete(), "Successful scan marks the studio library scanned");
+            await CheckStudioCovers(send, handler, output, replies);
             await send("plex", new { action = "studioLibrary", libraryId = "2" });
             await send("plex", new { action = "studioServer", serverId = "fixture" });
             Check(albums().Count == 6 && scanComplete(), "Reselecting the same studio library and server preserves its scan");

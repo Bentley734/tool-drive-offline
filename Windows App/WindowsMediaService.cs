@@ -334,8 +334,8 @@ namespace ToolDriveOffline
         {
             if (disposed)
                 return;
-            long request = Num(body, "request");
             string action = Str(body, "action");
+            long request = channel == "plex" && action == "studioCover" ? 0 : Num(body, "request");
             if (request != 0)
                 latestRequest = request;
             try

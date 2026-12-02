@@ -1278,6 +1278,11 @@ struct StudioEdition: Identifiable {
     let artist: String
     let albumArtist: String
     let originalMetadata: [String: Any]
+
+    var coverPath: String? {
+        guard let thumb = originalMetadata["thumb"] as? String else { return nil }
+        return PlexParser.studioCoverPath(thumb, editionID: id)
+    }
 }
 
 struct StudioTrackMetadata {
@@ -1368,6 +1373,18 @@ enum StudioDiscography {
 }
 
 extension PlexParser {
+    static func studioCoverPath(_ thumb: String, editionID: String) -> String? {
+        func validID(_ value: String) -> Bool {
+            (1...20).contains(value.utf8.count) && value.utf8.allSatisfy { (48...57).contains($0) }
+        }
+        guard validID(editionID) else { return nil }
+        let path = "/library/metadata/" + editionID + "/thumb"
+        if thumb == path { return path }
+        guard thumb.utf8.count <= path.utf8.count + 21, thumb.hasPrefix(path + "/") else { return nil }
+        let revision = String(thumb.dropFirst(path.count + 1))
+        return validID(revision) ? thumb : nil
+    }
+
     static func studioEditions(_ data: Data, sectionID: String) throws -> [StudioEdition] {
         var seen = Set<String>()
         return try metadataRows(data, sectionID: sectionID).compactMap { row in
@@ -1435,6 +1452,21 @@ extension PlexParser {
 }
 
 extension PlexService {
+    func studioCover(edition: StudioEdition, serverID: String, libraryID: String, operation: PlexRequestOperation) throws -> Data {
+        guard let path = edition.coverPath else { throw PlexServiceError("The Plex album cover is unavailable.") }
+        lock.lock()
+        let record = selectedID == serverID && selectedLibraryID == libraryID ? records[serverID] : nil
+        let working = workingConnection
+        lock.unlock()
+        guard let record = record,
+              let base = (record.connections.first { $0.url == working } ?? record.connections.first)?.url else {
+            throw PlexServiceError("The Plex album cover is unavailable.")
+        }
+        var request = try serverRequest(base: base, path: path, query: [], token: record.token)
+        request.setValue("image/*", forHTTPHeaderField: "Accept")
+        return try operation.fetch(request, limit: 8 * 1024 * 1024, timeout: 8)
+    }
+
     func studioAlbums(completion: @escaping (Result<[StudioEdition], Error>) -> Void) {
         cancelCurrentRequest()
         let record: PlexServerRecord

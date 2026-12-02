@@ -36,9 +36,23 @@ function(phase) {
     id('studio-tab').dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true,bubbles:true,cancelable:true}));
     expect(document.activeElement === id('studio-query'), 'Studio Albums search shortcut');
     id('studio-query').value = 'Salival'; id('studio-query').dispatchEvent(new Event('input'));
-    window.macStudioState({connected:true,scanComplete:true,editions:[{id:'1',originalTitle:'Salival (HDCD)',canonical:'Salival',preferred:true},{id:'2',originalTitle:'Ænima (pbthal)',canonical:'Ænima',preferred:true}]});
+    const mediaSend = window.windowsMedia.send;
+    const coverRequests = [];
+    window.windowsMedia.send = (channel, body) => {
+      if (channel === 'plex' && body.action === 'studioCover') coverRequests.push(body);
+      else mediaSend(channel, body);
+    };
+    window.macStudioState({connected:true,scanComplete:true,serverId:'fixture',libraryId:'7',coverRevision:1,
+      editions:[{id:'1',originalTitle:'Salival (HDCD)',canonical:'Salival',preferred:true,hasCover:true},
+        {id:'2',originalTitle:'Ænima (pbthal)',canonical:'Ænima',preferred:true,hasCover:true}]});
     const albums = [...id('studio-albums').querySelectorAll('[data-studio-album]:not([hidden])')];
     expect(albums.length === 1 && albums[0].textContent.includes('Salival'), 'Studio Albums title filtering');
+    expect(coverRequests.length === 1 && coverRequests[0].editionId === '1', 'Cover request respects the visible release');
+    const picture = document.createElement('canvas'); picture.width = picture.height = 16;
+    picture.getContext('2d').fillRect(0,0,16,16);
+    window.itoolStudioCoverState({...coverRequests[0],image:picture.toDataURL('image/jpeg')});
+    expect(albums[0].querySelector('.studio-cover-preview img')?.src.startsWith('data:image/jpeg;base64,'), 'Plex cover displayed in the album card');
+    window.windowsMedia.send = mediaSend;
     expect(!id('studio-absent-control').hidden, 'Completed studio scan offers absence report');
     id('show-appearance').click();
     expect(!id('settings-panel').hidden && id('archive-panel').hidden && id('settings-tab').getAttribute('aria-selected') === 'true', 'Settings page');

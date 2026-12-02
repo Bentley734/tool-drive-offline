@@ -62,7 +62,7 @@ node "$ROOT/tests/song-explorer-ui.test.cjs"
 
 xcrun swiftc "$ROOT/macOS App/Updates.swift" "$ROOT/macOS App/LiveMedia.swift" \
   "$ROOT/macOS App/PlexService.swift" "$ROOT/Shared/StudioOffline.swift" "$ROOT/macOS App/StudioOfflineLibrary.swift" "$ROOT/macOS App/DesktopStudio.swift" \
-  "$ROOT/macOS App/tests/test-desktop-studio.swift" -parse-as-library \
+  "$ROOT/Shared/StudioArtwork.swift" "$ROOT/macOS App/tests/test-desktop-studio.swift" -parse-as-library \
   -module-cache-path "$ROOT/macOS App/dist/compiler-cache" -framework Security -o "$SCRATCH/desktop-studio-checks"
 "$SCRATCH/desktop-studio-checks"
 

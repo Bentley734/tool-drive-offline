@@ -46,7 +46,14 @@
 }
 .studio-card {display:grid;gap:10px;background:var(--raised);height:100%;padding:14px}
 .studio-card[data-studio-absent] {border-style:dashed;background:var(--panel)}
+.studio-card-heading {display:grid;grid-template-columns:minmax(76px,120px) minmax(0,1fr);align-items:center;gap:12px}
 .studio-card-title {display:grid;gap:3px}
+.studio-cover-preview {
+  width:100%; aspect-ratio:1; overflow:hidden; border-radius:7px;
+  border:1px solid var(--line); background:var(--bg);
+}
+.studio-cover-preview img {display:block;width:100%;height:100%;object-fit:contain}
+.studio-card [data-artwork-controls] .studio-actions {margin-top:5px}
 .studio-page button {white-space:normal}
 .studio-page summary {cursor:pointer;font-weight:600}
 .studio-edition,.studio-match {
@@ -64,8 +71,7 @@
 #studio-tracks {margin-top:12px}
 #studio-tracks li {align-items:center}
 #studio-tracks button {margin-inline-start:auto;flex:none}
-.studio-page [data-artwork-ref]:empty,.studio-page p[role="status"]:empty {display:none}
-.studio-cover {float:inline-start;width:72px;height:72px;object-fit:contain;margin:0 10px 6px 0;border-radius:6px}
+.studio-page [data-artwork-controls]:empty,.studio-page p[role="status"]:empty {display:none}
 .studio-storage {margin-top:10px}
 #studio-offline-progress {display:block;width:min(400px,100%);margin-block:8px;accent-color:var(--amber)}
 @media(max-width:900px) {

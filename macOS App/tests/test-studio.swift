@@ -37,6 +37,16 @@ struct StudioChecks {
         check(editions.map(\.id) == ["1", "2", "5"], "Exact TOOL artist/album artist and section filtering")
         check(editions[0].originalTitle == "Ænima (pbthal)", "Original title")
         check(editions[0].originalMetadata["ratingKey"] as? String == "1", "Original metadata")
+        let thumb = "/library/metadata/1/thumb"
+        check(PlexParser.studioCoverPath(thumb, editionID: "1") == thumb, "Unversioned Plex thumbnail path")
+        check(PlexParser.studioCoverPath(thumb + "/1731253000", editionID: "1") == thumb + "/1731253000",
+              "Versioned Plex thumbnail path")
+        for invalid in ["/library/metadata/2/thumb", "https://fixture.plex.direct" + thumb, "//fixture.plex.direct" + thumb,
+                        thumb + "?X-Plex-Token=fixture", thumb + "#fragment", thumb + "/..",
+                        thumb + "/%31", thumb + "/١", thumb + "/", thumb + "/1/2", thumb + "/123456789012345678901"] {
+            check(PlexParser.studioCoverPath(invalid, editionID: "1") == nil, "Reject noncanonical Plex cover path")
+        }
+        check(PlexParser.studioCoverPath("/library/metadata/١/thumb", editionID: "١") == nil, "Plex cover IDs are ASCII decimal")
         let foreign = try PlexParser.studioEditions(data(rows, section: "8"), sectionID: "7")
         check(foreign.isEmpty, "Container section")
         let edition = editions[0]

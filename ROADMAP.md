@@ -1,4 +1,4 @@
-# iTool 3.0.6 roadmap
+# iTool 3.0.7 roadmap
 
 The checklist includes released and in-development work. Preserve existing
 icons, alternate icon choices, selected icon, identities, credentials and user files.
@@ -50,8 +50,8 @@ See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility r
   iPhone/iPad, plus saved studio albums on Mac/iPhone/iPad.
 - [x] Mac and iPhone/iPad local canonical cover choices, shared across editions and saved
   albums within the same studio server/library, with provenance and explicit removal.
-- [ ] Extend artwork to Windows, fetch Plex covers, add edition-specific choices
-  and add broader artwork management controls.
+- [x] Display bounded Plex album artwork on Studio Albums cards on Mac and Windows.
+- [ ] Add local cover imports on Windows, edition-specific choices, and broader artwork management.
 - [x] Explicit song spelling aliases shared by desktop/native discovery, alias search,
   original-spelling disclosure and per-show count/recommendation deduplication.
 - [ ] Manually reviewed studio/live associations and user-managed song aliases.

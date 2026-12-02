@@ -71,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             self.evaluateCallback("macStudioState", value)
             self.studioArtwork.sync(self.studioController.artworkTargets())
         }
+        controller.publishCover = { [weak self] cover in self?.evaluateCallback("itoolStudioCoverState", cover) }
         controller.play = { [weak self] match, index in
             guard let self = self else { return }
             self.playPlexMatch(match, context: "TOOL Albums · " + match.collection, startTrack: index)
@@ -337,7 +338,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     }
     func evaluateCallback(_ name: String, _ value: Any) {
         guard ["macLiveLinks", "macPlayerState", "macLibraryState", "macDownloadState", "macPlexState",
-               "macVisualizerLevels", "macVisualizerWindowState", "macEqualizerState", "macStudioState"].contains(name) else { return }
+               "macVisualizerLevels", "macVisualizerWindowState", "macEqualizerState", "macStudioState", "itoolStudioCoverState"].contains(name) else { return }
         web?.evaluateJavaScript("window.\(name)?.(\(javascriptJSON(value)))", completionHandler: nil)
     }
     func configurePlayerCallbacks() {
