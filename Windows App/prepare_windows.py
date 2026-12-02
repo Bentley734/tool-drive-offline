@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 import re
 import shutil
-import struct
 
 
 def replace_once(page, original, replacement):
@@ -19,15 +18,8 @@ def package_icons(source: Path, output: Path):
         icon_id = choice['id']
         if not re.fullmatch(r'[a-z0-9-]{1,40}', icon_id):
             raise ValueError(f'Invalid app icon ID: {icon_id}')
-        icon = icons / (icon_id + '.ico')
-        if icon.exists():
-            continue
-        png = (output / 'AppIcons' / (icon_id + '.png')).read_bytes()
-        if png[:8] != b'\x89PNG\r\n\x1a\n' or struct.unpack_from('>II', png, 16) != (256, 256):
-            raise ValueError(f'Expected 256 × 256 PNG for app icon {icon_id}')
-        # An ICO directory uses zero to represent a 256-pixel dimension.
-        directory = struct.pack('<HHHBBBBHHII', 0, 1, 1, 0, 0, 0, 0, 1, 32, len(png), 22)
-        icon.write_bytes(directory + png)
+        if not (icons / (icon_id + '.ico')).is_file():
+            raise ValueError(f'Missing Windows app icon: {icon_id}')
 
 
 def render_windows(page, source: Path, output: Path):

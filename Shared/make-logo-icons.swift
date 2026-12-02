@@ -1,4 +1,4 @@
-// From the repository root: xcrun swift Shared/make-logo-icons.swift [output-directory]
+// From the repository root: xcrun swift Shared/make-logo-icons.swift [png-directory [ico-directory]]
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -58,15 +58,92 @@ private func render(_ mark: CGImage) throws -> CGImage {
     return image
 }
 
+private extension Data {
+    mutating func appendLittleEndian<T: FixedWidthInteger>(_ value: T) {
+        var encoded = value.littleEndian
+        Swift.withUnsafeBytes(of: &encoded) { append(contentsOf: $0) }
+    }
+}
+
+private func windowsBitmap(_ image: CGImage, size: Int) throws -> Data {
+    let stride = size * 4
+    var pixels = [UInt8](repeating: 0, count: stride * size)
+    try pixels.withUnsafeMutableBytes { bytes in
+        let layout = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+        guard let canvas = CGContext(data: bytes.baseAddress, width: size, height: size, bitsPerComponent: 8,
+                                     bytesPerRow: stride, space: space, bitmapInfo: layout) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        canvas.interpolationQuality = .high
+        canvas.draw(image, in: CGRect(x: 0, y: 0, width: size, height: size))
+    }
+    // ICO DIBs store bottom-up BGRA rows and a DWORD-aligned one-bit transparency mask.
+    let maskStride = ((size + 31) / 32) * 4
+    var bitmap = Data()
+    var mask = [UInt8](repeating: 0, count: maskStride * size)
+    bitmap.appendLittleEndian(UInt32(40))
+    bitmap.appendLittleEndian(Int32(size))
+    bitmap.appendLittleEndian(Int32(size * 2))
+    bitmap.appendLittleEndian(UInt16(1))
+    bitmap.appendLittleEndian(UInt16(32))
+    bitmap.appendLittleEndian(UInt32(0))
+    bitmap.appendLittleEndian(UInt32(pixels.count))
+    bitmap.append(Data(repeating: 0, count: 16))
+    for row in 0..<size {
+        for column in 0..<size {
+            let pixel = (size - 1 - row) * stride + column * 4
+            let alpha = Int(pixels[pixel + 3])
+            if alpha == 0 {
+                bitmap.append(contentsOf: [0, 0, 0, 0])
+                mask[row * maskStride + column / 8] |= UInt8(0x80 >> (column % 8))
+            } else {
+                for component in 0..<3 {
+                    let straight = (Int(pixels[pixel + component]) * 255 + alpha / 2) / alpha
+                    bitmap.append(UInt8(clamping: straight))
+                }
+                bitmap.append(UInt8(alpha))
+            }
+        }
+    }
+    bitmap.append(contentsOf: mask)
+    return bitmap
+}
+
+private func windowsIcon(_ image: CGImage, png: Data) throws -> Data {
+    // Native System.Drawing uses an exact 32px DIB. The additional frames
+    // preserve artwork at higher DPI and in the Settings previews.
+    let frames = [(32, try windowsBitmap(image, size: 32)), (48, try windowsBitmap(image, size: 48)), (side, png)]
+    var icon = Data()
+    icon.appendLittleEndian(UInt16(0))
+    icon.appendLittleEndian(UInt16(1))
+    icon.appendLittleEndian(UInt16(frames.count))
+    var offset = 6 + frames.count * 16
+    for (size, data) in frames {
+        let dimension = UInt8(truncatingIfNeeded: size)
+        icon.append(contentsOf: [dimension, dimension, 0, 0])
+        icon.appendLittleEndian(UInt16(1))
+        icon.appendLittleEndian(UInt16(32))
+        icon.appendLittleEndian(UInt32(data.count))
+        icon.appendLittleEndian(UInt32(offset))
+        offset += data.count
+    }
+    for (_, data) in frames { icon.append(data) }
+    return icon
+}
+
 private let files = FileManager.default
 private let root = URL(fileURLWithPath: files.currentDirectoryPath, isDirectory: true)
 private let artwork = root.appendingPathComponent("iOS App/Resources/ThemeArt", isDirectory: true)
-private let output = CommandLine.arguments.dropFirst().first.map { URL(fileURLWithPath: $0, isDirectory: true) }
+private let paths = Array(CommandLine.arguments.dropFirst())
+private let output = paths.first.map { URL(fileURLWithPath: $0, isDirectory: true) }
     ?? root.appendingPathComponent("Shared/AppIcons", isDirectory: true)
+private let windows = paths.dropFirst().first.map { URL(fileURLWithPath: $0, isDirectory: true) }
+    ?? (paths.isEmpty ? root.appendingPathComponent("Windows App/Icons", isDirectory: true) : nil)
 private let logos = try JSONDecoder().decode([Logo].self, from: Data(contentsOf: artwork.appendingPathComponent("catalog-logos.json")))
 private let existingIcons: Set = ["multicolor", "classic", "2006"]
 
 try files.createDirectory(at: output, withIntermediateDirectories: true)
+if let windows { try files.createDirectory(at: windows, withIntermediateDirectories: true) }
 for logo in logos where !existingIcons.contains(logo.id) {
     let original = artwork.appendingPathComponent("Logos/logo-\(logo.id).png")
     let target = output.appendingPathComponent(logo.id + ".png")
@@ -75,6 +152,10 @@ for logo in logos where !existingIcons.contains(logo.id) {
           let destination = CGImageDestinationCreateWithURL(target as CFURL, UTType.png.identifier as CFString, 1, nil) else {
         throw CocoaError(.fileReadCorruptFile)
     }
-    CGImageDestinationAddImage(destination, try render(mark), nil)
+    let image = try render(mark)
+    CGImageDestinationAddImage(destination, image, nil)
     guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
+    if let windows {
+        try windowsIcon(image, png: Data(contentsOf: target)).write(to: windows.appendingPathComponent(logo.id + ".ico"))
+    }
 }
