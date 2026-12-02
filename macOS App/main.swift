@@ -1272,23 +1272,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           return 'Catalog tabs, Discovery, search, table appearance, save, details, year filters and random show passed';
         })()
         """) { result, error in
+            if let error {
+                self.finish(false, String(describing: (error as NSError).userInfo))
+                return
+            }
             self.web.evaluateJavaScript("""
-              window.__fieldTestRestore={style:document.documentElement.dataset.searchStyle,bridge:window.toolMac.fieldAppearance};
-              window.toolMac.fieldAppearance=value=>{if(value.action!=='style')window.__fieldTestRestore.bridge(value);};
-              document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
-              document.getElementById('search').scrollIntoView({block:'center'});
-              window.setFieldAppearance('search','clear-glass');
-            """, completionHandler: nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                var overlayOK = true
-                if #available(macOS 26.0, *), !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
-                   !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
-                    overlayOK = self.clearFieldView?.subviews.contains(where: { ($0 as? NSGlassEffectView)?.style == .clear }) == true
+              (() => {
+                window.__fieldTestRestore={style:document.documentElement.dataset.searchStyle,bridge:window.toolMac.fieldAppearance};
+                window.toolMac.fieldAppearance=value=>{if(value.action!=='style')window.__fieldTestRestore.bridge(value);};
+                document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
+                const search=document.getElementById('search');
+                search.scrollIntoView({block:'center'});
+                window.setFieldAppearance('search','clear-glass');
+                window.refreshFieldAppearance(true);
+                return search.classList.contains('native-clear-field') ? search.dataset.nativeField : null;
+              })()
+            """) { fieldID, fieldError in
+                if let fieldError {
+                    self.finish(false, String(describing: (fieldError as NSError).userInfo))
+                    return
                 }
-                self.web.evaluateJavaScript("window.setFieldAppearance('search',window.__fieldTestRestore.style); window.toolMac.fieldAppearance=window.__fieldTestRestore.bridge;", completionHandler: nil)
-                let persisted = (try? Data(contentsOf: self.savedURL)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String] }
-                let success = nativeSettingsOK && nativeFieldsOK && overlayOK && error == nil && persisted?.isEmpty == false
-                self.finish(success, !nativeSettingsOK ? "Native Settings menu shortcut missing" : !nativeFieldsOK ? "Native clear control fixture failed" : !overlayOK ? "Native clear search overlay missing" : error.map { String(describing: ($0 as NSError).userInfo) } ?? String(describing: result))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    var overlayOK = true
+                    if #available(macOS 26.0, *), !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
+                       !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
+                        overlayOK = (fieldID as? String).map { id in
+                            self.clearFieldView?.subviews.contains { view in
+                                guard let box = view as? NSGlassEffectView, box.style == .clear else { return false }
+                                return box.contentView?.subviews.contains { control in
+                                    (control as? NSSearchField)?.identifier?.rawValue == id
+                                } == true
+                            } == true
+                        } ?? false
+                    }
+                    self.web.evaluateJavaScript("window.setFieldAppearance('search',window.__fieldTestRestore.style); window.toolMac.fieldAppearance=window.__fieldTestRestore.bridge;", completionHandler: nil)
+                    let persisted = (try? Data(contentsOf: self.savedURL)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String] }
+                    let success = nativeSettingsOK && nativeFieldsOK && overlayOK && persisted?.isEmpty == false
+                    self.finish(success, !nativeSettingsOK ? "Native Settings menu shortcut missing" : !nativeFieldsOK ? "Native clear control fixture failed" : !overlayOK ? "Native clear search overlay missing" : persisted?.isEmpty != false ? "Saved show fixture was not persisted" : String(describing: result))
+                }
             }
         }
     }

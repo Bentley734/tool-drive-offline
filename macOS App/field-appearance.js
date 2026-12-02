@@ -89,5 +89,12 @@
     for(const element of animatedLayout)geometryObserver.observe(element);
     document.addEventListener('transitionrun',event=>{if(animatedLayout.includes(event.target))schedule();});
   }
-  window.refreshFieldAppearance=schedule;schedule();
+  window.refreshFieldAppearance=immediate=>{
+    if(immediate===true){
+      // An occluded WebKit window does not run animation frames during a smoke test.
+      lastLayout='';
+      layout();
+    }else schedule();
+  };
+  schedule();
 })();
