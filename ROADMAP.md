@@ -1,6 +1,6 @@
-# iTool 3.0.4 roadmap
+# iTool 3.0.5 roadmap
 
-The 3.0.4 release ships the completed increments below; unchecked work remains planned. Preserve existing
+The 3.0.5 release ships the completed increments below. Preserve existing
 icons, alternate icon choices, selected icon, identities, credentials and user files.
 See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility rules.
 
@@ -20,6 +20,10 @@ See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility r
 
 - [x] Independent saved search/drop-down color choices, with native clear Liquid
   Glass on supported Apple systems, accessibility fallbacks and clickable logo cycling.
+- [x] Dedicated desktop Discover and Settings tabs, with previews for 22 app icons,
+  independent header and hero logo choices, wallpapers, and archive table colors.
+- [x] Vertically centered native Mac search text and correct field layering while
+  scrolling behind Now Playing, the tracklist, and sticky headers.
 
 ## Next validated increments
 

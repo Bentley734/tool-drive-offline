@@ -18,23 +18,25 @@ toolbar above the archive. The earlier interface uses frosted surfaces and
 the same concert photography.
 
 Choose Liquid Glass, Front Row, Night Shift, Graphite or Laser Grid. Laser
-Grid features green lasers from Philadelphia. The Logo menu offers Classic
-and 2006. In Liquid Glass, choose one of nine concert photos under Wallpaper.
+Grid features green lasers from Philadelphia. In Settings, choose a logo
+for the header and another for the hero. Liquid Glass offers nine concert
+photos under Wallpaper.
 Crimson Current is the initial photo. Shuffle picks a different photo each
 time you open the app in Liquid Glass. Selecting a photo by name keeps it
 across launches. The app stores the Front Row picture separately.
 
-View > Use Liquid Glass switches glass controls on or off. With glass on,
+Open Settings from the tab bar or press Command–Comma. Settings includes
+previews for themes, logos, pictures, wallpapers, field colors and Dock icons.
+Enable Liquid Glass theme in Settings to switch glass controls on or off. With glass on,
 you can select the Liquid Glass theme or keep a standard theme. Turning glass
 off from the full-window theme returns to the most recent standard theme.
 If this is your first launch, that return theme is Front Row. Reduce
 Transparency gives the catalog, Library, Plex and player solid surfaces.
 Finder and the Dock use the multicolor TOOL artwork by default. On macOS
 26 or later, this icon adapts to the system Dark, Clear and Tinted styles.
-In the Mac menu bar, use View > App Icon to choose Multicolor, Classic,
-or 2006 for the running app's Dock icon.
-In Front Row, use Picture to choose Blue Silhouette
-or Governors Ball. Your Mac remembers the theme, logo and picture choice.
+Use App Icon in Settings to choose the running app's Dock icon.
+Use Front Row Picture to choose Blue Silhouette or Governors Ball.
+Your Mac remembers the theme, logo, icon and picture choices.
 Front Row starts with Blue Silhouette. If you used Index Blue or Negative Space, this
 update opens in Front Row with your saved logo and Front Row picture.
 If you had a retired theme from 1.4.1, the catalog opens in Front Row.

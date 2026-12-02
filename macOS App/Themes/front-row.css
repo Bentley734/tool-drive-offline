@@ -33,7 +33,6 @@
 :root[data-theme="front-row"] .topbar,
 :root[data-theme="front-row"] .topbar-tools { flex-wrap: wrap; }
 :root[data-theme="front-row"] .wordmark { font-size: 18px; }
-:root[data-theme="front-row"] .brand-label { font-size: 9px; }
 :root[data-theme="front-row"] .hero {
   position: relative;
   isolation: isolate;

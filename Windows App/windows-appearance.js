@@ -2,35 +2,26 @@
   'use strict';
   const byID = id => document.getElementById(id);
   const settings = window.toolWindows;
-  const dialog = byID('appearance-dialog');
-  const button = document.createElement('button');
-  button.id = 'show-appearance';
-  button.textContent = 'Appearance';
-  button.setAttribute('aria-haspopup','dialog');
-  byID('show-updates').after(button);
-
-  const group = byID('windows-theme-settings');
-  for (const picker of document.querySelectorAll('.topbar-tools .theme-picker')) group.append(picker);
-  group.prepend(byID('liquid-glass-control'));
-  button.onclick = () => { dialog.showModal(); byID('theme-choice').focus(); };
-  byID('close-appearance').onclick = () => dialog.close();
-  dialog.addEventListener('close', () => button.focus({preventScroll: true}));
   byID('import-audio').onclick = () => window.windowsMedia.send('library', {action: 'import'});
 
   const icon = byID('app-icon-choice');
-  const allowedIcon = value => ['multicolor','classic','2006'].includes(value);
+  const previews = Object.fromEntries([...icon.options].map(option => [option.value, 'icons/' + option.value + '.ico']));
+  window.toolMac.appIconPreviews = previews;
   function applyIcon(value) {
-    if (!allowedIcon(value)) return;
-    icon.value = value;
-    document.querySelector('link[rel="icon"]').setAttribute('href', 'icons/' + value + '.ico');
+    window.toolMac.appIcon = value;
+    document.querySelector('link[rel="icon"]').setAttribute('href', previews[value]);
     settings.send('appIcon', value);
   }
-  applyIcon(allowedIcon(settings.preferences.appIcon) ? settings.preferences.appIcon : 'multicolor');
-  icon.onchange = () => { settings.remember({appIcon: icon.value}); applyIcon(icon.value); };
+  applyIcon(Object.hasOwn(previews, settings.preferences.appIcon) ? settings.preferences.appIcon : 'multicolor');
+  window.toolMac.setAppIcon = value => {
+    if (!Object.hasOwn(previews, value)) return;
+    settings.remember({appIcon: value});
+    applyIcon(value);
+  };
 
   const layout = byID('windows-layout');
   layout.value = window.windowsColumns.active ? 'columns' : 'cards';
-  layout.onchange = () => window.windowsColumns.select(layout.value);
+  layout.addEventListener('change', () => window.windowsColumns.select(layout.value));
   const zoom = byID('windows-zoom');
   const zoomSteps = [...zoom.options].map(option => parseInt(option.value, 10));
   function setZoom(percent) {
@@ -43,13 +34,15 @@
     settings.remember({zoom: percent});
   }
   setZoom(settings.preferences.zoom);
-  zoom.onchange = () => saveZoom(parseInt(zoom.value, 10));
+  zoom.addEventListener('change', () => saveZoom(parseInt(zoom.value, 10)));
   document.addEventListener('keydown', e => {
     if (!e.ctrlKey || e.altKey || e.metaKey) return;
     if (['+', '=', '-', '0'].includes(e.key)) {
       e.preventDefault();
       const i = zoom.selectedIndex + (e.key === '-' ? -1 : 1);
-      saveZoom(e.key === '0' ? 100 : zoomSteps[Math.max(0, Math.min(zoomSteps.length - 1, i))]);
+      const percent = e.key === '0' ? 100 : zoomSteps[Math.max(0, Math.min(zoomSteps.length - 1, i))];
+      zoom.value = percent + '%';
+      zoom.dispatchEvent(new Event('change', {bubbles: true}));
     }
     if (e.key === 'Tab' && byID('show-dialog').open) {
       e.preventDefault();

@@ -1,7 +1,12 @@
 /* The same vector is reused at each size. Its fill follows the surface. */
 .brand-symbols { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
 .tool-logo { display: block; height: auto; color: #fff; }
-.wordmark .tool-logo { width: 50px; }
+.wordmark { min-width: 0; max-width: 100%; }
+.wordmark .tool-logo {
+  width: auto;
+  max-width: min(100%, clamp(124px, 18vw, 220px));
+  height: clamp(34px, 4.4vw, 48px);
+}
 :root[data-theme="front-row"] .hero h1 .tool-logo { width: clamp(160px, 18.4vw, 240px); }
 :root[data-theme="night-shift"] .hero h1 .tool-logo {
   display: inline-block;
@@ -10,9 +15,8 @@
 }
 
 /* Keep the 2006 lettering legible at its wider original aspect ratio. */
-:root[data-logo="2006"] .wordmark .tool-logo { width: 80px; }
-:root[data-logo="2006"][data-theme="front-row"] .hero h1 .tool-logo { width: clamp(196px, 24vw, 324px); }
-:root[data-logo="2006"][data-theme="night-shift"] .hero h1 .tool-logo { width: clamp(110px, 12vw, 170px); }
+:root[data-hero-logo="2006"][data-theme="front-row"] .hero h1 .tool-logo { width: clamp(196px, 24vw, 324px); }
+:root[data-hero-logo="2006"][data-theme="night-shift"] .hero h1 .tool-logo { width: clamp(110px, 12vw, 170px); }
 
 /* The graphite theme inherits the original catalog design. */
 .topbar-tools,
@@ -110,7 +114,7 @@
 @media(max-width:560px){.topbar{height:auto;min-height:64px;flex-wrap:wrap;padding:10px 0;gap:6px}.topbar-tools{flex-wrap:wrap}}
 
 
-#logo-choice { min-width: 83px; }
+:is(#logo-choice, #hero-logo-choice) { min-width: 83px; }
 @media (min-width: 601px) and (max-width: 980px) {
   :root[data-theme] .topbar {
     display: grid;

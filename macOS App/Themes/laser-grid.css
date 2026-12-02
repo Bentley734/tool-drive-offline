@@ -30,7 +30,6 @@
 }
 :root:where([data-theme="laser-grid"]) .stat span,
 :root:where([data-theme="laser-grid"]) .sound-label { color: var(--muted); }
-:root:where([data-theme="laser-grid"]) .brand-rule { background: var(--rim); }
 :root:where([data-theme="laser-grid"]) .hero-copy,
 :root:where([data-theme="laser-grid"]) .results { min-width: 0; }
 :root:where([data-theme="laser-grid"]) select {
@@ -81,7 +80,6 @@
   padding-block: 8px;
   border-bottom: 1px solid var(--line);
 }
-:root[data-theme="laser-grid"] .brand-label { color: var(--counter); font-family: var(--grid-mono); }
 :root[data-theme="laser-grid"] .hero {
   display: flex;
   align-items: center;

@@ -37,7 +37,7 @@ extension AppDelegate {
 
     @discardableResult
     func setCatalogGlassWallpaper(_ id: String) -> Bool {
-        exclusiveGlassActive && glassWallpapers.select(id)
+        glassWallpapers.select(id)
     }
 
     @discardableResult
@@ -62,8 +62,8 @@ extension AppDelegate {
         content.addSubview(web)
         window.contentView = content
 
-        let toolbar = LiquidGlassToolbar { [weak self] action, value in
-            self?.handleGlassAction(action, value)
+        let toolbar = LiquidGlassToolbar { [weak self] action in
+            self?.handleGlassAction(action)
         }
         toolbar.translatesAutoresizingMaskIntoConstraints = false
         toolbar.isHidden = true
@@ -77,22 +77,11 @@ extension AppDelegate {
         glassView = toolbar
     }
 
-    func addLiquidGlassMenuItem(to menu: NSMenu) {
-        let item = menu.addItem(withTitle: "Use Liquid Glass", action: #selector(toggleLiquidGlass), keyEquivalent: "")
-        item.target = self
-        item.state = liquidGlassEnabled ? .on : .off
-        glassMenuItem = item
-    }
-
-    @objc private func toggleLiquidGlass() { setLiquidGlassEnabled(!liquidGlassEnabled) }
-
-    func setLiquidGlassEnabled(_ enabled: Bool, focusAppearance: Bool = false) {
+    func setLiquidGlassEnabled(_ enabled: Bool) {
         let previousTheme = catalogThemes.effectiveTheme
-        if enabled && supportsNativeGlassToolbar && !liquidGlassEnabled && focusAppearance { glassFocusOnReturn = "appearance" }
         UserDefaults.standard.set(enabled, forKey: "catalogLiquidGlass")
         let restoreStandard = !enabled && previousTheme == CatalogThemePreferences.exclusive
         setCatalogTheme(restoreStandard ? catalogThemes.lastStandardTheme : previousTheme)
-        glassMenuItem?.state = enabled ? .on : .off
         if !enabled {
             if let responder = window?.firstResponder as? NSView, let glass = glassView,
                responder.isDescendant(of: glass) {
@@ -137,31 +126,17 @@ extension AppDelegate {
         web?.evaluateJavaScript("window.macLiquidGlassEnabled?.(\(liquidGlassEnabled), ...\(choices))", completionHandler: nil)
     }
 
-    private func handleGlassAction(_ action: String, _ value: String?) {
+    private func handleGlassAction(_ action: String) {
         guard liquidGlassEnabled else { return }
-        if action == "liquidGlass" {
-            setLiquidGlassEnabled(false)
-            return
-        }
-        if ["searchStyle", "selectionStyle"].contains(action), let value = value {
-            let kind = action == "searchStyle" ? "search" : "selection"
-            let args = javascriptJSON([kind, value])
-            web.evaluateJavaScript("window.setFieldAppearance?.(...\(args))", completionHandler: nil)
-            return
-        }
-        if action == "theme" {
-            if let value, setCatalogTheme(value) { syncLiquidGlassPage() }
-            return
-        }
-        if action == "wallpaper" {
-            if let value, setCatalogGlassWallpaper(value) { syncLiquidGlassPage() }
+        if action == "settings" {
+            openSettings()
             return
         }
         if ["library", "plex", "updates"].contains(action) {
             glassFocusOnReturn = action
             window.makeFirstResponder(web)
         }
-        let args = javascriptJSON([action, value ?? ""])
+        let args = javascriptJSON([action])
         web.evaluateJavaScript("window.macGlassAction?.(...\(args))", completionHandler: nil)
     }
 
@@ -169,13 +144,9 @@ extension AppDelegate {
         guard #available(macOS 26.0, *), liquidGlassEnabled,
               let toolbar = glassView as? LiquidGlassToolbar,
               let visible = state["visible"] as? Bool, let theme = state["theme"] as? String,
-              theme == catalogThemes.effectiveTheme,
-              let logo = state["logo"] as? String, let picture = state["picture"] as? String else { return }
-        toolbar.update(theme: theme, logo: logo, picture: picture,
-                       plexConnected: state["plexConnected"] as? Bool ?? false,
-                       updatesReady: state["updatesReady"] as? Bool ?? false, wallpaperChoice: glassWallpapers.choice,
-                       searchStyle: UserDefaults.standard.string(forKey: "iTool.fields.search") ?? "theme",
-                       selectionStyle: UserDefaults.standard.string(forKey: "iTool.fields.selection") ?? "theme")
+              theme == catalogThemes.effectiveTheme else { return }
+        toolbar.update(theme: theme, plexConnected: state["plexConnected"] as? Bool ?? false,
+                       updatesReady: state["updatesReady"] as? Bool ?? false)
         let returning = toolbar.isHidden && visible
         toolbar.isHidden = !visible
         if returning, let action = glassFocusOnReturn {

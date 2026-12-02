@@ -1,0 +1,144 @@
+'use strict';
+(() => {
+  const panel = document.getElementById('settings-panel');
+  const controls = document.getElementById('settings-source-controls');
+  const content = panel.querySelector('.settings-content');
+  const bridge = window.toolMac;
+  const icons = document.getElementById('app-icon-choice');
+  const useGlass = document.getElementById('liquid-glass-choice');
+  const wallpaperFiles = new Map(window.IToolWallpapers.map(({id, file}) => [id, file]));
+  const updateGroups = [];
+
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if(className)node.className = className;
+    if(text)node.textContent = text;
+    return node;
+  }
+
+  function preview(type, value) {
+    const frame = element('span', 'settings-preview');
+    frame.setAttribute('aria-hidden', 'true');
+    if(type === 'logo'){
+      const symbolID = value === 'classic' ? 'tool-logo' : 'tool-logo-' + value;
+      const symbol = document.getElementById(symbolID);
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      const use = document.createElementNS(svg.namespaceURI, 'use');
+      svg.setAttribute('viewBox', symbol.getAttribute('viewBox'));
+      use.setAttribute('href', '#' + symbolID);
+      svg.append(use);
+      frame.append(svg);
+    }
+    if(type === 'icon' || type === 'photo'){
+      let source;
+      if(type === 'icon')source = bridge.appIconPreviews?.[value];
+      else if(wallpaperFiles.has(value))source = 'Wallpapers/' + wallpaperFiles.get(value);
+      else source = document.getElementById('art-' + value)?.content.firstElementChild.getAttribute('src');
+      if(source){
+        const image = element('img');
+        image.alt = '';
+        image.loading = 'lazy';
+        image.decoding = 'async';
+        image.src = source;
+        frame.append(image);
+      }else if(value === 'shuffle'){
+        frame.textContent = '⤨';
+      }
+    }
+    return frame;
+  }
+
+  function addChoices(section, id, title, type) {
+    const source = document.getElementById(id);
+    if(!source)return;
+    const group = element('fieldset', 'settings-group');
+    const choices = element('div', 'settings-choices settings-choices--' + type);
+    group.append(element('legend', '', title), choices);
+    section.append(group);
+    let options = [], radios = [];
+    const sync = () => {
+      const next = [...source.options];
+      if(next.length !== options.length || next.some((option, index) => options[index] !== option)){
+        options = next;
+        radios = options.map(option => {
+          const label = element('label', 'settings-choice');
+          label.dataset.value = option.value;
+          const radio = element('input');
+          radio.type = 'radio'; radio.name = 'setting-' + id; radio.value = option.value;
+          const card = element('span', 'settings-choice-card');
+          if(type !== 'option')card.append(preview(type, option.value));
+          card.append(element('span', 'settings-choice-label', option.textContent));
+          label.append(radio, card);
+          radio.addEventListener('change', () => {
+            source.value = radio.value;
+            source.dispatchEvent(new Event('change', {bubbles:true}));
+          });
+          return radio;
+        });
+        choices.replaceChildren(...radios.map(radio => radio.parentElement));
+      }
+      for(const [index, radio] of radios.entries()){
+        radio.checked = source.value === radio.value;
+        radio.disabled = source.disabled || options[index].disabled;
+      }
+    };
+    source.addEventListener('change', sync);
+    updateGroups.push(sync);
+  }
+
+  function addSection(title, groups) {
+    const section = element('section', 'settings-section');
+    section.append(element('h2', '', title));
+    for(const group of groups)addChoices(section, ...group);
+    content.append(section);
+    return section;
+  }
+
+  const appearance = addSection('Appearance', [
+    ['theme-choice', 'Theme', 'theme'],
+    ['app-icon-choice', 'App icon', 'icon']
+  ]);
+  if(!document.getElementById('liquid-glass-control').hidden){
+    const toggle = element('label', 'settings-toggle');
+    const input = element('input');
+    input.type = 'checkbox';
+    input.setAttribute('role', 'switch');
+    input.addEventListener('change', () => {
+      useGlass.checked = input.checked;
+      useGlass.dispatchEvent(new Event('change', {bubbles:true}));
+    });
+    toggle.append(input, element('span', '', 'Enable Liquid Glass theme'));
+    appearance.insertBefore(toggle, appearance.querySelector('fieldset'));
+    updateGroups.push(() => {input.checked = useGlass.checked;});
+  }
+  addSection('Logos', [
+    ['logo-choice', 'Header logo', 'logo'],
+    ['hero-logo-choice', 'Hero logo', 'logo']
+  ]);
+  addSection('Artwork', [
+    ['picture-choice', 'Front Row picture', 'photo'],
+    ['glass-wallpaper-picker', 'Liquid Glass wallpaper', 'photo']
+  ]);
+  addSection('Colors', [
+    ['search-appearance', 'Search fields', 'color'],
+    ['selection-appearance', 'Drop-down boxes', 'color'],
+    ['table-appearance', 'Table background', 'color']
+  ]);
+  if(document.getElementById('windows-layout'))addSection('Display', [
+    ['windows-layout', 'Show list', 'option'],
+    ['windows-zoom', 'Zoom', 'option']
+  ]);
+
+  const refresh = () => {for(const update of updateGroups)update();};
+  window.syncIToolAppIcon = id => {
+    if([...icons.options].some(option => option.value === id))icons.value = id;
+    refresh();
+  };
+  window.syncIToolAppIcon(bridge.appIcon);
+  icons.addEventListener('change', () => bridge.setAppIcon(icons.value));
+  document.getElementById('show-appearance').addEventListener('click', window.openIToolSettings);
+  for(const event of ['catalogtabchange', 'fieldappearancechange', 'settingschange']){
+    document.addEventListener(event, refresh);
+  }
+  new MutationObserver(refresh).observe(controls, {subtree:true, childList:true});
+})();

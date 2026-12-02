@@ -3,6 +3,29 @@ import WebKit
 
 @available(macOS 26.0, *)
 final class ClearGlassFields: NSView, NSSearchFieldDelegate {
+    private final class SearchContent: NSView {
+        let field: NSSearchField
+
+        init(field: NSSearchField) {
+            self.field = field
+            super.init(frame: .zero)
+            // The glass view fills its content view. Keep the search field at its native line height inside it.
+            field.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(field)
+            NSLayoutConstraint.activate([
+                field.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 7),
+                field.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -7),
+                field.centerYAnchor.constraint(equalTo: centerYAnchor)
+            ])
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func mouseDown(with event: NSEvent) {
+            if field.isEnabled { window?.makeFirstResponder(field) }
+        }
+    }
+
     override var isFlipped: Bool { true }
     private var boxes = [String: NSGlassEffectView]()
     private var controls = [String: NSControl]()
@@ -35,19 +58,20 @@ final class ClearGlassFields: NSView, NSSearchFieldDelegate {
                     field.isBordered = false; field.drawsBackground = false; field.focusRingType = .exterior
                     field.delegate = self; field.sendsSearchStringImmediately = true
                     field.target = self; field.action = #selector(searchValue(_:))
+                    box.contentView = SearchContent(field: field)
                     control = field
                 } else {
                     let field = NSPopUpButton(frame: .zero, pullsDown: false)
                     field.isBordered = false; field.focusRingType = .exterior
                     field.target = self; field.action = #selector(selectValue(_:))
+                    field.autoresizingMask = [.width, .height]
+                    box.contentView = field
                     control = field
                 }
                 control.identifier = NSUserInterfaceItemIdentifier(id)
-                box.contentView = control; addSubview(box); boxes[id] = box; controls[id] = control
+                addSubview(box); boxes[id] = box; controls[id] = control
             }
             box.frame = frame
-            control.frame = box.bounds.insetBy(dx: 7, dy: 3)
-            control.autoresizingMask = [.width, .height]
             control.isEnabled = !(row["disabled"] as? Bool ?? false)
             control.setAccessibilityLabel(row["label"] as? String ?? "Selection")
             let value = row["value"] as? String ?? ""
@@ -56,6 +80,7 @@ final class ClearGlassFields: NSView, NSSearchFieldDelegate {
                 if search.stringValue != value { search.stringValue = value }
                 search.placeholderString = row["placeholder"] as? String
             } else if let picker = control as? NSPopUpButton {
+                picker.frame = box.bounds.insetBy(dx: 7, dy: 3)
                 let options = row["options"] as? [[String: Any]] ?? []
                 let old = picker.itemArray.map { [$0.representedObject as? String ?? "", $0.title, $0.isEnabled ? "1" : "0"] }
                 let new = options.prefix(2000).map { [$0["value"] as? String ?? "", $0["title"] as? String ?? "", ($0["disabled"] as? Bool ?? false) ? "0" : "1"] }
@@ -99,7 +124,7 @@ final class ClearGlassFields: NSView, NSSearchFieldDelegate {
 extension AppDelegate {
     func handleFieldAppearance(_ payload: [String: Any]) {
         if payload["action"] as? String == "style", let kind = payload["kind"] as? String,
-           ["search", "selection"].contains(kind), let value = payload["value"] as? String,
+           ["search", "selection", "table"].contains(kind), let value = payload["value"] as? String,
            ["theme","slate","ocean","forest","violet","amber","rose","clear-glass"].contains(value) {
             UserDefaults.standard.set(value, forKey: "iTool.fields." + kind)
             return

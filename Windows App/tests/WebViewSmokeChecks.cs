@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -50,10 +52,11 @@ internal static class WebViewSmokeChecks
                     if (view == null) return false;
                     core = view.GetType().GetProperty("CoreWebView2").GetValue(view, null);
                     if (core == null || (string)core.GetType().GetProperty("Source").GetValue(core, null) != "https://archive.tooldrive.invalid/index.html") return false;
-                    return await Evaluate("document.readyState === 'complete' && !!document.getElementById('show-appearance')") == "true";
+                    return await Evaluate("document.readyState === 'complete' && !!document.querySelector('#settings-panel input[name=setting-theme-choice]')") == "true";
                 }, "start the production catalog in WebView2");
                 string value = await Evaluate("(" + fixture + ")('" + args[2] + "')");
                 if (value != "\"passed\"") throw new InvalidOperationException("Renderer checks returned " + value);
+                await Wait(() => Task.FromResult(UsesPackagedIcon("fear-inoculum")), "apply the chosen logo to the native app icon");
                 if (args[2] == "first")
                 {
                     await Wait(() => Task.FromResult(File.Exists(Path.Combine(profile, "saved-shows.json")) &&
@@ -76,6 +79,22 @@ internal static class WebViewSmokeChecks
             product.EntryPoint.Invoke(null, new object[] { new string[0] });
         }
         return result;
+    }
+    private static bool UsesPackagedIcon(string id)
+    {
+        var field = window.GetType().GetField("assets", BindingFlags.Instance | BindingFlags.NonPublic);
+        var assets = (Dictionary<string, byte[]>)field.GetValue(window);
+        using (var bytes = new MemoryStream(assets["/icons/" + id + ".ico"], false))
+        using (var expectedIcon = new Icon(bytes, 32, 32))
+        using (Bitmap expected = expectedIcon.ToBitmap())
+        using (Bitmap actual = window.Icon.ToBitmap())
+        {
+            if (actual.Size != expected.Size) return false;
+            for (int y = 0; y < expected.Height; y++)
+                for (int x = 0; x < expected.Width; x++)
+                    if (actual.GetPixel(x, y) != expected.GetPixel(x, y)) return false;
+            return true;
+        }
     }
     private static Task<string> Evaluate(string script)
     {

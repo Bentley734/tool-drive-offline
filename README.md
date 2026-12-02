@@ -1,7 +1,9 @@
-# iTool 3.0.4
+# iTool 3.0.5
 
-Version 3.0.4 adds Phase Pendulums, Signal Wavefront and Eclipse Array to the
-visualizer on Mac, Windows, iPhone, iPad and Apple TV.
+Version 3.0.5 brings dedicated Discover and Settings tabs to Mac and Windows.
+Settings previews all 22 desktop app icons, independently selectable header and
+hero logos, wallpapers, and field and table colors. On Mac, Clear Liquid Glass
+search fields center their text and scroll beneath Now Playing.
 
 New here: desktop/offline and native iPhone/iPad/Apple TV discovery with explained
 suggestions and a song explorer;
@@ -32,7 +34,7 @@ See [ROADMAP.md](ROADMAP.md), [architecture/migration notes](docs/ARCHITECTURE.m
 
 A Windows, macOS, iPhone, iPad and Apple TV show browser for finding a Tool recording. The included catalog contains **1,299 documented shows**, captured on **November 21, 2026**.
 
-Windows/Mac builds and Apple source projects use version **3.0.4**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
+Windows/Mac builds and Apple source projects use version **3.0.5**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
 
 ## Features
 
@@ -69,11 +71,11 @@ The Mac app supports **macOS 11 or later on Apple silicon and Intel**. Download 
 
 The Mac version uses AppKit, the system WebKit engine, and AVFoundation. In addition to the offline catalog, it resolves current download availability when a show is opened and offers **Stream**, **Open download**, **Save to Library**, and optional **Play from Plex** actions. The native player supports queues, seeking, track selection, automatic track advance, retry handling, and macOS media keys. Local playback accepts FLAC, Apple Lossless, WAV, AIFF, MP3, AAC, M4A/MP4, and CAF audio.
 
-Finder and the Dock use the multicolor TOOL icon by default. On macOS 26 and later its layered artwork follows the system icon appearance, including Dark, Clear, and Tinted. In the Mac menu bar, **View → App Icon** lets you choose Multicolor, Classic, or 2006 for the running app’s Dock icon. The toolbar’s Logo picker controls the artwork inside the catalog. During playback, open **Tracklist** and use **Position** to place the list at the bottom, left, or right of the app window. Both preferences are saved on the Mac.
+Finder and the Dock use the multicolor TOOL icon by default. On macOS 26 and later its layered artwork follows the system’s Dark, Clear, and Tinted appearances. Open **Settings** from the tab bar, the toolbar gear, or Command–Comma to preview and select from 22 app icons and change the header and hero logos independently. During playback, open **Tracklist** and use **Position** to place it at the bottom, left, or right.
 
-On macOS 26 or later, **View → Use Liquid Glass** gives every theme a native floating toolbar for Library, Plex, and Updates. Its **Appearance** menu includes the theme, logo, and photo choices for the active theme. The app remembers the glass setting independently. The player and tracklist follow the selected appearance and honor Reduce Transparency.
+**Settings** also includes themes, nine Liquid Glass wallpapers, Front Row photos, and separate colors for search fields, drop-down boxes, and the archive table. On macOS 26 and later, enabling Liquid Glass adds the native toolbar for Library, Plex, Updates, and Settings in the Liquid Glass theme. Choose **Shuffle** for a different wallpaper on each launch in that theme. The Mac remembers your selections and honors Reduce Transparency.
 
-New Mac installations open with a concert photo behind the catalog and its translucent controls. After switching themes, return to **Liquid Glass** using the theme picker. Older supported Macs offer glass-style panels and the wallpaper picker in the catalog toolbar. Open **Appearance → Wallpaper** to choose from nine bundled concert photos. Crimson Current is the default. Choose **Shuffle** for a different concert photo each time you open the app in Liquid Glass. The photo stays in place for that session. Choose a photo by name to keep it across launches. The wallpaper works offline and is remembered separately from the Front Row picture. Switching off glass returns to the preceding standard theme. The logo selection carries across both.
+**Live Archive** opens to the catalog and its filters. **Discover** contains recommendations and Song Explorer.
 
 On the Mac, **Visualizer** offers ten locally rendered presets. **Infinite Filigree** takes a 48-second looping flight through a toroidal tunnel of ultraviolet crystal, emerald veins, and gold geometric tracery. The tunnel targets 60 frames per second and adjusts its rendering resolution during playback. A Canvas version is available on Macs without WebGL. **Ember Bloom**, **Tidal Glass**, and **Prism Veil** explore flowing fractal forms inspired by Electric Sheep. Each preset responds to bass, midrange, and treble when audio analysis is available. Pause holds the current frame. Reduce Motion uses a still image. The tracklist and transport are available in full screen.
 
@@ -102,7 +104,7 @@ Builds appear in `macOS App/dist/`. For a notarized build, set `MAC_SIGN_IDENTIT
 
 Open **Tool.Drive.Offline.exe** on Windows 10 or 11 with .NET Framework 4.8 and the Microsoft Edge WebView2 Runtime. The single executable includes the catalog, concert photos, themes and visualizer artwork. It also accepts the verified Windows executable updates offered by earlier versions.
 
-Open **Appearance** to choose a theme, concert photo, logo, or app icon. In Liquid Glass, **Wallpaper → Shuffle** changes the photo at launch. Use **Ctrl+F** to search and choose a show to open its recording sources. In the player, choose a tracklist position, EQ preset or visualizer. Use **Plex** to link your account in your browser and select a server and music library. The app stores Plex credentials under your Windows account using Windows data protection.
+Open **Settings** to preview themes, wallpapers, colors, header and hero logos, and all 22 app icons. **Shuffle** changes the Liquid Glass wallpaper at launch. Use **Ctrl+F** to search Live Archive or Song Explorer. In the player, choose a tracklist position, EQ preset, or visualizer. Use **Plex** to link your account in your browser and select a server and music library. The app stores Plex credentials under your Windows account using Windows data protection.
 
 Windows keeps bookmarks, cached catalog data, and saved column widths in their original files under `%LOCALAPPDATA%\Tool Drive Offline`. The player and Library also use that profile for new recordings and preferences. The standalone HTML page stores its own bookmarks in the browser.
 

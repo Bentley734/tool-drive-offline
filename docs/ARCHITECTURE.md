@@ -157,12 +157,11 @@ Windows adds `searchStyle` / `selectionStyle` to its existing appearance diction
 preserving other entries. Neither changes `catalogTheme`, `catalogLogo`, icon IDs,
 wallpaper preferences, profile locations or update identities.
 
-`field-appearance.js/css` supplies validated independent settings and scoped field
-styles to generated desktop pages. Windows relocates the settings into its existing
-Appearance dialog. Mac also offers a compact Field colors dialog and native toolbar
-submenus. Explicit palette surfaces use a white foreground with measured contrast
-of at least 7:1. Controls added later (including album edition matching) inherit the
-same styles without per-feature preference code.
+`field-appearance.js/css` supplies validated styles for fields and the desktop archive
+table. The Settings tab displays preview tiles that use the existing preference
+handlers. The table saves its own `iTool.fields.table` value on Mac and `tableStyle`
+in the Windows appearance dictionary. Explicit palette surfaces use a white foreground
+with measured contrast of at least 7:1. Newly added fields inherit these styles.
 
 On macOS 26+, `ClearGlassFields.swift` overlays real clear NSGlassEffectView-backed
 NSSearchField/NSPopUpButton controls at visible web field rectangles. It preserves
@@ -172,6 +171,8 @@ editing state. Typing and search actions are deduplicated; clearing sends an emp
 query. Hidden DOM counterparts are removed from accessibility/tab order and restored
 when native presentation ends. Bounded UTF-8 layout messages, clipped/modal control
 filtering and transparent hit testing keep overlays confined to active field regions.
+Fields that scroll behind fixed controls fall back to their web rendering until
+their entire rectangle is available again.
 Fields beyond layout/option bounds keep their web presentation and choices. Native
 controls are disabled under Reduce Transparency/increased contrast; older systems
 use web material rather than misrepresenting a CSS effect as Apple's native glass.

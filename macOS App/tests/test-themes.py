@@ -1,4 +1,4 @@
-"""Verify the offline artwork and exercise the theme picker from the built Mac page."""
+"""Verify offline artwork and appearance preferences in the built Mac page."""
 import base64
 from html.parser import HTMLParser
 import json
@@ -12,7 +12,8 @@ from tempfile import TemporaryDirectory
 class BundledPage(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.select_options = {name: [] for name in ('theme-choice', 'picture-choice', 'logo-choice', 'glass-wallpaper-picker', 'mac-visualizer-preset')}
+        self.select_options = {name: [] for name in ('theme-choice', 'picture-choice', 'logo-choice', 'hero-logo-choice',
+                                                     'glass-wallpaper-picker', 'mac-visualizer-preset')}
         self.ids = []
         self.classes = set()
         self.art = {}
@@ -61,17 +62,17 @@ class BundledPage(HTMLParser):
             self.script = None
 
 
-# The packaged picker runs against a fresh catalog and native preference bridge
+# The packaged appearance controls run against a fresh catalog and native preference bridge
 # on each launch. Moving an existing card keeps its pending update state.
 FIXTURE = r'''
 function assert(condition, message) {
   if (!condition) throw Error(message);
 }
 function launch(initial, initialPicture, initialLogo, glassEnabled, previousTheme = 'front-row', initialWallpaper,
-                initialWallpaperChoice = initialWallpaper, nativeToolbar = true) {
+                initialWallpaperChoice = initialWallpaper, nativeToolbar = true, initialLogos = {}) {
   const state = {saved: initial, picture: initialPicture, logo: initialLogo, wallpaper: initialWallpaper,
                  wallpaperChoice: initialWallpaperChoice, wallpaperRequests: [], preference: glassEnabled, lastStandard: previousTheme,
-                 location: 'inline', sent: [], art: null};
+                 location: 'inline', sent: [], art: null, logos: {...initialLogos}};
   const node = () => ({
     dataset: {}, innerHTML: '', hidden: false, children: [], text: '', listeners: {},
     addEventListener(type, listener) { (this.listeners[type] ||= []).push(listener); },
@@ -88,6 +89,10 @@ function launch(initial, initialPicture, initialLogo, glassEnabled, previousThem
   const ids = Object.fromEntries(requiredIDs.map(id => [id, node()]));
   ids['mac-visualizer'].hidden = true;
   ids['liquid-glass-control'].hidden = true;
+  class HTMLButtonElement { click() { this.onclick?.(); } }
+  for (const id of ['show-library', 'show-plex', 'show-updates']) {
+    Object.setPrototypeOf(ids[id], HTMLButtonElement.prototype);
+  }
   class Event { constructor(type) { this.type = type; } }
   class MutationObserver { constructor(sync) { state.syncChrome = sync; } observe() {} }
   ids['tool-logo'] = {viewBox: {baseVal: {width: 178, height: 71}}};
@@ -96,9 +101,14 @@ function launch(initial, initialPicture, initialLogo, glassEnabled, previousThem
   const picker = ids['theme-choice'];
   const pictures = ids['picture-choice'];
   const logos = ids['logo-choice'];
+  const heroLogos = ids['hero-logo-choice'];
   const wallpapers = ids['glass-wallpaper-picker'];
-  for (const [select, values] of [[picker, themes], [pictures, pictureIDs], [logos, logoIDs], [wallpapers, wallpaperChoices]]) {
-    select.options = values.map(value => ({value}));
+  for (const [select, values] of [[picker, themes], [pictures, pictureIDs], [logos, logoIDs], [heroLogos, logoIDs], [wallpapers, wallpaperChoices]]) {
+    select.options = values.map(value => ({value, textContent: value}));
+    Object.defineProperty(select, 'selectedIndex', {
+      get() { return this.options.findIndex(option => option.value === this.value); },
+      set(index) { this.value = this.options[index]?.value ?? ''; }
+    });
   }
   const glassOption = {value: 'liquid-glass', parentNode: null, remove() {
     picker.options = picker.options.filter(option => option !== this);
@@ -131,7 +141,9 @@ function launch(initial, initialPicture, initialLogo, glassEnabled, previousThem
     const values = {...initialValues};
     return {
       values,
+      classList: {add() {}},
       getAttribute: key => values[key],
+      removeAttribute: key => { delete values[key]; },
       setAttribute: (key, value) => { values[key] = String(value); }
     };
   }
@@ -141,9 +153,10 @@ function launch(initial, initialPicture, initialLogo, glassEnabled, previousThem
     return {...svg, name: 'TOOL', querySelector: () => use, cloneNode: () => toolLogo(svg.values, use.values)};
   }
   const toolbarLogo = toolLogo({}, {href: '#tool-logo'});
-  const liveLogos = () => [toolbarLogo, ...copy.h1.children, ...copy['.eyebrow'].children];
+  const wordmark = {...attributes({}), querySelector: () => toolbarLogo};
+  copy.h1.querySelector = () => copy.h1.children.find(child => child.name === 'TOOL');
   const queries = {
-    '.wordmark .tool-logo': toolbarLogo,
+    '.wordmark': wordmark,
     '.hero': hero,
     '.hero-copy': {querySelector: key => copy[key]},
     '.hero-art': {querySelector: () => state.art, appendChild: el => { state.art = el; }},
@@ -156,11 +169,11 @@ function launch(initial, initialPicture, initialLogo, glassEnabled, previousThem
     ids[name] = {content: {cloneNode: () => ({name, remove: () => { state.art = null; }})}};
   }
   const document = {
+    ...node(),
     documentElement: node(),
-    addEventListener() {},
     getElementById: key => ids[key] || null,
     querySelector: selector => selector === 'dialog[open]' ? (dialog.open ? dialog : null) : queries[selector],
-    querySelectorAll: selector => selector === '.tool-logo' ? liveLogos() : []
+    querySelectorAll: () => []
   };
   const window = {
     toolMac: {theme: initial, lastStandardTheme: previousTheme, setTheme: id => {
@@ -177,7 +190,8 @@ function launch(initial, initialPicture, initialLogo, glassEnabled, previousThem
                   window.macLiquidGlassEnabled(state.preference, state.saved, id, id);
                 }
               },
-              logo: initialLogo, setLogo: id => { state.logo = id; },
+              logo: initialLogo, headerLogo: initialLogos.header, heroLogo: initialLogos.hero,
+              setLogo: (position, id) => { state.logos[position] = id; },
               liquidGlassAvailable: glassEnabled !== undefined, liquidGlassEnabled: glassEnabled === true, nativeGlassToolbar: nativeToolbar,
               glassChrome: chrome => { state.chrome = chrome; },
               setLiquidGlass: on => {
@@ -200,10 +214,13 @@ function launch(initial, initialPicture, initialLogo, glassEnabled, previousThem
     const marks = copy.h1.children.filter(child => child.name === 'TOOL');
     assert(marks.length === Number(['front-row', 'night-shift', 'liquid-glass'].includes(id)), 'Unexpected number of masthead logos: ' + id);
     assert(ids['picture-picker'].hidden === (id !== 'front-row'), 'Picture picker visibility: ' + id);
-    assert(!logos.hidden && document.documentElement.dataset.logo === logos.value, 'Logo picker mismatch');
-    for (const mark of liveLogos()) {
-      assert(mark.querySelector('use').getAttribute('href') === (logos.value === 'classic' ? '#tool-logo' : '#tool-logo-'+logos.value),
-             'Wrong logo symbol: ' + id);
+    const symbol = value => value === 'classic' ? '#tool-logo' : '#tool-logo-' + value;
+    assert(document.documentElement.dataset.headerLogo === logos.value &&
+           document.documentElement.dataset.heroLogo === heroLogos.value, 'Logo pickers mismatch');
+    assert(toolbarLogo.querySelector('use').getAttribute('href') === symbol(logos.value), 'Wrong header logo: ' + id);
+    assert(marks.every(mark => mark.querySelector('use').getAttribute('href') === symbol(heroLogos.value)), 'Wrong hero logo: ' + id);
+    if (id === 'front-row' || id === 'liquid-glass') {
+      assert(copy['p:last-child'].innerHTML === 'Drive Project', 'Wrong hero subtitle: ' + id);
     }
     const picture = id === 'front-row' ? pictures.value : undefined;
     assert(hero.dataset.picture === picture,
@@ -230,6 +247,11 @@ function launch(initial, initialPicture, initialLogo, glassEnabled, previousThem
   }
   return {checkTheme, select, state, ids, window, root: document.documentElement};
 }
+function choose(session, selector, value) {
+  const control = session.ids[selector];
+  control.value = value;
+  control.choose();
+}
 for (const retired of ['negative-space', 'parallax', 'nerve', 'umbra', 'unknown-theme', undefined]) {
   const restored = launch(retired);
   restored.checkTheme('front-row');
@@ -254,18 +276,16 @@ const hasGlassTheme = session => session.ids['theme-choice'].options.some(option
 assert(!hasGlassTheme(session), 'Exclusive option must be absent on older macOS');
 const exclusive = launch('night-shift', 'governors-ball', '2006', true, 'night-shift');
 assert(hasGlassTheme(exclusive), 'Enabled mode should offer the exclusive theme');
-exclusive.window.macGlassAction('theme', 'liquid-glass');
-exclusive.checkTheme('liquid-glass');
-assert(exclusive.state.saved === 'liquid-glass' && exclusive.state.chrome.theme === 'liquid-glass',
-       'Glass theme must be selected and saved from the real menu');
+exclusive.select('liquid-glass');
+assert(exclusive.state.chrome.theme === 'liquid-glass', 'Toolbar follows the selected theme');
 assert(exclusive.root.dataset.glassWallpaper === wallpaperIDs[0], 'New installations start at Crimson Current');
 for (const id of wallpaperIDs) {
-  exclusive.window.macGlassAction('wallpaper', id);
+  choose(exclusive, 'glass-wallpaper-picker', id);
   assert(exclusive.root.dataset.glassWallpaper === id && exclusive.state.wallpaper === id &&
-         exclusive.state.chrome.wallpaper === id, 'Wallpaper and native menu must agree: ' + id);
+         exclusive.ids['glass-wallpaper-picker'].value === id, 'Wallpaper choice must be applied and saved: ' + id);
   assert(exclusive.state.picture === 'governors-ball' && exclusive.state.logo === '2006', 'Wallpaper changed another choice');
 }
-exclusive.window.macGlassAction('wallpaper', 'unknown-wallpaper');
+choose(exclusive, 'glass-wallpaper-picker', 'unknown-wallpaper');
 assert(exclusive.root.dataset.glassWallpaper === 'scarlet-star', 'Invalid action replaced selected wallpaper');
 const recoveredWallpaper = launch('liquid-glass', 'governors-ball', '2006', true, 'night-shift', 'unknown-wallpaper');
 assert(recoveredWallpaper.root.dataset.glassWallpaper === wallpaperIDs[0], 'Invalid saved wallpaper needs a valid fallback');
@@ -273,18 +293,18 @@ const shuffleSession = launch('liquid-glass', 'governors-ball', '2006', true, 'n
 function assertShuffle(view, actual) {
   assert(wallpaperIDs.includes(actual) && view.root.dataset.glassWallpaper === actual,
          'Only a real photo can be rendered while shuffling');
-  assert(view.ids['glass-wallpaper-picker'].value === 'shuffle' && view.state.chrome.wallpaperChoice === 'shuffle' &&
-         view.state.chrome.wallpaper === actual, 'Shuffle checkmark and rendered photo must be reported separately');
+  assert(view.ids['glass-wallpaper-picker'].value === 'shuffle' && view.window.toolMac.wallpaperChoice === 'shuffle' &&
+         view.window.toolMac.wallpaper === actual, 'Shuffle preference and rendered photo must stay independent');
 }
 assertShuffle(shuffleSession, 'emerald-lasers');
 shuffleSession.window.macLiquidGlassEnabled(true, 'liquid-glass', 'blue-heptagram', 'shuffle');
 assertShuffle(shuffleSession, 'blue-heptagram');
 shuffleSession.window.macLiquidGlassEnabled(true, 'liquid-glass', 'blue-heptagram', 'shuffle');
 assert(shuffleSession.state.wallpaperRequests.length === 0, 'Native hydration should not write a new wallpaper');
-shuffleSession.window.macGlassAction('wallpaper', 'prism-beams');
+choose(shuffleSession, 'glass-wallpaper-picker', 'prism-beams');
 assert(shuffleSession.root.dataset.glassWallpaper === 'prism-beams' &&
-       shuffleSession.state.chrome.wallpaperChoice === 'prism-beams', 'Choosing a fixed photo should leave Shuffle');
-shuffleSession.window.macGlassAction('wallpaper', 'shuffle');
+       shuffleSession.ids['glass-wallpaper-picker'].value === 'prism-beams', 'Choosing a fixed photo should leave Shuffle');
+choose(shuffleSession, 'glass-wallpaper-picker', 'shuffle');
 assert(shuffleSession.state.wallpaperRequests.at(-1) === 'shuffle' &&
        wallpaperIDs.includes(shuffleSession.root.dataset.glassWallpaper), 'Waiting for native Shuffle must retain a real photo');
 shuffleSession.window.macLiquidGlassEnabled(true, 'liquid-glass', 'magenta-silhouette', 'shuffle');
@@ -310,19 +330,20 @@ restoredExclusive.checkTheme('night-shift');
 assert(hasGlassTheme(restoredExclusive) && restoredExclusive.state.picture === 'governors-ball' &&
        restoredExclusive.state.logo === '2006', 'Returning to glass must preserve all appearance choices');
 assert(!restoredExclusive.root.dataset.glassWallpaper, 'A standard theme acquired the glass wallpaper');
-restoredExclusive.window.macGlassAction('wallpaper', 'prism-beams');
-assert(restoredExclusive.state.wallpaper === 'scarlet-star', 'Inactive wallpaper menu changed the saved choice');
-restoredExclusive.window.macGlassAction('theme', 'front-row');
-restoredExclusive.window.macGlassAction('picture', 'blue-silhouette');
-restoredExclusive.window.macGlassAction('theme', 'liquid-glass');
-assert(restoredExclusive.root.dataset.glassWallpaper === 'scarlet-star' && restoredExclusive.state.picture === 'blue-silhouette',
+choose(restoredExclusive, 'glass-wallpaper-picker', 'prism-beams');
+assert(restoredExclusive.state.wallpaper === 'prism-beams' && !restoredExclusive.root.dataset.glassWallpaper,
+       'A wallpaper can be saved for Liquid Glass while another theme is active');
+restoredExclusive.select('front-row');
+choose(restoredExclusive, 'picture-choice', 'blue-silhouette');
+restoredExclusive.select('liquid-glass');
+assert(restoredExclusive.root.dataset.glassWallpaper === 'prism-beams' && restoredExclusive.state.picture === 'blue-silhouette',
        'Front Row picture and Liquid Glass wallpaper must remain independent');
 const staleExclusive = launch('liquid-glass', 'blue-silhouette', 'classic', false, 'laser-grid');
 staleExclusive.checkTheme('laser-grid');
 assert(!hasGlassTheme(staleExclusive), 'Stale settings must never offer a standard Liquid Glass variant');
 const openUpdates = launch('graphite', 'blue-silhouette', 'classic', true, 'graphite');
-openUpdates.window.macGlassAction('theme', 'liquid-glass');
-openUpdates.ids['show-updates'].onclick();
+openUpdates.select('liquid-glass');
+openUpdates.window.macGlassAction('updates');
 openUpdates.ids['liquid-glass-choice'].checked = false;
 openUpdates.ids['liquid-glass-choice'].choose();
 assert(openUpdates.state.location === 'dialog', 'Changing appearance must preserve controls in an open Updates dialog');
@@ -330,23 +351,20 @@ openUpdates.ids['updates-dialog'].close();
 openUpdates.checkTheme('graphite');
 const legacy = launch('liquid-glass', undefined, undefined, true, 'front-row', 'crimson-current', undefined, false);
 legacy.checkTheme('liquid-glass');
-assert(legacy.root.dataset.nativeGlass === 'false' && !legacy.ids['glass-wallpaper-control'].hidden,
-       'Earlier macOS needs the web wallpaper picker in Liquid Glass');
+assert(legacy.root.dataset.nativeGlass === 'false', 'Earlier macOS uses the web toolbar');
 assert(!legacy.state.chrome, 'Earlier macOS cannot display a floating native toolbar');
-legacy.ids['glass-wallpaper-picker'].value = 'prism-beams';
-legacy.ids['glass-wallpaper-picker'].choose();
+choose(legacy, 'glass-wallpaper-picker', 'prism-beams');
 assert(legacy.root.dataset.glassWallpaper === 'prism-beams', 'Earlier macOS wallpaper selector must work');
 legacy.select('laser-grid');
-assert(legacy.ids['glass-wallpaper-control'].hidden, 'Hide the glass wallpaper selector on standard themes');
+assert(!legacy.root.dataset.glassWallpaper, 'Standard themes retain their own backgrounds');
 const glass = launch('front-row', 'governors-ball', '2006', true);
-assert(glass.state.chrome.visible && glass.state.chrome.picture === 'governors-ball', 'Restore glass on launch');
+assert(glass.state.chrome.visible && glass.state.art.name === 'art-governors-ball', 'Restore glass and artwork on launch');
 for (const theme of themes) {
-  glass.window.macGlassAction('theme', theme);
-  assert(glass.state.saved === theme && glass.state.chrome.theme === theme && glass.state.chrome.logo === '2006',
-         'Native Appearance menu and theme must agree: ' + theme);
+  glass.select(theme);
+  assert(glass.state.chrome.theme === theme, 'Native toolbar follows theme: ' + theme);
 }
-glass.window.macGlassAction('theme', 'graphite');
-glass.ids['show-updates'].onclick();
+glass.select('graphite');
+glass.window.macGlassAction('updates');
 glass.state.syncChrome();
 assert(!glass.state.chrome.visible && glass.state.location === 'dialog', 'Graphite update dialog needs its controls');
 glass.ids['updates-dialog'].close();
@@ -359,33 +377,43 @@ glass.ids['liquid-glass-choice'].checked = false;
 glass.ids['liquid-glass-choice'].choose();
 assert(glass.state.preference === false && glass.state.saved === 'graphite' && glass.state.picture === 'governors-ball',
        'Switching off glass must preserve theme and photo');
-assert(session.ids['logo-choice'].value === 'classic', 'Upgrading lost the existing logo');
-function choose(session, selector, value) {
-  const control = session.ids[selector];
-  control.value = value;
-  control.choose();
-}
+assert(session.ids['logo-choice'].value === 'classic' && session.ids['hero-logo-choice'].value === 'classic',
+       'Both surfaces should default to the existing logo');
+choose(exclusive, 'logo-choice', 'classic');
+choose(exclusive, 'hero-logo-choice', 'fear-inoculum');
+exclusive.checkTheme('liquid-glass');
+assert(exclusive.state.logos.header === 'classic' && exclusive.state.logos.hero === 'fear-inoculum',
+       'Save both logo choices independently with native glass active');
 for (const theme of themes) {
   session.select(theme);
   for (const logo of ['2006', 'classic', '2006']) {
     const previousArt = session.state.art;
     choose(session, 'logo-choice', logo);
     session.checkTheme(theme);
-    assert(session.state.logo === logo, 'Native logo preference was not written');
+    assert(session.state.logos.header === logo && session.ids['hero-logo-choice'].value === 'classic',
+           'Writing the header logo affected the hero');
+    choose(session, 'hero-logo-choice', 'fear-inoculum');
+    session.checkTheme(theme);
+    assert(session.state.logos.hero === 'fear-inoculum' && session.ids['logo-choice'].value === logo,
+           'Writing the hero logo affected the header');
+    choose(session, 'hero-logo-choice', 'classic');
     assert(session.state.art === previousArt && session.state.saved === theme, 'Changing the logo disturbed the theme');
   }
 }
 session.select('front-row');
 choose(session, 'picture-choice', 'governors-ball');
-const relaunch = launch(session.state.saved, session.state.picture, session.state.logo);
+choose(session, 'hero-logo-choice', 'fear-inoculum');
+const relaunch = launch(session.state.saved, session.state.picture, session.state.logo, undefined,
+                        undefined, undefined, undefined, true, session.state.logos);
 relaunch.checkTheme('front-row');
-assert(relaunch.state.art.name === 'art-governors-ball' && relaunch.ids['logo-choice'].value === '2006',
-       'Front Row artwork or logo lost on restart');
+assert(relaunch.state.art.name === 'art-governors-ball' && relaunch.ids['logo-choice'].value === '2006' &&
+       relaunch.ids['hero-logo-choice'].value === 'fear-inoculum', 'Front Row artwork or logo choices lost on restart');
 for (const retired of ['negative-space', 'index-blue']) {
   const migratedFrontRow = launch(retired, 'governors-ball', '2006');
   migratedFrontRow.checkTheme('front-row');
   assert(migratedFrontRow.state.saved === 'front-row', 'Fallback was not saved: ' + retired);
-  assert(migratedFrontRow.state.art.name === 'art-governors-ball' && migratedFrontRow.ids['logo-choice'].value === '2006',
+  assert(migratedFrontRow.state.art.name === 'art-governors-ball' && migratedFrontRow.ids['logo-choice'].value === '2006' &&
+         migratedFrontRow.ids['hero-logo-choice'].value === '2006',
          'Retired theme migration changed the chosen picture or logo: ' + retired);
 }
 const invalid = launch('front-row', 'governors-ball', 'unknown-logo');
@@ -475,8 +503,9 @@ def main():
         asset=(mac.parent/'iOS App/Resources/ThemeArt/Logos'/('logo-'+row['id']+'.png')).read_bytes()
         assert 'data:image/png;base64,'+base64.b64encode(asset).decode() in page.logo_images, row['id']
     assert page.select_options['picture-choice'] == pictures, 'Unexpected Front Row picture list or default'
-    assert page.select_options['logo-choice'] == logos and 'sleeve-choice' not in page.ids
-    required_ids = ['glass-wallpaper-control', 'glass-wallpaper-picker', 'theme-choice', 'picture-choice', 'picture-picker', 'logo-choice',
+    assert page.select_options['logo-choice'] == page.select_options['hero-logo-choice'] == logos and 'sleeve-choice' not in page.ids
+    required_ids = ['glass-wallpaper-control', 'glass-wallpaper-picker', 'theme-choice', 'picture-choice', 'picture-picker',
+                    'logo-choice', 'hero-logo-choice',
                     'liquid-glass-choice', 'liquid-glass-control', 'glass-theme-option', 'show-plex', 'show-library', 'mac-visualizer',
                     'show-updates', 'close-updates', 'updates-dialog',
                     'total-shows', 'year-span'] + [
@@ -512,11 +541,11 @@ def main():
         test.write_text(fixture.replace('// PLAYER_HOST', host))
         subprocess.run([engine, str(test)], check=True)
     print('PASS tunnel display cadence, context loss, restoration and switching presets while paused')
-    print('PASS independent Liquid Glass state, native theme actions, modal and visualizer visibility')
-    print('PASS all nine packaged concert wallpapers, menu selection, scope and independent persistence')
-    print('PASS Shuffle menu checkmark, rendered photo, native synchronization and standard-theme isolation')
+    print('PASS independent Liquid Glass state, native toolbar actions, modal and visualizer visibility')
+    print('PASS all nine packaged concert wallpapers, selection, scope and independent persistence')
+    print('PASS Shuffle selection, rendered photo, native synchronization and standard-theme isolation')
     print('PASS exclusive theme selection, offline artwork, saved theme recovery and mode gating')
-    print('PASS independent theme, logo and picture choices, offline artwork, preference restoration, live counts and update controls')
+    print('PASS independent header and hero logos, theme and picture choices, preference restoration, live counts and update controls')
 
 
 if __name__ == '__main__':

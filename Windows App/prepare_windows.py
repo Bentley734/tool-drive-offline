@@ -1,5 +1,7 @@
 """Add the Windows host interface to the shared desktop catalog at build time."""
+import json
 from pathlib import Path
+import re
 import shutil
 
 
@@ -7,6 +9,17 @@ def replace_once(page, original, replacement):
     if page.count(original) != 1:
         raise ValueError(f'Desktop catalog integration point changed: {original[:90]}')
     return page.replace(original, replacement, 1)
+
+
+def package_icons(source: Path, output: Path):
+    icons = output / 'icons'
+    shutil.copytree(source / 'Icons', icons, dirs_exist_ok=True)
+    for choice in json.loads((output / 'catalog-logos.json').read_text(encoding='utf-8')):
+        icon_id = choice['id']
+        if not re.fullmatch(r'[a-z0-9-]{1,40}', icon_id):
+            raise ValueError(f'Invalid app icon ID: {icon_id}')
+        if not (icons / (icon_id + '.ico')).is_file():
+            raise ValueError(f'Missing Windows app icon: {icon_id}')
 
 
 def render_windows(page, source: Path, output: Path):
@@ -38,15 +51,13 @@ return `<article class="show-row"><div class="date-cell mono">'''),
         ('</head>', '<style>' + text('windows.css') + '</style><!--windows-initial--></head>'),
     ]:
         page = replace_once(page, original, replacement)
-    # Settings are a dialog so that the narrow and wide window layouts share
-    # the same controls, focus behavior and labels.
-    page = replace_once(page, '<dialog id="library-dialog"', text('windows-appearance.html') + '<dialog id="library-dialog"')
+    page = replace_once(page, '<!--platform-settings-controls-->', text('windows-appearance.html'))
     page = page.replace('on this Mac', 'on this PC').replace('from this Mac', 'from this PC')
     page = page.replace('-apple-system,BlinkMacSystemFont', '"Segoe UI",system-ui').replace('-apple-system, BlinkMacSystemFont', '"Segoe UI", system-ui')
     first_script = page.index('<script>')
     page = page[:first_script] + script('windows-bridge.js') + script('windows-columns.js') + page[first_script:]
     page = replace_once(page, '<script>(() => {\n  const themePicker =', script('windows-player.js') + script('windows-services.js') +
                         '<script>(() => {\n  const themePicker =')
-    page = replace_once(page, '</body>', script('windows-appearance.js') + '</body>')
-    shutil.copytree(source / 'Icons', output / 'icons', dirs_exist_ok=True)
+    page = replace_once(page, '<!--platform-settings-init-->', script('windows-appearance.js'))
+    package_icons(source, output)
     return page

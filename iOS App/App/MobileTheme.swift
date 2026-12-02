@@ -397,7 +397,7 @@ struct ArchiveThemeMasthead: View {
 
     private var headline: String {
         switch theme {
-        case .frontRow, .liquidGlass: return "The live archive"
+        case .frontRow, .liquidGlass: return "Drive Project"
         case .graphite: return "Find your next live listen."
         case .laserGrid: return "Signal index"
         case .nightShift: return "Live recording index"

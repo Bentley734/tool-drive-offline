@@ -10,15 +10,16 @@ November 21, 2026. Browse, search and bookmark without an internet connection.
 Choose an available recording and select Stream to play its published audio.
 
 APPEARANCE
-New installations start in Liquid Glass. Open Appearance to choose Liquid
-Glass, Front Row, Night Shift, Graphite, or Laser Grid. In Liquid Glass you
-can pick any of nine concert photos. Wallpaper > Shuffle changes the photo
-on launch. Front Row remembers its own picture. Choose a Classic or 2006
-logo, the running window's icon, zoom level, and a card or resizable column
-layout. The EXE and its shortcuts use the multicolor TOOL icon.
+New installations start in Liquid Glass. Open Settings to preview themes,
+wallpapers, colors, both logos, and 22 app icons. The header and hero logos
+each keep their own choice. Choose Shuffle to change the Liquid Glass photo
+on launch. Front Row remembers its own picture. Display settings include
+zoom and card or resizable column layouts. The EXE and its shortcuts use
+the multicolor TOOL icon. The running window uses the selected app icon.
 
 FIND A SHOW
-Press Ctrl+F to search by date, venue, location, taper, equipment or song.
+Open Live Archive to browse shows, or Discover for recommendations and Song
+Explorer. Press Ctrl+F to search the current tab.
 Combine sound rating, years, source status and recording type. The rating
 is the best recording quality among sources meeting your filters. Pick a
 show opens a random result. The star saves a show for later. Open a show to
@@ -50,7 +51,7 @@ to the selected server.
 UPGRADES AND STORAGE
 Your 1.x bookmarks, catalog cache, and saved column widths carry over. The
 app stores them in %LOCALAPPDATA%\Tool Drive Offline along with the Library,
-Plex settings, and the private web profile that remembers Appearance.
+Plex settings, and the private web profile that remembers Settings choices.
 
 Updates has separate controls for catalog metadata and the Windows app.
 A catalog refresh validates all four metadata snapshots before replacing
