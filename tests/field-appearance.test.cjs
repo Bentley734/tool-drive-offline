@@ -63,6 +63,15 @@ assert.equal(mac.root.dataset.optionStyle,'clear-glass');
 assert.equal(mac.messages.length,macMessageCount);
 assert.equal(run().root.dataset.optionStyle,'theme');
 assert.equal(run(false,{optionStyle:'invalid'}).root.dataset.optionStyle,'theme');
+const macRating = run(false,{ratingStyle:'violet',panelStyle:'rose',selectionStyle:'ocean'});
+assert.deepEqual(macRating.map['rating-appearance'].options.map(o=>o.value),macColors);
+assert.equal(macRating.map['rating-appearance'].value,'violet');
+const {ratingStyle:macRatingStyle,...macBeforeRating}=macRating.root.dataset;
+assert.equal(macRatingStyle,'violet');
+macRating.window.setFieldAppearance('rating','clear-glass');
+assert.deepEqual({...macRating.messages.at(-1)},{action:'style',kind:'rating',value:'clear-glass'});
+assert.deepEqual(macRating.root.dataset,{...macBeforeRating,ratingStyle:'clear-glass'});
+assert.equal(run(false,{ratingStyle:'invalid'}).root.dataset.ratingStyle,'theme');
 mac.window.setFieldAppearance('selection','invalid');assert.equal(mac.root.dataset.selectionStyle,'ocean');
 assert.equal(run(false,{searchStyle:'invalid'}).root.dataset.searchStyle,'theme');
 assert.equal(run(false,{tableStyle:'invalid'}).root.dataset.tableStyle,'theme');
@@ -80,7 +89,7 @@ assert.equal(win.root.dataset.panelStyle,'rose');
 assert.equal(win.root.dataset.tableStyle,'ocean');
 assert.equal(win.root.dataset.searchStyle,'forest');
 assert.equal(win.root.dataset.selectionStyle,'amber');
-for(const kind of ['panel','border','option']){
+for(const kind of ['panel','border','option','rating']){
   assert.deepEqual(win.map[kind+'-appearance'].options.map(o=>o.value),macColors.slice(0,-1));
   const previous=win.root.dataset[kind+'Style'];
   win.window.setFieldAppearance(kind,'clear-glass');assert.equal(win.root.dataset[kind+'Style'],previous);
@@ -98,15 +107,22 @@ assert.deepEqual({...win.messages.at(-1)},{optionStyle:'violet'});
 assert.deepEqual(win.root.dataset,{...winOtherStyles,optionStyle:'violet'});
 assert.equal(winOptionPicker.value,'violet');
 assert.equal(run(true,{optionStyle:'clear-glass'}).map['option-appearance'].value,'theme');
+const {ratingStyle:winRatingStyle,...winBeforeRating}=win.root.dataset;
+assert.equal(winRatingStyle,'theme');
+win.window.setFieldAppearance('rating','forest');
+assert.deepEqual({...win.messages.at(-1)},{ratingStyle:'forest'});
+assert.deepEqual(win.root.dataset,{...winBeforeRating,ratingStyle:'forest'});
+assert.equal(run(true,{ratingStyle:'forest'}).map['rating-appearance'].value,'forest');
+assert.equal(run(true,{ratingStyle:'clear-glass'}).map['rating-appearance'].value,'theme');
 
-const glassDefaults={search:100,selection:100,table:42,panel:74,border:57,option:76};
+const glassDefaults={search:100,selection:100,table:42,panel:74,border:57,option:76,rating:76};
 const glass=run();
-const malformedGlass=run(false,{glassTransparency:{search:-1,selection:101,table:null,panel:2.5,border:'33',option:NaN}});
+const malformedGlass=run(false,{glassTransparency:{search:-1,selection:101,table:null,panel:2.5,border:'33',option:NaN,rating:101}});
 for(const [kind,expected] of Object.entries(glassDefaults)){
   assert.equal(glass.window.fieldGlassTransparency(kind),expected,kind+' default transparency');
   assert.equal(malformedGlass.window.fieldGlassTransparency(kind),expected,kind+' invalid saved value falls back');
 }
-const savedGlass={search:0,selection:100,table:19,panel:33,border:58,option:71};
+const savedGlass={search:0,selection:100,table:19,panel:33,border:58,option:71,rating:29};
 const restoredGlass=run(false,{glassTransparency:savedGlass});
 for(const [kind,expected] of Object.entries(savedGlass)){
   assert.equal(restoredGlass.window.fieldGlassTransparency(kind),expected,kind+' saved transparency');
@@ -115,7 +131,7 @@ for(const [kind,expected] of Object.entries(savedGlass)){
 const glassStyles={...glass.root.dataset};
 const editedGlass={...glassDefaults};
 for(const [index,kind] of Object.keys(editedGlass).entries()){
-  const percent=index*20;
+  const percent=[0,20,40,60,80,100,33][index];
   const previousCount=glass.messages.length;
   glass.window.setFieldGlassTransparency(kind,percent);
   assert.equal(glass.messages.length,previousCount,'A live preview does not save');
@@ -135,6 +151,8 @@ assert.equal(glass.messages.length,glassMessageCount);
 const windowsGlass=run(true,{glassTransparency:savedGlass});
 assert.equal(windowsGlass.window.setFieldGlassTransparency('option',12,true),false);
 assert.equal(windowsGlass.root.style.getPropertyValue('--option-glass-transparency'),'');
+assert.equal(windowsGlass.window.setFieldGlassTransparency('rating',12,true),false);
+assert.equal(windowsGlass.root.style.getPropertyValue('--rating-glass-transparency'),'');
 assert.equal(windowsGlass.messages.length,0);
 
 for(const windows of [false,true]){
@@ -242,8 +260,8 @@ for(const rgb of ['25313d','123e59','184333','413259','503a17','522c3d']){
  const luminance=[0,2,4].map(i=>parseInt(rgb.slice(i,i+2),16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((sum,c,i)=>sum+c*[.2126,.7152,.0722][i],0);
  assert.ok(1.05/(luminance+.05)>=7,rgb+' text contrast');
 }
-console.log('PASS appearance: saved values, independent field, table, panel, option border and background colors, validation, Apple-only clear options and palette contrast');
-console.log('PASS clear glass transparency: six independent saved controls, live preview, zero to full transparency and per-field native layouts');
+console.log('PASS appearance: independent field, minimum rating, table, panel, option border and background colors, saved values and Apple-only clear choices');
+console.log('PASS clear glass transparency: seven independent saved controls, live preview, zero to full transparency and per-field native layouts');
 console.log('PASS Liquid Glass theme transparency: independent previews and preferences on Mac and Windows');
 console.log('PASS native field visibility: player and sticky header overlap, closed disclosures, dialog ownership, and animated drawer geometry');
 console.log('PASS explicit native layout refresh without animation frames');

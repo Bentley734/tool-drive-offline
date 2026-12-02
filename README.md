@@ -1,4 +1,9 @@
-# iTool 3.0.14
+# iTool 3.0.15
+
+On Mac and Windows, use **Settings → Colors → Minimum rating box** to choose
+the Live Archive rating field color. On Mac, **Clear Liquid Glass** has its
+own transparency slider. The archive search leaves room for the magnifier
+beside the placeholder and typed text.
 
 On Mac and Windows, **Live Albums** queues live recordings in album order.
 Choose **Highest rated** or **Random** for each song's recording. Random lets
@@ -10,7 +15,7 @@ the **Theme transparency** slider. It remembers its own value separately from
 the color settings. The default 50% preserves the existing theme appearance.
 
 **Settings → Colors → Option background color** changes the fill inside
-desktop Settings tiles. On Mac, all six **Clear Liquid Glass** color choices
+desktop Settings tiles. On Mac, **Clear Liquid Glass** color choices
 have independent transparency sliders.
 [Appearance guide](docs/APPEARANCE.md).
 

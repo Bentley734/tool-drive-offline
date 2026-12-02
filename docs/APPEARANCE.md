@@ -1,6 +1,7 @@
 # Appearance settings
 
-Search fields, drop-down boxes, and the desktop archive table each have an independent color setting.
+Search fields, drop-down boxes, the desktop archive table, and the desktop
+minimum rating box each have an independent color setting.
 
 - Follow theme (the existing appearance)
 - Slate
@@ -13,8 +14,10 @@ Search fields, drop-down boxes, and the desktop archive table each have an indep
 
 On Mac and Windows, open **Settings** to preview and choose colors. On iPhone, iPad, and Apple TV, open **Appearance → Search fields and drop-downs**. Select **Follow theme** to restore the theme’s colors.
 
-On desktop, **Settings → Colors → Panel color** changes panels, cards, tabs,
-the minimum rating field, and playback surfaces. **Option border color** changes
+On desktop, **Settings → Colors → Minimum rating box** colors the numeric field
+in Live Archive filters. **Follow theme** uses the selected theme and panel
+color. **Panel color** changes panels, cards, tabs, and playback surfaces.
+**Option border color** changes
 the outlines of the Settings tiles, including icons, logos, wallpaper and color
 previews. **Option background color** changes the fill inside those outlines.
 Each has its own saved choice, preview, and **Follow theme** option. Selected
@@ -27,17 +30,19 @@ and remembers its value when you switch themes or reopen iTool. The default
 own selections and transparency amounts.
 
 On Mac, select **Clear Liquid Glass** to show the **Transparency** slider for
-that color setting. Search fields, drop-down boxes, the archive table, panels,
-option borders, and option backgrounds each remember their own amount. A
+that color setting. Search fields, drop-down boxes, the minimum rating box,
+the archive table, panels, option borders, and option backgrounds each remember
+their own amount. A
 higher setting reveals more of the surface behind the glass. Reduce
 Transparency and Increase Contrast take priority over the sliders.
 
 On macOS 26+, the Liquid Glass titlebar uses the selected solid panel tint
 or the system color when Clear Liquid Glass is selected.
 
-Clear Liquid Glass uses native `NSGlassEffectView.Style.clear` controls on macOS 26+
-and SwiftUI’s `.clear` glass on iOS, iPadOS, and tvOS 26+. Earlier Apple systems use a
-translucent material. The Mac archive table uses neutral backdrop blur. Reduce
+Clear Liquid Glass uses native `NSGlassEffectView.Style.clear` search and selection
+controls on macOS 26+ and SwiftUI’s `.clear` glass on iOS, iPadOS, and tvOS 26+.
+Earlier Apple systems use a translucent material. The Mac archive table and
+minimum rating box use neutral backdrop blur. Reduce
 Transparency or increased contrast uses a solid surface for readability.
 
 Colors apply to desktop search inputs and selection boxes, including Plex and album

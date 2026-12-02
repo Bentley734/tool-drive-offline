@@ -116,7 +116,6 @@
     }
     const values={editionId:b.dataset.id,title:b.dataset.title};
     if(b.dataset.scopeId)values.scopeId=b.dataset.scopeId;
-    if(b.dataset.shuffle==='true')values.shuffle=true;
     if(b.dataset.index!==undefined){values.trackIndex=Number(b.dataset.index);values.trackId=b.dataset.trackId;}
     send(b.dataset.studioAction,values);
   }
@@ -178,7 +177,7 @@
       $('studio-offline-list').innerHTML=entries.map(entry=>{
         const subtitle=`${entry.originalTitle} · ${entry.tracks} ${entry.tracks===1?'track':'tracks'} · ${fileSize(entry.bytes)}${entry.available?'':' · Missing or incomplete files'}`;
         const header=cardHeader('offline:'+entry.id,entry.title,subtitle);
-        return `<article class="studio-card">${header}<div class="studio-actions"><button class="primary" data-studio-action="PlayOffline" data-id="${escape(entry.id)}" ${state.busy||!entry.available?'disabled':''}>Play offline</button><button data-studio-action="PlayOffline" data-shuffle="true" data-id="${escape(entry.id)}" ${state.busy||!entry.available?'disabled':''}>Shuffle offline tracks</button><button data-studio-action="AskRemoveOffline" data-id="${escape(entry.id)}" ${state.busy?'disabled':''}>Remove saved copy</button></div></article>`;
+        return `<article class="studio-card">${header}<div class="studio-actions"><button class="primary" data-studio-action="PlayOffline" data-id="${escape(entry.id)}" ${state.busy||!entry.available?'disabled':''}>Play offline</button><button data-studio-action="AskRemoveOffline" data-id="${escape(entry.id)}" ${state.busy?'disabled':''}>Remove saved copy</button></div></article>`;
       }).join('');
     }
     const signature=JSON.stringify([coverScope,state.busy,state.message,state.scanComplete,state.servers,state.libraries,state.editions,state.detail,detailSurface,state.offlineSupported,state.artworkSupported]);
@@ -201,7 +200,7 @@
     $('studio-refresh').disabled=state.busy || !state.libraryId;
     $('studio-plex-refresh').disabled=$('studio-refresh').disabled;
     $('studio-servers').disabled=state.busy;
-    const action=(verb,e,title,label,primary=false)=>`<button ${primary?'class="primary" ':''}data-studio-action="${verb==='Shuffle'?'Play':verb}" data-id="${escape(e.id)}" data-title="${escape(title)}" ${verb==='Shuffle'?'data-shuffle="true"':''} ${state.busy||(verb==='Download'&&e.downloaded)?'disabled':''}>${verb==='Download'&&e.downloaded?'Saved offline':label}</button>`;
+    const action=(verb,e,title,label,primary=false)=>`<button ${primary?'class="primary" ':''}data-studio-action="${verb}" data-id="${escape(e.id)}" data-title="${escape(title)}" ${state.busy||(verb==='Download'&&e.downloaded)?'disabled':''}>${verb==='Download'&&e.downloaded?'Saved offline':label}</button>`;
     const expanded=new Set([...(document.querySelectorAll?.('#studio-albums details[open]') || [])].map(node=>node.dataset.group));
     $('studio-albums').innerHTML=titles.map(title=>{
       const editions=state.editions.filter(e=>e.canonical===title);
@@ -212,7 +211,7 @@
       const preferred=editions.find(e=>e.preferred)||editions[0];
       const editionWithCover=preferred.hasCover===true?preferred:editions.find(e=>e.hasCover===true);
       const header=cardHeader('online:'+state.serverId+':'+state.libraryId+':'+title,heading,preferred.originalTitle,editionWithCover);
-      const tools=e=>`${action('Shuffle',e,title,'Shuffle tracks')} ${action('Tracks',e,title,'View tracks')} ${state.offlineSupported?action('Download',e,title,'Save offline'):''}`;
+      const tools=e=>`${action('Tracks',e,title,'View tracks')} ${state.offlineSupported?action('Download',e,title,'Save offline'):''}`;
       const editionsControl=editions.length===1
         ? `<div class="studio-actions">${action('Play',preferred,title,'Play',true)}${tools(preferred)}</div>`
         : `<div class="studio-actions">${action('Play',preferred,title,'Play',true)}</div><details data-group="${escape(title)}" ${expanded.has(title)?'open':''}><summary>${editions.length} editions</summary>${editions.map(e=>`<div class="studio-edition"><p>${escape(e.originalTitle)}</p><div class="studio-actions">${action('Prefer',e,title,e.id===preferred.id?'Preferred':'Use this edition')} ${action('Play',e,title,'Play')} ${tools(e)}</div></div>`).join('')}</details>`;

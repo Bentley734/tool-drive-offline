@@ -204,7 +204,7 @@
   border-radius: 10px;
   box-shadow: inset 0 1px 3px rgb(5 11 22 / 15%);
 }
-:root[data-theme="liquid-glass"][data-liquid-glass="true"] .search-wrap input { min-height: 44px; padding-left: 41px; border-radius: 13px; }
+:root[data-theme="liquid-glass"][data-liquid-glass="true"] .search-wrap input { min-height: 44px; border-radius: 13px; }
 :root[data-theme="liquid-glass"][data-liquid-glass="true"] .search-wrap svg { color: var(--amber); }
 :root[data-theme="liquid-glass"][data-liquid-glass="true"] input::placeholder { opacity: 1; color: var(--faint); }
 :root[data-theme="liquid-glass"][data-liquid-glass="true"] select option { background: var(--panel); color: var(--text); }

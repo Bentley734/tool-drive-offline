@@ -14,12 +14,22 @@ function(phase) {
       radio.click();
       expect(radio.checked && id(name).value === value, 'Selected preview for ' + name + ' ' + value);
     }
+    function checkSearchSpacing() {
+      const search = id('search');
+      const bounds = search.getBoundingClientRect();
+      const glyph = search.parentElement.querySelector('svg').getBoundingClientRect();
+      const zoom = bounds.width / search.offsetWidth;
+      const inset = parseFloat(getComputedStyle(search).paddingInlineStart) * zoom;
+      expect(glyph.width > 0 && bounds.left + inset >= glyph.right + 8 * zoom,
+        'Catalog search text starts after its magnifying glass');
+    }
     expect(location.href === 'https://archive.tooldrive.invalid/index.html', 'Production application origin');
     expect(typeof chrome.webview.postMessage === 'function' && Array.isArray(window.toolWindowsInitial.saved), 'Native host startup bridge');
     expect(window.CATALOG.shows.length > 1000, 'Bundled catalog');
     expect(root.dataset.theme === (phase === 'first' ? 'liquid-glass' : 'laser-grid'), 'Launch theme');
     expect(id('saved-count').textContent === (phase === 'first' ? '0' : '1'), 'Native saved show migration');
     expect(!id('archive-panel').hidden && id('discover-panel').hidden, 'Initial archive tab');
+    checkSearchSpacing();
     id('search').value = 'Paycom'; id('search').dispatchEvent(new Event('input'));
     id('discover-tab').click();
     expect(id('archive-panel').hidden && !id('discover-panel').hidden && id('discovery-picks').querySelector('[data-open]'), 'Discover tab');
@@ -157,7 +167,8 @@ function(phase) {
     expect(id('settings-panel').querySelectorAll('input[name="setting-theme-choice"]').length === 5, 'Five desktop themes');
     expect(!tile('table-appearance','clear-glass'), 'Table colors on Windows');
     expect(!tile('panel-appearance','clear-glass') && !tile('border-appearance','clear-glass') &&
-      !tile('option-appearance','clear-glass'), 'Desktop clear glass colors remain Mac-only');
+      !tile('option-appearance','clear-glass') && !tile('rating-appearance','clear-glass'),
+      'Desktop clear glass colors remain Mac-only');
     const themeAmount = id('theme-glass-transparency');
     const transparencySliders = id('settings-panel').querySelectorAll('.settings-glass-transparency input');
     expect(themeAmount?.type === 'range' && transparencySliders.length === 1 && transparencySliders[0] === themeAmount,
@@ -185,6 +196,9 @@ function(phase) {
       select('panel-appearance','violet');
       expect(root.dataset.panelStyle === 'violet' && root.dataset.tableStyle === 'ocean' &&
         getComputedStyle(id('archive-tab').parentElement).backgroundColor !== tabBackground, 'Panel color recolors tabs independently');
+      expect(root.dataset.ratingStyle === 'theme', 'Default minimum rating box color');
+      select('rating-appearance','forest');
+      expect(root.dataset.ratingStyle === 'forest' && root.dataset.panelStyle === 'violet', 'Minimum rating color is independent of the panel');
       const optionCard=tile('theme-choice','front-row').nextElementSibling;
       const defaultBorder=getComputedStyle(optionCard).borderTopColor;
       select('border-appearance','violet');
@@ -226,12 +240,17 @@ function(phase) {
       expect(tile('panel-appearance','violet').checked && root.dataset.panelStyle === 'violet', 'Restored panel color');
       expect(tile('border-appearance','violet').checked && root.dataset.borderStyle === 'violet', 'Restored option border color');
       expect(tile('option-appearance','forest').checked && root.dataset.optionStyle === 'forest', 'Restored option background color');
+      expect(tile('rating-appearance','forest').checked && root.dataset.ratingStyle === 'forest', 'Restored minimum rating box color');
       expect(tile('logo-choice','2006').checked && tile('hero-logo-choice','fear-inoculum').checked &&
              tile('app-icon-choice','fear-inoculum').checked, 'Restored logos and app icon');
       expect(tile('windows-layout','columns').checked && window.toolMac.wallpaperChoice === 'shuffle','Restored layout and wallpaper mode');
       expect(tile('windows-zoom','115%').checked && root.style.zoom === '1.15', 'Restored zoom');
     }
     id('archive-tab').click();
+    const rating = id('minimum-rating');
+    expect(getComputedStyle(rating).backgroundColor === 'rgb(24, 67, 51)' && rating.type === 'number' &&
+      rating.min === '0' && rating.max === '10' && rating.step === '0.5', 'Selected color reaches the numeric minimum rating control');
+    checkSearchSpacing();
     expect(document.querySelector('.windows-data-row button[data-open]'), 'Catalog rows');
     if (phase === 'first') {
       document.querySelector('.windows-data-row [data-save]').click();

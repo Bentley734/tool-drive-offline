@@ -170,6 +170,7 @@
   addSection('Colors', [
     ['search-appearance', 'Search fields', 'color'],
     ['selection-appearance', 'Drop-down boxes', 'color'],
+    ['rating-appearance', 'Minimum rating box', 'color'],
     ['table-appearance', 'Table background', 'color'],
     ['panel-appearance', 'Panel color', 'color'],
     ['border-appearance', 'Option border color', 'border'],

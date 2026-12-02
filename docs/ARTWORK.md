@@ -49,9 +49,8 @@ remote image URLs. Windows displays Plex previews and uses the desktop player as
 ## Now Playing covers
 
 On Mac and iPhone/iPad, playing a matched studio edition or a saved canonical album
-loads its local cover into the player and native Now Playing metadata. Shuffle and
-Play from here use the same scoped cover. Playback starts without waiting for artwork;
-a missing, unreadable or future-version cover does not prevent audio from playing.
+loads its local cover into the player and native Now Playing metadata. **Play from here**
+uses the same scoped cover. Audio starts independently of artwork availability.
 
 Changing tracks within that queue retains the cover. Starting another recording,
 imported audio or live stream clears it, and stopping prevents a late image load from

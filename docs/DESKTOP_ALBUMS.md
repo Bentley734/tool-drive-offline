@@ -72,21 +72,12 @@ runtime authority. Real Plex accounts and populated upgrade profiles
 are still needed for end-to-end validation. See [VALIDATION.md](VALIDATION.md).
 
 
-## Shuffle an edition
-
-Expand a canonical release and choose **Shuffle tracks** on an edition. This starts
-a new queue containing every track in that edition once, in random order. Disc and
-track metadata in the browser, Plex originals and preferred-edition choices stay intact.
-**Play** returns to the original album sequence; **Play from here** uses original
-track order. Shuffle and a selected starting track cannot be combined. A random
-shuffle can occasionally produce the original order, especially for short releases.
-Mac also offers **Shuffle offline tracks** on verified saved albums. Windows saved
-studio downloads remain pending. Neither action changes files or enables a persistent
-shuffle setting, and shuffle does not imply gapless playback.
+## Saved albums on Mac
 
 
 On Mac, **Library → Saved albums on this device** shows studio-file usage, saved copies,
 download progress and a **Studio storage budget** for new saves.
+**Play offline** verifies the saved edition and starts it in album order.
 It defaults to No limit and never deletes copies automatically. See
 [budget behavior](OFFLINE_ALBUMS.md#studio-storage-budget). Windows studio downloads
 and their storage controls remain pending.

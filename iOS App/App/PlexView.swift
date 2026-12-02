@@ -202,10 +202,10 @@ final class MobilePlex: ObservableObject {
         }
     }
 
-    func playStudio(_ edition: StudioEdition, with player: AudioPlayer, artwork: StudioArtworkLibrary, shuffle: Bool = false) {
+    func playStudio(_ edition: StudioEdition, with player: AudioPlayer, artwork: StudioArtworkLibrary) {
         run(.searching) {
             let details = try await self.request { self.service.studioAlbumDetails(edition: edition, completion: $0) }
-            self.play(shuffle ? details.shuffledPlayback() : details.playback, index: 0, with: player)
+            self.play(details.playback, index: 0, with: player)
             self.attachArtwork(edition, player: player, artwork: artwork)
         }
     }
@@ -432,7 +432,6 @@ struct PlexView: View {
                                 studioTrackDetails(edition)
                                 Button(edition.id == selected.id ? "Preferred edition" : "Use this edition") { plex.prefer(edition, title: title) }
                                 Button("Play this edition") { plex.playStudio(edition, with: player, artwork: artwork) }.disabled(plex.activity != .idle)
-                                Button("Shuffle tracks", systemImage: "shuffle") { plex.playStudio(edition, with: player, artwork: artwork, shuffle: true) }.disabled(plex.activity != .idle)
                                 Button(savedOffline(edition) ? "Saved offline" : "Save offline", systemImage: "arrow.down.circle") { plex.downloadStudio(edition, to: offline) }
                                     .disabled(plex.activity != .idle || offline.busy || savedOffline(edition))
                             }.buttonStyle(.borderless)
@@ -526,14 +525,6 @@ struct PlexView: View {
                         offline.play(entry.id) { result in
                             if case .success(let (saved, tracks)) = result {
                                 player.play(tracks: tracks, title: saved.title, context: "Offline album · " + saved.originalTitle, startIndex: 0, expandPlayer: false)
-                                if let title = saved.canonicalTitle { artwork.attach(StudioArtworkKey(server: saved.identity.server, library: saved.identity.library, title: title), to: player) }
-                            }
-                        }
-                    }.disabled(offline.busy || offline.unavailableIDs.contains(entry.id))
-                    Button("Shuffle offline tracks", systemImage: "shuffle") {
-                        offline.play(entry.id) { result in
-                            if case .success(let (saved, tracks)) = result {
-                                player.play(tracks: StudioDiscography.shuffledQueue(tracks), title: saved.title, context: "Offline album · " + saved.originalTitle, startIndex: 0, expandPlayer: false)
                                 if let title = saved.canonicalTitle { artwork.attach(StudioArtworkKey(server: saved.identity.server, library: saved.identity.library, title: title), to: player) }
                             }
                         }
