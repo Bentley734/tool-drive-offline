@@ -1312,6 +1312,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             getComputedStyle($('archive-tab').parentElement).backgroundColor!==tabBackground &&
             document.documentElement.dataset.tableStyle==='clear-glass' &&
             document.documentElement.dataset.searchStyle==='ocean', 'Panel color changes tabs independently of table and search colors');
+          $('settings-tab').click();
           const colorTile = (kind,value) => $('settings-panel').querySelector('input[name="setting-'+kind+'-appearance"][value="'+value+'"]');
           const panelClear = colorTile('panel','clear-glass');
           const borderClear = colorTile('border','clear-glass');
@@ -1343,6 +1344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           window.setFieldAppearance('border',oldBorder);
           window.setFieldAppearance('panel',oldPanel);
           window.setFieldAppearance('search',oldSearch);window.setFieldAppearance('selection',oldSelection);window.setFieldAppearance('table',oldTable);window.toolMac.fieldAppearance=fieldBridge;
+          $('archive-tab').click();
           const logoBridge=window.toolMac.setLogo; const logoChanges=[];
           window.toolMac.setLogo=(position,id)=>logoChanges.push({position,id});
           const originalTheme=$('theme-choice').value;
