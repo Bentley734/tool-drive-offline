@@ -80,6 +80,30 @@ element('studio-panel').hidden=false;documentEvents.catalogtabchange();
 assert.equal(messages.at(-1).body.action,'studioStatus');
 const entered=messages.length;documentEvents.catalogtabchange();assert.equal(messages.length,entered,'Status sent once per entry');
 element('studio-refresh').events.click();assert.equal(messages.at(-1).body.action,'studioRefresh');
+const fearEdition={id:'6',originalTitle:'Fear Inoculum',canonical:'Fear Inoculum',preferred:true};
+const fearState={...state,editions:[...state.editions,fearEdition]};
+context.window.macStudioState(fearState);
+act('studio-panel',{studioAction:'Tracks',id:'6'});
+assert.equal(messages.at(-1).body.action,'studioTracks');
+context.window.macStudioState({...fearState,busy:true,detail:{}});
+assert.match(element('studio-albums').innerHTML,/data-id="6"[^>]*disabled>Loading tracks…/);
+const fearDetail={editionId:'6',title:'Fear Inoculum',playbackIssue:'The album has missing or duplicate track positions.',tracks:[
+  {index:0,id:'601',disc:1,number:1,title:'Fear Inoculum'},
+  {index:1,id:'602',disc:1,number:0,title:'Litanie contre la Peur'}
+]};
+context.window.macStudioState({...fearState,detail:fearDetail});
+assert.equal(element('studio-detail-title').textContent,'Fear Inoculum');
+assert.equal(element('studio-detail-title').focused,true);
+assert.equal(element('studio-detail').scrolled,true);
+assert.match(element('studio-playback-issue').textContent,/missing or duplicate track positions/);
+assert.match(element('studio-tracks').innerHTML,/—[\s\S]*Litanie contre la Peur[\s\S]*data-track-id="602" disabled/);
+act('studio-panel',{studioAction:'Tracks',id:'6'});
+element('studio-detail').scrolled=false;
+context.window.macStudioState({...fearState,busy:true,detail:{}});
+context.window.macStudioState({...fearState,detail:{editionId:'6',title:'Fear Inoculum',error:'Plex returned a different music library.'}});
+assert.equal(element('studio-detail-summary').textContent,'Plex returned a different music library.');
+assert.equal(element('studio-tracks').innerHTML,'');
+assert.equal(element('studio-detail').scrolled,true,'Inspection errors scroll into view from the album card');
 element('studio-panel').hidden=true;documentEvents.catalogtabchange();
 assert.equal(messages.at(-1).body.action,'studioCancel');
 assert.ok(!messages.some(message=>message.body.action==='studioCancelDownload'),'Leaving the tab leaves downloads running');

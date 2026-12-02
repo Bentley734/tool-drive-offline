@@ -22,13 +22,14 @@ namespace ToolDriveOffline
         private readonly Dictionary<string, byte[]> assets = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         private readonly SavedStore saved;
         private readonly WindowsMediaService media;
+        private readonly ListeningHistory history;
         private readonly string startupWarning;
         private Catalog catalog;
         private string catalogJson;
         private AppRelease stagedRelease;
         private string stagedExe;
         private CancellationTokenSource catalogCheck, appCheck;
-        private bool ready, closing, fullScreen;
+        private bool ready, closing, fullScreen, historyExportOpen;
         private Rectangle previousBounds;
         private FormWindowState previousState;
         private Icon selectedIcon;
@@ -61,6 +62,7 @@ namespace ToolDriveOffline
                 }
             SetIcon("multicolor");
             media = new WindowsMediaService(DesktopBootstrap.Profile, () => catalogJson, Emit);
+            history = new ListeningHistory(DesktopBootstrap.Profile);
             media.GetLosslessDecoder = () =>
             {
                 bool arm = String.Equals(Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE"), "ARM64", StringComparison.OrdinalIgnoreCase)
@@ -198,6 +200,7 @@ namespace ToolDriveOffline
                         ready = true;
                         AppUpdater.AcknowledgeHealthyLaunch();
                         if (startupWarning != null) Notice(startupWarning);
+                        EmitHistory();
                         Task catalogs = UpdateCatalog(); Task app = UpdateApplication();
                         await Task.WhenAll(catalogs, app);
                         break;
@@ -228,6 +231,9 @@ namespace ToolDriveOffline
                         if (!String.IsNullOrEmpty(text) && text.Length <= 8192) Clipboard.SetText(text);
                         break;
                     case "appIcon": SetIcon(body as string); break;
+                    case "history":
+                        if (ready) HandleHistory(body as Dictionary<string, object>);
+                        break;
                     case "live": case "library": case "download": case "player": case "plex":
                         var args = body as Dictionary<string, object>;
                         if (args != null) await media.HandleAsync(channel, args);
@@ -266,6 +272,68 @@ namespace ToolDriveOffline
         private void Emit(string callback, object state)
         {
             Script("window[" + CatalogUpdater.Serializer().Serialize(callback) + "]?.(" + CatalogUpdater.Serializer().Serialize(state) + ")");
+        }
+        private void EmitHistory(string message = null, bool error = false)
+        {
+            Emit("itoolListeningHistoryState", history.State(message, error));
+        }
+        private void HandleHistory(Dictionary<string, object> body)
+        {
+            var action = ListeningHistory.Field(body, "action") as string;
+            try
+            {
+                switch (action)
+                {
+                    case "status":
+                        history.Refresh();
+                        EmitHistory();
+                        break;
+                    case "setEnabled":
+                        object enabled = ListeningHistory.Field(body, "enabled");
+                        if (!(enabled is bool)) return;
+                        history.SetEnabled((bool)enabled);
+                        EmitHistory();
+                        break;
+                    case "clear":
+                        history.Clear();
+                        EmitHistory("Listening history cleared.");
+                        break;
+                    case "record":
+                        if (history.Record(ListeningHistory.Field(body, "epoch") as string,
+                            ListeningHistory.Field(body, "entry") as Dictionary<string, object>)) EmitHistory();
+                        break;
+                    case "export":
+                        if (historyExportOpen) return;
+                        historyExportOpen = true;
+                        // Modal dialogs must open after WebView2's message callback returns.
+                        BeginInvoke(new Action(ExportHistory));
+                        break;
+                }
+            }
+            catch (IOException) { EmitHistory("Listening history could not be saved.", true); }
+            catch (UnauthorizedAccessException) { EmitHistory("Listening history could not be saved.", true); }
+            catch (InvalidDataException) { EmitHistory("Listening history could not be saved.", true); }
+        }
+        private void ExportHistory()
+        {
+            try
+            {
+                if (closing) return;
+                using (var dialog = new SaveFileDialog
+                {
+                    Title = "Export listening history", Filter = "JSON files (*.json)|*.json", DefaultExt = "json",
+                    FileName = "iTool-listening-history.json", AddExtension = true, OverwritePrompt = true
+                })
+                {
+                    if (dialog.ShowDialog(this) != DialogResult.OK) { EmitHistory(); return; }
+                    history.Export(dialog.FileName);
+                    EmitHistory("Listening history exported.");
+                }
+            }
+            catch (IOException) { EmitHistory("Listening history could not be exported.", true); }
+            catch (UnauthorizedAccessException) { EmitHistory("Listening history could not be exported.", true); }
+            catch (InvalidDataException) { EmitHistory("Listening history could not be exported.", true); }
+            finally { historyExportOpen = false; }
         }
         private void Notice(string text)
         {

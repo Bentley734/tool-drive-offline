@@ -17,6 +17,9 @@ xcrun swiftc "$ROOT/macOS App/Updates.swift" "$ROOT/macOS App/LiveMedia.swift" \
   "$ROOT/macOS App/LiveAlbumPlayback.swift" "$ROOT/macOS App/tests/test-live-albums.swift" \
   -parse-as-library -module-cache-path "$ROOT/macOS App/dist/compiler-cache" -o "$SCRATCH/live-album-checks"
 "$SCRATCH/live-album-checks"
+xcrun swiftc "$ROOT/macOS App/ListeningHistory.swift" "$ROOT/macOS App/tests/test-listening-history.swift" \
+  -parse-as-library -module-cache-path "$ROOT/macOS App/dist/compiler-cache" -o "$SCRATCH/listening-history-checks"
+"$SCRATCH/listening-history-checks"
 xcrun swiftc "$ROOT/macOS App/AudioAnalysis.swift" "$ROOT/macOS App/PlaybackEqualizer.swift" \
   "$ROOT/macOS App/tests/test-audio-analysis.swift" \
   -parse-as-library -module-cache-path "$ROOT/macOS App/dist/compiler-cache" -o "$SCRATCH/audio-analysis-checks"
@@ -64,6 +67,7 @@ xcrun swiftc "$ROOT/macOS App/Updates.swift" "$ROOT/macOS App/LiveMedia.swift" \
 "$SCRATCH/studio-checks"
 
 node "$ROOT/tests/studio-ui.test.cjs"
+node "$ROOT/tests/listening-history.test.cjs"
 node "$ROOT/tests/song-explorer-ui.test.cjs"
 
 xcrun swiftc "$ROOT/macOS App/Updates.swift" "$ROOT/macOS App/LiveMedia.swift" \

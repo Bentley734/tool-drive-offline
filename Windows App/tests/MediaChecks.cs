@@ -57,7 +57,7 @@ namespace ToolDriveOffline
         }
         sealed class Fixture : HttpMessageHandler
         {
-            public bool failAudio, breakTransfer, offline, repeatStudioPage, badStudioTrack;
+            public bool failAudio, breakTransfer, offline, repeatStudioPage, badStudioTrack, missingStudioPosition;
             public byte[] publicSample;
             public string publicListing;
             public int resources, partRequests;
@@ -245,7 +245,7 @@ namespace ToolDriveOffline
                     }
                     else if (path == "/library/metadata/102/children")
                         res = Json(new { MediaContainer = new { totalSize = 2, Metadata = new[] {
-                            new { type = "track", ratingKey = "501", parentRatingKey = badStudioTrack ? "wrong" : "102", parentIndex = 2, index = 1, title = "Disc two", duration = 2000,
+                            new { type = "track", ratingKey = "501", parentRatingKey = badStudioTrack ? "wrong" : "102", parentIndex = 2, index = missingStudioPosition ? 0 : 1, title = "Disc two", duration = 2000,
                                 Media = new[] { new { Part = new[] { new { key = "/library/parts/543/1/file.mp3" } } } } },
                             new { type = "track", ratingKey = "502", parentRatingKey = "102", parentIndex = 1, index = 1, title = "Disc one", duration = 2000,
                                 Media = new[] { new { Part = new[] { new { key = "/library/parts/544/1/file.mp3" } } } } }
@@ -800,6 +800,13 @@ namespace ToolDriveOffline
             Check(detailedTracks.Count == 2 && (string)detailedTracks[0]["id"] == "502" && Convert.ToInt32(detailedTracks[1]["disc"]) == 2,
                   "Track browsing preserves original IDs and disc positions");
             Check(json.Serialize(output["windowsMediaReply"]) == beforeBrowse, "Track browsing never starts playback");
+            handler.missingStudioPosition = true;
+            await send("plex", new { action = "studioTracks", editionId = "102" });
+            var incompleteDetails = (Dictionary<string, object>)output["macStudioState"]["detail"];
+            Check(((System.Collections.IList)incompleteDetails["tracks"]).Count == 2 && ((string)incompleteDetails["playbackIssue"]).Contains("track positions"),
+                  "View tracks shows complete metadata even when Plex lacks an audio queue position");
+            Check(json.Serialize(output["windowsMediaReply"]) == beforeBrowse, "Browsing incomplete track metadata never starts playback");
+            handler.missingStudioPosition = false;
             await send("plex", new { action = "studioPlay", editionId = "102", trackIndex = 1, trackId = "501", request = 19 });
             Check(Convert.ToInt32(output["windowsMediaReply"]["startIndex"]) == 1, "Play from selected original track");
             await send("plex", new { action = "studioPlay", editionId = "102", trackIndex = 1, trackId = "stale", request = 18 });
@@ -817,6 +824,10 @@ namespace ToolDriveOffline
             await send("plex", new { action = "studioPlay", editionId = "102", shuffle = true, trackIndex = 1, request = 23 });
             Check(output["windowsMediaReply"].ContainsKey("error"), "Shuffle rejects conflicting starting track");
             handler.badStudioTrack = true;
+            await send("plex", new { action = "studioTracks", editionId = "102" });
+            var inspectionError = (Dictionary<string, object>)output["macStudioState"]["detail"];
+            Check((string)inspectionError["editionId"] == "102" && inspectionError.ContainsKey("error") && !inspectionError.ContainsKey("tracks"),
+                  "A wrong-album track surfaces an inspection error for the requested edition");
             await send("plex", new { action = "studioPlay", editionId = "102", request = 21 });
             Check(output["windowsMediaReply"].ContainsKey("error"), "Wrong-album studio tracks rejected");
             service.Dispose(); handler = new Fixture(); service = new WindowsMediaService(root, () => Catalog, emit, handler);

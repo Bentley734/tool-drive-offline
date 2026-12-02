@@ -122,7 +122,23 @@ struct PlayerArtworkChecks {
         check(!player.canUndoQueueEdit, "Stop discards undo snapshot")
         player.loadTracks(originalTracks, collection: "Fresh session", autoplay: false)
         check(!player.canUndoQueueEdit && queueTracks.count == 4, "New queue starts with no undo history")
+        check(queueState["historyKind"] as? String == "live", "Live library playback is classified correctly")
+        player.loadTracks(originalTracks, collection: "Offline studio", autoplay: false, historyKind: .studio)
+        let selectedTrack = queueState["historyTrackId"] as? String ?? ""
+        let seekBefore = queueState["historySeekId"] as? Int ?? -1
+        check(UUID(uuidString: selectedTrack) != nil && queueState["historyKind"] as? String == "studio",
+              "History receives a playback identity and the studio classification")
+        player.moveUpcoming(1, to: 3, revision: player.queueRevision)
+        check(queueState["historyTrackId"] as? String == selectedTrack && queueState["historySeekId"] as? Int == seekBefore,
+              "Changing the upcoming queue preserves listening history identity")
+        player.seek(to: 0.02)
+        check(queueState["historyTrackId"] as? String == selectedTrack && queueState["historySeeking"] as? Bool == true &&
+              (queueState["historySeekId"] as? Int ?? -1) != seekBefore, "A seek marks the jump before the player moves")
+        player.selectTrack(0)
+        check(queueState["historyTrackId"] as? String != selectedTrack && queueState["historySeeking"] as? Bool == false,
+              "Explicitly selecting the same track starts a new playback identity")
         player.stop()
+        check(queueState["historyTrackId"] == nil, "A stopped player has no playback identity")
         print("Player artwork and queue: \(count) checks passed")
     }
 }

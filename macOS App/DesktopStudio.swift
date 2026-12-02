@@ -252,8 +252,13 @@ final class DesktopStudio {
                     detail = [:]
                     let id = begin(action == "studioTracks" ? "Reading \(edition.originalTitle)…" : "Opening \(edition.originalTitle)…")
                     service.studioAlbumDetails(edition: edition) { [weak self] result in
-                        self?.finish(result, id) { details in
-                            guard details.playback.tracks.indices.contains(requestedIndex) else { throw PlexServiceError("That album track is no longer available. Refresh the tracklist.") }
+                        guard let self = self, id == self.generation else { return }
+                        if action == "studioTracks", case let .failure(error) = result {
+                            self.detail = ["editionId": edition.id, "title": edition.originalTitle,
+                                           "error": error.localizedDescription]
+                        }
+                        self.finish(result, id) { [weak self] details in
+                            guard details.tracks.indices.contains(requestedIndex) else { throw PlexServiceError("That album track is no longer available. Refresh the tracklist.") }
                             if request["trackIndex"] != nil && details.tracks[requestedIndex].id != request["trackId"] as? String {
                                 throw PlexServiceError("That tracklist has changed. Refresh the album tracks before playing.")
                             }
@@ -268,7 +273,10 @@ final class DesktopStudio {
                                 if let self = self, let server = self.service.status.selectedServerID, let library = self.service.status.selectedLibraryID, let title = self.canonical(edition) {
                                     self.playbackArtworkTarget = DesktopArtworkTarget(reference: "", server: server, library: library, title: title)
                                 } else { self?.playbackArtworkTarget = nil }
-                                self?.message = "Playing \(edition.originalTitle)."; self?.play?(shuffle ? details.shuffledPlayback() : details.playback, requestedIndex) }
+                                let playback = try shuffle ? details.shuffledPlayback() : details.playback()
+                                self?.message = "Playing \(edition.originalTitle)."
+                                self?.play?(playback, requestedIndex)
+                            }
                         }
                     }
                 }
