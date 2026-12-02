@@ -52,7 +52,10 @@ final class ClearGlassFields: NSView, NSSearchFieldDelegate {
             if let existing = boxes[id], let field = controls[id] { box = existing; control = field }
             else {
                 box = NSGlassEffectView(); box.style = .clear; box.cornerRadius = 12
-                if #available(macOS 27.0, *) { box.effectIsInteractive = true }
+                // The effect is optional at runtime so the app can also build with the macOS 26 SDK.
+                if #available(macOS 27.0, *), box.responds(to: NSSelectorFromString("setEffectIsInteractive:")) {
+                    box.setValue(true, forKey: "effectIsInteractive")
+                }
                 if kind == "search" {
                     let field = NSSearchField()
                     field.isBordered = false; field.drawsBackground = false; field.focusRingType = .exterior
