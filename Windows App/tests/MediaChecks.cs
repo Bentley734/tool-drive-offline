@@ -61,16 +61,17 @@ namespace ToolDriveOffline
             public byte[] publicSample;
             public string publicListing;
             public int resources, partRequests;
+            public string lastPartPath;
             public int coverRequests;
             public int coverageRequests;
             public string coverMode, coverageMode;
             public TaskCompletionSource<bool> coverGate, scanGate, coverageGate;
             static readonly byte[] coverPng = CoverImage(ImageFormat.Png);
             static object CoverageTrack(string id, string partPath, string file, string artist, string album,
-                                        bool filesVisible = true, string section = "1")
+                                        bool filesVisible = true, string section = "1", string title = "Private fixture track")
             {
                 return new {
-                    type = "track", ratingKey = id, title = "Private fixture track",
+                    type = "track", ratingKey = id, title,
                     parentTitle = "Private " + Date, grandparentTitle = artist, parentRatingKey = album,
                     librarySectionID = section, duration = 2000,
                     Media = filesVisible ? new[] { new { Part = new[] { new { key = partPath, file } } } } : null
@@ -84,6 +85,31 @@ namespace ToolDriveOffline
                 Interlocked.Increment(ref coverageRequests);
                 if (coverageMode == "empty")
                     return Json(new { MediaContainer = new { totalSize = 0, offset = 0, size = 0 } });
+                if (coverageMode == "liveAlbum")
+                {
+                    const string canonical = "Z:/Private/2024/tool" + Date + ".v";
+                    const string other = "Z:/Private/tool" + Date + ".v2";
+                    var tracks = new[]
+                    {
+                        CoverageTrack("601", "/library/parts/601/1/file.mp3",
+                            other + ".t01.mp3", "TOOL", "98", title: "Stinkfist"),
+                        CoverageTrack("602", "/library/parts/602/1/file.mp3",
+                            other + ".t02.mp3", "TOOL", "98", title: "Parabola"),
+                        CoverageTrack("603", "/library/parts/603/1/file.mp3",
+                            canonical + "2/tool" + Date + ".v2.t01.mp3", "TOOL", "99", title: "STÍNKFIST"),
+                        CoverageTrack("604", "/library/parts/604/1/file.mp3",
+                            canonical + "2/tool" + Date + ".v2.t02.mp3", "TOOL", "99", title: "Parabol"),
+                        CoverageTrack("605", "/library/parts/605/1/file.mp3",
+                            canonical + "2/tool" + Date + ".v2.t03.mp3", "TOOL", "99", title: "Ænema"),
+                        CoverageTrack("606", "/library/parts/606/1/file.mp3",
+                            canonical + "2/tool" + Date + ".v2.t04.mp3", "TOOL", "99", title: "Aenema"),
+                        CoverageTrack("607", "/library/parts/607/1/file.mp3",
+                            canonical + "3/tool" + Date + ".v3.t01.mp3", "TOOL", "100", title: "Pàrabola"),
+                        CoverageTrack("608", "/library/parts/608/../invalid.mp3",
+                            canonical + "3/tool" + Date + ".v3.t02.mp3", "TOOL", "100", title: "Ænema")
+                    };
+                    return Json(new { MediaContainer = new { totalSize = tracks.Length, offset = 0, size = tracks.Length, Metadata = tracks } });
+                }
                 bool second = uri.Query.Contains("X-Plex-Container-Start=2");
                 const string part = "/library/parts/543/1/file.mp3";
                 const string stem = "Z:/Private/tool" + Date + ".v";
@@ -240,6 +266,7 @@ namespace ToolDriveOffline
                     else if (path.StartsWith("/library/parts/"))
                     {
                         partRequests++;
+                        lastPartPath = path;
                         Check(req.Headers.Range != null && req.Headers.Range.ToString() == "bytes=2-5",
                               "Plex audio range forwarded");
                         res = new HttpResponseMessage(HttpStatusCode.PartialContent) {
@@ -523,6 +550,93 @@ namespace ToolDriveOffline
             await send("plex", new { action = "selectLibrary", libraryId = "1" });
         }
 
+        static async Task CheckLiveAlbumPlex(WindowsMediaService service, Func<string, object, Task> send, Fixture handler,
+                                             ConcurrentDictionary<string, Dictionary<string, object>> output)
+        {
+            const long requestId = 1790000000000L, nextSource = Source + 1;
+            var preferred = new { showId = Show, sourceId = Source, date = Date, version = 2 };
+            var fallback = new { showId = Show, sourceId = nextSource, date = Date, version = 3 };
+            var tracks = new[]
+            {
+                new { title = "Parabola", aliases = new string[0], sources = new[] { preferred, fallback } },
+                new { title = "Stinkfist", aliases = new string[0], sources = new[] { preferred } },
+                new { title = "Ænema", aliases = new string[0], sources = new[] { preferred, fallback } },
+                new { title = "Stinkfist", aliases = new string[0], sources = new[] { preferred } }
+            };
+            Func<Dictionary<string, object>> state = () => output["macLiveAlbumState"];
+            Func<long, string, Task> scan = (id, library) => send("player", new { action = "liveAlbumPlexInventory",
+                requestId = id, serverId = "fixture", libraryId = library });
+            Func<long, long, Task> play = (id, request) => send("player", new { action = "liveAlbum",
+                provider = "plex", requestId = id, request, serverId = "fixture", libraryId = "1", albumTitle = "Live album fixture", tracks });
+            Func<long, Task> cancel = id => send("player", new { action = "cancelLiveAlbum", requestId = id });
+
+            int inventoryRequests = handler.coverageRequests, mediaRequests = handler.partRequests;
+            await play(requestId, 301);
+            Check((string)state()["status"] == "unavailable" && handler.coverageRequests == inventoryRequests &&
+                output["windowsMediaReply"].ContainsKey("error"), "Plex Live Album requires its matching native inventory");
+            await scan(requestId + 1, "2");
+            Check((string)state()["status"] == "unavailable" && handler.coverageRequests == inventoryRequests,
+                "Plex Live Album refuses the independently configured studio library");
+
+            handler.coverageMode = "liveAlbum";
+            await scan(requestId + 2, "1");
+            var matches = ((System.Collections.IList)state()["matches"]).Cast<Dictionary<string, object>>().ToArray();
+            Check((string)state()["status"] == "inventory" && matches.Length == 2 &&
+                matches.All(row => row.Count == 2 && (string)row["date"] == Date) &&
+                matches.Select(row => Convert.ToInt32(row["version"])).SequenceEqual(new[] { 2, 3 }) &&
+                handler.coverageRequests == inventoryRequests + 1 && handler.partRequests == mediaRequests,
+                "Plex Live Album inventory sends only date and version from one scoped metadata scan");
+
+            await play(requestId + 2, 302);
+            var entries = ((System.Collections.IList)state()["entries"]).Cast<Dictionary<string, object>>().ToArray();
+            var queue = output["windowsMediaReply"];
+            var queued = ((System.Collections.IList)queue["tracks"]).Cast<Dictionary<string, object>>().ToArray();
+            Check((string)state()["status"] == "ready" && (string)queue["origin"] == "plex" &&
+                queued.Select(track => (string)track["title"]).SequenceEqual(new[] { "Parabola", "Stinkfist" }) &&
+                entries.Select(entry => Convert.ToInt64(entry["sourceId"])).SequenceEqual(new[] { nextSource, Source }) &&
+                handler.coverageRequests == inventoryRequests + 1 && handler.partRequests == mediaRequests,
+                "Plex Live Album uses selected exact versions in album order, accepts non-archive copies, and avoids duplicate titles and refetches");
+            Check(queued.All(track => ((string)track["url"]).StartsWith("https://media.tooldrive.invalid/", StringComparison.Ordinal)),
+                "Plex Live Album queue uses opaque audio handles");
+            var response = await service.OpenAsync(new Uri((string)queued[0]["url"]), "GET", "bytes=2-5");
+            using (response.Content)
+                Check(response.Status == 206 && handler.lastPartPath == "/library/parts/607/1/file.mp3",
+                    "Plex Live Album streams the exact fallback recording through the authenticated audio proxy");
+            response = await service.OpenAsync(new Uri((string)queued[1]["url"]), "GET", "bytes=2-5");
+            using (response.Content)
+                Check(response.Status == 206 && handler.lastPartPath == "/library/parts/603/1/file.mp3",
+                    "Plex Live Album prefers the full archival file hierarchy within an exact date and version");
+
+            await play(requestId + 2, 303);
+            Check((string)state()["status"] == "unavailable", "Plex Live Album inventories belong to one playback request");
+            handler.coverageGate = new TaskCompletionSource<bool>();
+            var pending = scan(requestId + 3, "1");
+            await cancel(requestId + 2);
+            Check(!pending.IsCompleted, "An obsolete Plex Live Album cancel leaves the current scan running");
+            await cancel(requestId + 3);
+            await pending;
+            Check((string)state()["status"] == "cancelled" && Convert.ToInt64(state()["requestId"]) == requestId + 3,
+                "Canceling a Plex Live Album scan publishes no inventory");
+
+            handler.coverageGate = null;
+            await scan(requestId + 4, "1");
+            await send("plex", new { action = "selectLibrary", libraryId = "2" });
+            Check((string)state()["status"] == "cancelled" && Convert.ToInt64(state()["requestId"]) == requestId + 4,
+                "Changing the selected live Plex library discards retained inventory");
+            await send("plex", new { action = "selectLibrary", libraryId = "1" });
+            await play(requestId + 4, 304);
+            Check((string)state()["status"] == "unavailable", "Returning to an old Plex scope cannot revive stale inventory");
+
+            handler.coverageGate = new TaskCompletionSource<bool>();
+            pending = scan(requestId + 5, "1");
+            await send("player", new { action = "playLibrary", itemId = Source, request = 305 });
+            await pending;
+            Check((string)state()["status"] == "cancelled" && Convert.ToInt64(output["windowsMediaReply"]["request"]) == 305,
+                "Ordinary playback cancels a pending Plex Live Album scan");
+            handler.coverageGate = null;
+            handler.coverageMode = null;
+        }
+
         static async Task Run(string root)
         {
             var output = new ConcurrentDictionary<string, Dictionary<string, object>>();
@@ -629,11 +743,24 @@ namespace ToolDriveOffline
                   "Credential file does not store plaintext");
             service.Dispose();
             handler = new Fixture();
-            service = new WindowsMediaService(root, () => Catalog, emit, handler);
+            string activeCatalog = Catalog;
+            service = new WindowsMediaService(root, () => activeCatalog, emit, handler);
             await send("plex", new { action = "status" });
             Check(handler.resources == 1 && (string)output["macPlexState"]["libraryId"] == "1",
                   "Relaunch restores server, library and account");
             await CheckPlexCoverage(root, send, handler, output);
+            activeCatalog = json.Serialize(new { shows = new[]
+            {
+                new { id = Show, date = Date, venue = "Paycom Center", songs = new[] { "Parabola", "Stinkfist", "Aenema" },
+                    sources = new[]
+                    {
+                        new { id = Source, status = "Confirmed", version = "V.02" },
+                        new { id = Source + 1, status = "Unknown", version = "V.03" }
+                    }
+                }
+            } });
+            await CheckLiveAlbumPlex(service, send, handler, output);
+            activeCatalog = Catalog;
             Check(WindowsMediaService.StudioCanonical("Salival (HDCD)") == "Salival" && WindowsMediaService.StudioCanonical("Opiate²") == "Opiate²" &&
                   WindowsMediaService.StudioCanonical("Opiate") == "Opiate" && WindowsMediaService.StudioCanonical("Undertow live") == null, "Canonical studio releases include Salival and distinguish Opiate²");
             await send("plex", new { action = "studioServers" });

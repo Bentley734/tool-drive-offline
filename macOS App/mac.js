@@ -790,6 +790,7 @@
     renderPlexMatches();
     renderSourceActions();
     window.itoolRecordingCoveragePlexContextChanged?.();
+    window.itoolLiveAlbumPlexContextChanged?.();
   }
 
   byID('show-plex').addEventListener('click', () => {

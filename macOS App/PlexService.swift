@@ -833,6 +833,7 @@ final class PlexService {
     private var hasAccount: Bool
     private let work = DispatchQueue(label: "net.bentley734.tooldriveoffline.plex", qos: .utility)
     private let coverageWork = DispatchQueue(label: "net.bentley734.tooldriveoffline.plex.coverage", qos: .utility)
+    private let liveAlbumWork = DispatchQueue(label: "net.bentley734.tooldriveoffline.plex.live-albums", qos: .utility)
     private let lock = NSLock()
     private var records = [String: PlexServerRecord]()
     private var selectedID: String?
@@ -1292,6 +1293,13 @@ struct PlexCoverageResult {
     static let unavailable = Self(status: .unavailable, matches: [])
 }
 
+// The inventory shares only exact recording IDs with WebKit. Playback manifests,
+// including their URLs and credentials, remain scoped to the native request.
+struct PlexLiveAlbumInventory {
+    let matches: [PlexCoverageMatch]
+    let tracks: (PlexCoverageMatch) throws -> [LiveTrack]
+}
+
 extension PlexParser {
     private struct CoverageGroup: Hashable {
         let match: PlexCoverageMatch
@@ -1301,6 +1309,7 @@ extension PlexParser {
     private struct CoverageTrack {
         let group: CoverageGroup
         let number: Int
+        let record: PlexTrackRecord
     }
 
     private static let coverageFilePattern = try! NSRegularExpression(
@@ -1308,22 +1317,53 @@ extension PlexParser {
         options: [.caseInsensitive]
     )
 
+    private static func usableCoverageGroups<Value>(_ groups: [CoverageGroup: [Value]],
+                                                     number: (Value) -> Int) -> [(CoverageGroup, [Value])] {
+        groups.compactMap { group, tracks in
+            guard tracks.count <= 250, Set(tracks.map(number)).count == tracks.count,
+                  (try? validateDate(group.match.date)) != nil else { return nil }
+            return (group, tracks)
+        }
+    }
+
     static func recordingCoverage(sectionID: String, readPage: (Int, Int) throws -> Data) throws -> PlexCoverageResult {
+        var groups = [CoverageGroup: [Int]]()
+        let status = try visitRecordingInventory(sectionID: sectionID, readPage: readPage) { track in
+            groups[track.group, default: []].append(track.number)
+        }
+        let matches = Set(usableCoverageGroups(groups, number: { $0 }).map { $0.0.match })
+            .sorted { ($0.date, $0.version) < ($1.date, $1.version) }
+        return PlexCoverageResult(status: status, matches: matches)
+    }
+
+    static func liveAlbumInventory(sectionID: String, serverURL: URL, token: String,
+                                   readPage: (Int, Int) throws -> Data) throws -> PlexLiveAlbumInventory {
+        var groups = [CoverageGroup: [CoverageTrack]]()
+        _ = try visitRecordingInventory(sectionID: sectionID, readPage: readPage) { track in
+            groups[track.group, default: []].append(track)
+        }
+        var inventory = [PlexCoverageMatch: [PlexTrackRecord]]()
+        for (group, tracks) in usableCoverageGroups(groups, number: { $0.number }) {
+            inventory[group.match, default: []].append(contentsOf: tracks.map(\.record))
+        }
+        let manifests = inventory
+        let matches = manifests.keys.sorted { ($0.date, $0.version) < ($1.date, $1.version) }
+        return PlexLiveAlbumInventory(matches: matches) { recording in
+            guard let rows = manifests[recording] else { return [] }
+            let result = try search(rows, showDate: recording.date, preferredVersion: recording.version,
+                                    serverURL: serverURL, token: token)
+            return try validatedPlaybackTracks(result.playbackTracks)
+        }
+    }
+
+    private static func visitRecordingInventory(sectionID: String, readPage: (Int, Int) throws -> Data,
+                                                visit: (CoverageTrack) -> Void) throws -> PlexCoverageResult.Status {
         let pageSize = 200
         let maximumTracks = 20_000
         var offset = 0
         var rowsSeen = Set<String>()
-        var groups = [CoverageGroup: [Int]]()
         var firstTotal: Int?
         var inventoryComplete = true
-
-        func finish(_ status: PlexCoverageResult.Status) -> PlexCoverageResult {
-            let matches = Set(groups.compactMap { group, numbers -> PlexCoverageMatch? in
-                guard numbers.count <= 250, Set(numbers).count == numbers.count else { return nil }
-                return group.match
-            }).filter { (try? validateDate($0.date)) != nil }.sorted { ($0.date, $0.version) < ($1.date, $1.version) }
-            return PlexCoverageResult(status: status, matches: matches)
-        }
 
         while offset < maximumTracks {
             do {
@@ -1344,19 +1384,19 @@ extension PlexParser {
                 for row in inspectedRows {
                     let (track, inspected) = coverageTrack(row)
                     if !inspected { inventoryComplete = false }
-                    if let track = track { groups[track.group, default: []].append(track.number) }
+                    if let track = track { visit(track) }
                 }
                 offset += inspectedRows.count
                 if let total = total, offset == total {
-                    return finish(inventoryComplete ? .complete : .partial)
+                    return inventoryComplete ? .complete : .partial
                 }
-                if rows.isEmpty || (total == nil && rows.count < pageSize) { return finish(.partial) }
+                if rows.isEmpty || (total == nil && rows.count < pageSize) { return .partial }
             } catch {
                 if (error as? PlexServiceError)?.isCancellation == true || offset == 0 { throw error }
-                return finish(.partial)
+                return .partial
             }
         }
-        return finish(.partial)
+        return .partial
     }
 
     private static func coverageInteger(_ value: Any?) -> Int? {
@@ -1395,11 +1435,12 @@ extension PlexParser {
     }
 
     private static func coverageTrack(_ row: [String: Any]) -> (CoverageTrack?, inspected: Bool) {
-        guard string(row["title"], maximum: 300) != nil,
+        guard let title = string(row["title"], maximum: 300),
+              let identity = numericIdentifier(row["ratingKey"]),
               let media = row["Media"] as? [[String: Any]], !media.isEmpty, media.count <= 16 else { return (nil, false) }
         let albumTitle = string(row["parentTitle"], maximum: 300) ?? ""
         let albumID = numericIdentifier(row["parentRatingKey"]) ?? albumTitle.lowercased()
-        let hasToolArtist = !artistName(row).isEmpty
+        let artist = artistName(row)
         var inspected = true
         var candidate: CoverageTrack?
         for item in media {
@@ -1421,7 +1462,7 @@ extension PlexParser {
                       let formatRange = Range(match.range(at: 4), in: filename),
                       let version = Int(filename[versionRange]), let number = Int(filename[numberRange]), number > 0 else { continue }
                 let date = String(filename[dateRange])
-                guard (hasToolArtist && albumTitle.contains(date)) || exactArchiveHierarchy(file, showDate: date) else { continue }
+                guard (!artist.isEmpty && albumTitle.contains(date)) || exactArchiveHierarchy(file, showDate: date) else { continue }
                 let fileFormat = filename[formatRange].lowercased()
                 let partFormat = (string(part["container"], maximum: 20)
                                ?? string(item["container"], maximum: 20) ?? fileFormat).lowercased()
@@ -1430,9 +1471,12 @@ extension PlexParser {
                     inspected = false
                     continue
                 }
-                guard validatedPartPath(key) != nil else { continue }
+                guard let path = validatedPartPath(key) else { continue }
+                let part = PlexPartRecord(key: path, filePath: file, fileName: filename, format: partFormat)
+                let record = PlexTrackRecord(identity: identity, albumIdentity: albumID, albumTitle: albumTitle,
+                                             title: title, artist: artist, duration: milliseconds(row["duration"]), part: part)
                 candidate = CoverageTrack(group: CoverageGroup(match: PlexCoverageMatch(date: date, version: version), album: albumID),
-                                          number: number)
+                                          number: number, record: record)
             }
         }
         return (candidate, inspected)
@@ -1440,6 +1484,51 @@ extension PlexParser {
 }
 
 extension PlexService {
+    private func readRecordingInventoryPage(base: URL, sectionID: String, token: String, operation: PlexRequestOperation,
+                                            deadline: TimeInterval, offset: Int, pageSize: Int) throws -> Data {
+        let remaining = deadline - ProcessInfo.processInfo.systemUptime
+        guard remaining > 11 else { throw PlexServiceError("The Plex inventory scan timed out.") }
+        let request = try serverRequest(base: base, path: "/library/sections/\(sectionID)/all", query: [
+            URLQueryItem(name: "type", value: "10"),
+            URLQueryItem(name: "includeMedia", value: "1"),
+            URLQueryItem(name: "X-Plex-Container-Start", value: String(offset)),
+            URLQueryItem(name: "X-Plex-Container-Size", value: String(pageSize))
+        ], token: token)
+        return try operation.fetch(request, limit: 8 * 1024 * 1024, timeout: min(12, remaining - 10))
+    }
+
+    func scanLiveAlbumInventory(serverID: String, libraryID: String, operation: PlexRequestOperation,
+                                completion: @escaping (Result<PlexLiveAlbumInventory, Error>) -> Void) {
+        lock.lock()
+        let record = hasAccount && selectedID == serverID && selectedLibraryID == libraryID &&
+            libraries.contains(where: { $0.id == libraryID }) ? records[serverID] : nil
+        lock.unlock()
+        guard let record = record else {
+            completion(.failure(PlexServiceError("Choose a Plex music library first.")))
+            return
+        }
+        liveAlbumWork.async { [weak self] in
+            guard let self = self else { return }
+            let deadline = ProcessInfo.processInfo.systemUptime + 60
+            let result = Result {
+                try self.withConnection(record: record) { base in
+                    try PlexParser.liveAlbumInventory(sectionID: libraryID, serverURL: base, token: record.token) { offset, pageSize in
+                        try self.readRecordingInventoryPage(base: base, sectionID: libraryID, token: record.token,
+                                                            operation: operation, deadline: deadline,
+                                                            offset: offset, pageSize: pageSize)
+                    }
+                }
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.lock.lock()
+                let sameScope = self.hasAccount && self.selectedID == serverID && self.selectedLibraryID == libraryID
+                self.lock.unlock()
+                completion(sameScope ? result : .failure(PlexServiceError("The Plex music library changed.")))
+            }
+        }
+    }
+
     func scanRecordingCoverage(serverID: String, libraryID: String, completion: @escaping (PlexCoverageResult) -> Void) {
         lock.lock()
         guard hasAccount, selectedID == serverID, selectedLibraryID == libraryID,
@@ -1459,15 +1548,9 @@ extension PlexService {
             let deadline = ProcessInfo.processInfo.systemUptime + 60
             let result = (try? self.withConnection(record: record) { base in
                 try PlexParser.recordingCoverage(sectionID: libraryID) { offset, pageSize in
-                    let remaining = deadline - ProcessInfo.processInfo.systemUptime
-                    guard remaining > 11 else { throw PlexServiceError("The Plex inventory scan timed out.") }
-                    let request = try self.serverRequest(base: base, path: "/library/sections/\(libraryID)/all", query: [
-                        URLQueryItem(name: "type", value: "10"),
-                        URLQueryItem(name: "includeMedia", value: "1"),
-                        URLQueryItem(name: "X-Plex-Container-Start", value: String(offset)),
-                        URLQueryItem(name: "X-Plex-Container-Size", value: String(pageSize))
-                    ], token: record.token)
-                    return try scan.fetch(request, limit: 8 * 1024 * 1024, timeout: min(12, remaining - 10))
+                    try self.readRecordingInventoryPage(base: base, sectionID: libraryID, token: record.token,
+                                                        operation: scan, deadline: deadline,
+                                                        offset: offset, pageSize: pageSize)
                 }
             }) ?? .unavailable
             DispatchQueue.main.async { [weak self] in

@@ -103,12 +103,18 @@ function(phase) {
     const savedAlbumBridge = window.toolMac.player;
     const albumActions = [];
     window.toolMac.player = action => albumActions.push(action);
-    id('live-album-play').click();
+    const playTDP = id('live-album-play');
+    const playPlex = id('live-album-play-plex');
+    expect(playTDP.textContent.trim() === 'Play from TDP' && playPlex.textContent.trim() === 'Play from Plex',
+      'Live Albums offers separate TDP and Plex playback');
+    playTDP.click();
     const albumRequest = albumActions.at(-1);
     const albumIndex = albumRequest.tracks.findIndex(song=>song.sources.length);
-    expect(albumRequest.action === 'liveAlbum' && albumIndex >= 0 && !id('live-album-cancel').hidden, 'Live Albums requests ranked candidates');
+    expect(albumRequest.action === 'liveAlbum' && albumRequest.provider === 'tdp' && albumIndex >= 0 &&
+      !id('live-album-cancel').hidden, 'Live Albums requests TDP ranked candidates');
+    const albumSource = albumRequest.tracks[albumIndex].sources[0];
     window.macLiveAlbumState({requestId:albumRequest.requestId,status:'ready',completed:albumRequest.tracks.length,
-      entries:[{index:albumIndex,...albumRequest.tracks[albumIndex].sources[0]}]});
+      entries:[{index:albumIndex,...albumSource}]});
     expect(id('live-album-tracks').textContent.includes('Queued') && id('live-album-cancel').hidden, 'Live Albums identifies actual queued sources');
     id('live-album-play').click();
     id('live-album-cancel').click();
@@ -130,6 +136,35 @@ function(phase) {
     id('live-album-cancel').click();
     albumMinimum.value = '0'; albumMinimum.dispatchEvent(new Event('change'));
     albumMode.value = 'highest'; albumMode.dispatchEvent(new Event('change'));
+    const savedAlbumContext = window.itoolPlexCoverageContext;
+    window.itoolPlexCoverageContext = () => null;
+    const beforePlex = albumActions.length;
+    playPlex.click();
+    expect(albumActions.length === beforePlex && !id('live-album-plex-setup').hidden &&
+      id('live-album-status').textContent.includes('Choose a Live Plex server and music library'),
+      'Live Albums offers Plex setup when its live library is missing');
+    const livePlexContext = {serverId:'live-albums-server',libraryId:'17',serverName:'Fixture Plex',libraryName:'Live music'};
+    window.itoolPlexCoverageContext = () => livePlexContext;
+    playPlex.click();
+    const albumInventory = albumActions.at(-1);
+    expect(albumInventory.action === 'liveAlbumPlexInventory' && albumInventory.serverId === livePlexContext.serverId &&
+      albumInventory.libraryId === livePlexContext.libraryId, 'Plex Live Albums queries the selected live library');
+    const inventoryMatch = {date:albumSource.date,version:albumSource.version};
+    window.macLiveAlbumState({requestId:albumInventory.requestId-1,status:'inventory',matches:[inventoryMatch]});
+    expect(albumActions.at(-1) === albumInventory, 'Plex Live Albums ignores an older inventory');
+    window.macLiveAlbumState({requestId:albumInventory.requestId,status:'inventory',matches:[inventoryMatch]});
+    const plexAlbum = albumActions.at(-1);
+    const plexSources = plexAlbum.tracks?.flatMap(track=>track.sources) ?? [];
+    expect(plexAlbum.action === 'liveAlbum' && plexAlbum.provider === 'plex' && plexAlbum.requestId === albumInventory.requestId &&
+      plexAlbum.serverId === livePlexContext.serverId && plexAlbum.libraryId === livePlexContext.libraryId &&
+      plexAlbum.tracks[albumIndex].sources.some(source=>source.sourceId===albumSource.sourceId) &&
+      plexSources.every(source=>source.date===inventoryMatch.date && source.version===inventoryMatch.version),
+      'Plex Live Albums queues only exact inventory recordings');
+    window.macLiveAlbumState({requestId:plexAlbum.requestId,status:'ready',completed:plexAlbum.tracks.length,
+      entries:[{index:albumIndex,...albumSource}]});
+    expect(id('live-album-status').textContent.includes('songs queued') && id('live-album-tracks').textContent.includes('Queued'),
+      'Plex Live Albums shows the selected recording');
+    window.itoolPlexCoverageContext = savedAlbumContext;
     window.toolMac.player = savedAlbumBridge;
     id('archive-tab').click();
     expect(id('studio-tab').getBoundingClientRect().width > 0, 'Studio Albums tab is visible');

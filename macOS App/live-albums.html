@@ -1,7 +1,7 @@
 <section id="live-albums-panel" class="live-albums-page" role="tabpanel" aria-labelledby="live-albums-tab" hidden>
   <header class="live-albums-heading">
     <h1>Live Albums</h1>
-    <p class="muted">Hear an album in track order using live recordings from the archive.</p>
+    <p class="muted">Hear an album in track order using live recordings from Tool Drive Project or your Live Plex library.</p>
   </header>
   <div class="live-albums-layout">
     <ul id="live-albums-choices" aria-label="Available albums"></ul>
@@ -9,7 +9,8 @@
       <header class="live-album-header">
         <h2 id="live-album-title"></h2>
         <div class="live-album-actions">
-          <button type="button" id="live-album-play" class="primary">Play live album</button>
+          <button type="button" id="live-album-play" class="primary">Play from TDP</button>
+          <button type="button" id="live-album-play-plex">Play from Plex</button>
           <button type="button" id="live-album-cancel" hidden>Cancel</button>
         </div>
       </header>
@@ -29,6 +30,7 @@
         </div>
       </div>
       <p id="live-album-status" class="small muted" role="status"></p>
+      <button type="button" id="live-album-plex-setup" hidden>Open Plex settings</button>
       <ol id="live-album-tracks"></ol>
     </section>
   </div>

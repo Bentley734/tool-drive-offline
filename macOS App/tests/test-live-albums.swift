@@ -61,6 +61,9 @@ struct LiveAlbumsChecks {
         check(parse([row("Wrong song", [], [valid])]).tracks[0].sources.isEmpty, "Candidate must have catalog evidence for the song")
         check(parse([row("Ænema", [], [unconfirmed, source(11, 201, firstDate), source(21, 201, firstDate), source(21, 201, secondDate, 2), valid, valid])])
             .tracks[0].sources.map(\.sourceID) == [201], "Catalog identity, date, version, availability and duplicates checked")
+        let plexOnly = request([row("Ænema", [], [unconfirmed, source(11, 102, secondDate), source(11, 102, firstDate, 5)])])
+        check(LiveAlbumRequest.parse(plexOnly, catalog: catalog, requireOnDrive: false)?.tracks[0].sources.map(\.sourceID) == [102],
+              "Plex accepts a non-drive source while requiring its exact catalog date and version")
 
         let plan = parse([row(titles[0], [], [missing, duplicate, valid]), row(titles[1]), row(titles[2], ["Jerk Off"], [duplicate, valid])])
         var fetched = [Int](), events = [LiveAlbumUpdate](), stopped = 0

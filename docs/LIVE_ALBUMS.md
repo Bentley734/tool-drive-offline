@@ -1,18 +1,27 @@
 # Live Albums
 
-On Mac and Windows, select **Live Albums**, choose a release, and select **Play
-live album**. iTool builds an archive streaming queue in release order. The
+On Mac and Windows, select **Live Albums** and choose a release. iTool builds
+a live recording queue in release order. The
 available groups include Opiate, Undertow, Ænima, Salival, Lateralus, 10,000
 Days, Fear Inoculum, and Covers.
 
+Choose a playback source.
+
+- **Play from TDP** checks on-drive recordings at the Tool Drive Project.
+- **Play from Plex** checks the Live music library configured in Plex settings.
+  iTool scans that library for recognizable Tool Drive filenames and reconciles
+  exact recording dates, versions, and track titles. The selected recording must
+  have that song under its title or a known spelling in Plex. The studio Plex
+  music library is configured separately. Audio plays directly from the chosen
+  source.
+
 Each song starts with candidates from shows whose catalog records that song.
-iTool considers on-drive sources with a valid recording version.
 
 - **Highest rated** tries the highest sound ratings first, with unrated
   sources last. Ties use show date and source identity. The initial candidate
   shown in the list is a preview.
 - **Random** draws a fresh set of candidates for each song when you select
-  **Play live album**. Choose **Any rating** to include unrated sources or set a
+  a playback source. Choose **Any rating** to include unrated sources or set a
   **Minimum sound rating** in half-point steps. Every candidate, including
   fallback recordings, must meet the selected minimum. Songs without an
   eligible verified recording are skipped.

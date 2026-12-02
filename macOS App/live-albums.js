@@ -6,6 +6,8 @@
   const tracks = byID('live-album-tracks');
   const status = byID('live-album-status');
   const play = byID('live-album-play');
+  const playPlex = byID('live-album-play-plex');
+  const plexSetup = byID('live-album-plex-setup');
   const cancel = byID('live-album-cancel');
   const mode = byID('live-album-mode');
   const minimumRating = byID('live-album-min-rating');
@@ -26,7 +28,7 @@
   }
 
   function render(updateTracks = true) {
-    const {albumTitle, tracks: songs} = albumPlan;
+    const {albumTitle, tracks: songs} = request?.plan ?? albumPlan;
     const chosen = request?.entries ?? new Map();
     const phase = request?.status;
     const busy = phase === 'preparing';
@@ -35,13 +37,20 @@
     const floor = Number(minimumRating.value);
     const threshold = random && floor > 0 ? `${floor.toFixed(1)}/10` : '';
     byID('live-album-title').textContent = albumTitle;
-    play.disabled = busy || !candidates;
+    const plex = request?.provider === 'plex';
+    play.disabled = busy || !albumPlan.tracks.some(song => song.sources.length);
+    playPlex.disabled = busy;
+    plexSetup.hidden = phase !== 'setup';
     cancel.hidden = !busy;
-    if (busy) status.textContent = `Checking archive track lists for ${songs.length} songs · ${request.completed} checked`;
+    if (busy && request.scanning) status.textContent = 'Checking the selected Live Plex library…';
+    else if (busy) status.textContent = `Checking ${plex ? 'Plex' : 'archive'} track lists for ${songs.length} songs · ${request.completed} checked`;
+    else if (phase === 'setup') status.textContent = 'Choose a Live Plex server and music library to play from Plex.';
     else if (phase === 'ready') {
       const skipped = songs.length - chosen.size;
       status.textContent = `${chosen.size} of ${songs.length} songs queued${skipped ? ` · ${skipped} unavailable` : ''}`;
-    } else if (phase === 'unavailable') status.textContent = 'No playable songs were verified. Check the connection and try again.';
+    } else if (phase === 'unavailable') status.textContent = request.message ||
+      (plex ? 'No playable songs were verified in the selected Live Plex library.' :
+        'No playable songs were verified. Check the connection and try again.');
     else if (phase === 'cancelled') status.textContent = 'Canceled. Play the album to check again.';
     else if (threshold && !candidates) status.textContent = `No archive recordings meet ${threshold}. Lower the minimum sound rating to play.`;
     else if (threshold) status.textContent = `${candidates} of ${songs.length} songs have archive candidates rated ${threshold} or higher.`;
@@ -55,7 +64,7 @@
       if (candidate && (phase === 'ready' || phase === 'unavailable') && !queued) detail = 'No playable version verified';
       else if (candidate && random && !queued) detail = 'Eligible for random selection';
       else if (candidate) {
-        const label = queued ? 'Queued' : 'Top candidate';
+        const label = queued ? 'Queued from ' + (plex ? 'Plex' : 'TDP') : 'Top candidate';
         detail = `<button type="button" data-open="${escape(candidate.showId)}" aria-label="${escape(`Show details for ${song.title}, ${candidate.date}`)}">${label} · ${escape(sourceLabel(candidate))}</button>`;
       }
       return `<li><div class="live-album-track-row"><strong>${escape(song.title)}</strong><span class="small muted">${detail}</span></div></li>`;
@@ -84,8 +93,40 @@
     render();
   }
 
-  function makePlan() {
-    return plan(selected, window.CATALOG, {mode: mode.value, minimumRating: Number(minimumRating.value)});
+  function makePlan(plexMatches) {
+    return plan(selected, window.CATALOG, {mode: mode.value, minimumRating: Number(minimumRating.value), plexMatches});
+  }
+
+  function plexScope() {
+    const context = window.itoolPlexCoverageContext?.();
+    return context && {serverId: context.serverId, libraryId: context.libraryId};
+  }
+
+  function sameScope(a, b) {
+    return a && b && a.serverId === b.serverId && a.libraryId === b.libraryId;
+  }
+
+  function submitPlan() {
+    const {plan, provider, scope, id} = request;
+    if (!send('liveAlbum', {...plan, ...scope, provider, requestId: id})) {
+      request.status = 'unavailable';
+      render();
+    }
+  }
+
+  function begin(provider) {
+    const plex = provider === 'plex';
+    const scope = plex ? plexScope() : null;
+    request = {id: ++sequence, status: 'preparing', completed: 0, entries: new Map(), provider, scope, scanning: plex};
+    if (!plex) {
+      request.plan = mode.value === 'random' ? makePlan() : albumPlan;
+      render();
+      submitPlan();
+      return;
+    }
+    if (!scope) request.status = 'setup';
+    else if (!send('liveAlbumPlexInventory', {...scope, requestId: request.id})) request.status = 'unavailable';
+    render();
   }
 
   function updateOptions() {
@@ -113,25 +154,51 @@
   }
   mode.addEventListener('change', updateOptions);
   minimumRating.addEventListener('change', updateOptions);
-  play.addEventListener('click', () => {
-    if (mode.value === 'random') albumPlan = makePlan();
-    request = {id: ++sequence, status: 'preparing', completed: 0, entries: new Map()};
+  play.addEventListener('click', () => begin('tdp'));
+  playPlex.addEventListener('click', () => begin('plex'));
+  plexSetup.addEventListener('click', () => byID('show-plex').click());
+  cancel.addEventListener('click', () => {
+    stopPreparing();
     render();
-    if (!send('liveAlbum', {...albumPlan, requestId: request.id})) {
-      request.status = 'unavailable';
+    (request.provider === 'plex' ? playPlex : play).focus();
+  });
+  window.itoolLiveAlbumPlexContextChanged = () => {
+    const scope = plexScope();
+    if (request?.status === 'setup' && scope) select(selected);
+    else if (request?.status === 'preparing' && request.provider === 'plex' && !sameScope(request.scope, scope)) {
+      stopPreparing();
       render();
     }
-  });
-  cancel.addEventListener('click', () => { stopPreparing(); render(); play.focus(); });
+  };
 
   window.macLiveAlbumState = value => {
-    if (request?.status !== 'preparing' || value?.requestId !== request.id ||
-        !['preparing','ready','unavailable','cancelled'].includes(value.status)) return;
+    if (request?.status !== 'preparing' || value?.requestId !== request.id) return;
+    if (value.status === 'inventory' && request.scanning) {
+      if (!sameScope(request.scope, plexScope())) {
+        stopPreparing();
+        render();
+        return;
+      }
+      request.scanning = false;
+      request.plan = makePlan(Array.isArray(value.matches) ? value.matches : []);
+      if (!request.plan.tracks.some(song => song.sources.length)) {
+        send('cancelLiveAlbum', {requestId: request.id});
+        request.status = 'unavailable';
+        request.message = 'No recordings in the selected Live Plex library match this album and rating setting.';
+        render();
+        return;
+      }
+      render();
+      submitPlan();
+      return;
+    }
+    if (!['preparing','ready','unavailable','cancelled'].includes(value.status)) return;
     request.status = value.status;
-    if (Number.isInteger(value.completed)) request.completed = Math.max(0, Math.min(value.completed, albumPlan.tracks.length));
+    const songs = request.plan?.tracks ?? albumPlan.tracks;
+    if (Number.isInteger(value.completed)) request.completed = Math.max(0, Math.min(value.completed, songs.length));
     if (Array.isArray(value.entries)) {
       for (const entry of value.entries) {
-        const candidate = albumPlan.tracks[entry?.index]?.sources.find(source => pair(source) === pair(entry));
+        const candidate = songs[entry?.index]?.sources.find(source => pair(source) === pair(entry));
         if (candidate) request.entries.set(entry.index, candidate);
       }
     }

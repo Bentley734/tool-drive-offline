@@ -19,6 +19,7 @@ namespace ToolDriveOffline
         const int MaxLiveAlbumManifests = 48;
         readonly object liveAlbumGate = new object();
         LiveAlbumWork activeLiveAlbum;
+        LiveAlbumPlexInventory liveAlbumInventory;
 
         sealed class LiveAlbumTrack
         {
@@ -30,9 +31,18 @@ namespace ToolDriveOffline
         sealed class LiveAlbumWork
         {
             public long RequestId;
+            public bool Plex;
             public int Completed, Total;
             public CancellationTokenSource Stop;
             public readonly List<object> Entries = new List<object>();
+        }
+
+        sealed class LiveAlbumPlexInventory
+        {
+            public long RequestId;
+            public Server Server;
+            public string LibraryId;
+            public Dictionary<Tuple<string, int>, List<MediaTrack>> Recordings;
         }
 
         static string LiveAlbumTitleKey(string title)
@@ -80,7 +90,7 @@ namespace ToolDriveOffline
                        titles.Contains(LiveAlbumTitleKey(song as string ?? Str(Map(song), "title")))));
         }
 
-        List<LiveAlbumTrack> ReadLiveAlbumTracks(IList tracks)
+        List<LiveAlbumTrack> ReadLiveAlbumTracks(IList tracks, bool plex)
         {
             if (tracks == null || tracks.Count == 0 || tracks.Count > MaxLiveAlbumTracks)
                 throw Problem("The live album has an invalid number of tracks.");
@@ -108,7 +118,7 @@ namespace ToolDriveOffline
                     long sourceId = LiveAlbumInteger(candidate, "sourceId"), showId = LiveAlbumInteger(candidate, "showId");
                     SourceRef source;
                     if (sourceId <= 0 || sourceId > MaxLiveAlbumID || showId <= 0 || showId > MaxLiveAlbumID ||
-                        !sources.TryGetValue(sourceId, out source) || !source.onDrive || source.showId != showId ||
+                        !sources.TryGetValue(sourceId, out source) || (!plex && !source.onDrive) || source.showId != showId ||
                         source.date != Get(candidate, "date") as string || source.version <= 0 ||
                         !Regex.IsMatch(source.versionLabel, @"^V\.[0-9]{1,3}\z") ||
                         source.version != LiveAlbumInteger(candidate, "version") ||
@@ -126,15 +136,87 @@ namespace ToolDriveOffline
                 total = job.Total, entries = status == "cancelled" ? new object[0] : job.Entries.ToArray() });
         }
 
-        void CancelLiveAlbum(long? requestId = null)
+        void CancelLiveAlbum(long? requestId = null, bool plexOnly = false)
         {
             lock (liveAlbumGate)
             {
+                var inventory = liveAlbumInventory;
+                if (inventory != null && (!requestId.HasValue || requestId.Value == inventory.RequestId))
+                {
+                    liveAlbumInventory = null;
+                    Send("macLiveAlbumState", new { requestId = inventory.RequestId, status = "cancelled" });
+                }
                 var job = activeLiveAlbum;
-                if (job == null || (requestId.HasValue && requestId.Value != job.RequestId)) return;
+                if (job == null || (plexOnly && !job.Plex) || (requestId.HasValue && requestId.Value != job.RequestId)) return;
                 activeLiveAlbum = null;
                 SendLiveAlbum(job, "cancelled");
                 job.Stop.Cancel();
+            }
+        }
+
+        async Task ScanLiveAlbumPlex(Dictionary<string, object> body)
+        {
+            long requestId = LiveAlbumInteger(body, "requestId");
+            if (requestId <= 0 || requestId > MaxLiveAlbumID) return;
+            CancelLiveAlbum();
+            string serverId = Str(body, "serverId"), libraryId = Str(body, "libraryId");
+            var server = SelectedCoverageServer(serverId, libraryId);
+            using (var stop = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token))
+            {
+                var job = new LiveAlbumWork { RequestId = requestId, Plex = true, Stop = stop };
+                lock (liveAlbumGate)
+                {
+                    if (disposed) return;
+                    activeLiveAlbum = job;
+                }
+                try
+                {
+                    if (server == null) throw Problem("Choose your live Plex music library first.");
+                    var result = await ReadPlexCoverage(server, libraryId, stop.Token, true);
+                    lock (liveAlbumGate)
+                    {
+                        if (job != activeLiveAlbum || stop.IsCancellationRequested) return;
+                        activeLiveAlbum = null;
+                        if (server != SelectedCoverageServer(serverId, libraryId) || result.Status == "unavailable" ||
+                            (result.Status == "partial" && result.Matches.Length == 0))
+                        {
+                            SendLiveAlbum(job, "unavailable");
+                            return;
+                        }
+                        liveAlbumInventory = new LiveAlbumPlexInventory
+                        {
+                            RequestId = requestId, Server = server, LibraryId = libraryId, Recordings = result.Recordings
+                        };
+                        Send("macLiveAlbumState", new { requestId, status = "inventory", matches = result.Matches });
+                    }
+                }
+                catch (Exception)
+                {
+                    lock (liveAlbumGate)
+                    {
+                        if (job == activeLiveAlbum && !stop.IsCancellationRequested) SendLiveAlbum(job, "unavailable");
+                    }
+                }
+                finally
+                {
+                    lock (liveAlbumGate)
+                    {
+                        if (job == activeLiveAlbum) activeLiveAlbum = null;
+                    }
+                }
+            }
+        }
+
+        LiveAlbumPlexInventory TakeLiveAlbumInventory(Dictionary<string, object> body)
+        {
+            lock (liveAlbumGate)
+            {
+                var inventory = liveAlbumInventory;
+                if (inventory == null || inventory.RequestId != LiveAlbumInteger(body, "requestId") ||
+                    inventory.LibraryId != Str(body, "libraryId") ||
+                    inventory.Server != SelectedCoverageServer(Str(body, "serverId"), inventory.LibraryId)) return null;
+                liveAlbumInventory = null;
+                return inventory;
             }
         }
 
@@ -154,15 +236,17 @@ namespace ToolDriveOffline
             }
         }
 
-        async Task PlayLiveAlbum(Dictionary<string, object> body, long request)
+        async Task PlayLiveAlbum(Dictionary<string, object> body, long request, LiveAlbumPlexInventory inventory)
         {
             long requestId = LiveAlbumInteger(body, "requestId");
             if (request <= 0 || requestId <= 0 || requestId > MaxLiveAlbumID)
                 throw Problem("The live album request is invalid.");
             var rawTracks = Get(body, "tracks") as IList;
+            string provider = Str(body, "provider");
+            bool plex = provider == "plex";
             using (var stop = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token))
             {
-                var job = new LiveAlbumWork { RequestId = requestId, Stop = stop };
+                var job = new LiveAlbumWork { RequestId = requestId, Plex = plex, Stop = stop };
                 lock (liveAlbumGate)
                 {
                     if (disposed || request != latestRequest) return;
@@ -170,8 +254,11 @@ namespace ToolDriveOffline
                 }
                 try
                 {
+                    if (provider != "" && provider != "tdp" && !plex)
+                        throw Problem("Choose a supported live album source.");
+                    if (plex && inventory == null) throw Problem("Scan your selected live Plex library first.");
                     string title = LiveAlbumLabel(Get(body, "albumTitle"));
-                    var plan = ReadLiveAlbumTracks(rawTracks);
+                    var plan = ReadLiveAlbumTracks(rawTracks, plex);
                     lock (liveAlbumGate)
                     {
                         if (job != activeLiveAlbum) return;
@@ -195,7 +282,10 @@ namespace ToolDriveOffline
                             if (!cache.TryGetValue(key, out manifest))
                             {
                                 if (cache.Count >= MaxLiveAlbumManifests) continue;
-                                manifest = await LiveAlbumManifest(source, stop.Token);
+                                if (plex)
+                                    inventory.Recordings.TryGetValue(key, out manifest);
+                                else
+                                    manifest = await LiveAlbumManifest(source, stop.Token);
                                 cache.Add(key, manifest);
                             }
                             if (manifest == null || stop.IsCancellationRequested) continue;
@@ -211,7 +301,8 @@ namespace ToolDriveOffline
                             if (selected != null)
                             {
                                 playable.Add(new MediaTrack { number = index + 1, title = slot.Title,
-                                    durationSeconds = selected.durationSeconds, remote = selected.remote, mime = selected.mime });
+                                    durationSeconds = selected.durationSeconds, remote = selected.remote, mime = selected.mime,
+                                    token = selected.token, directMp4 = selected.directMp4 });
                                 job.Entries.Add(new { index, showId = selectedSource.showId, sourceId = selectedSource.sourceId });
                             }
                             job.Completed++;
@@ -222,9 +313,10 @@ namespace ToolDriveOffline
                     {
                         if (job != activeLiveAlbum || disposed || request != latestRequest) return;
                         if (playable.Count == 0)
-                            throw Problem("No album tracks could be matched to playable archive streams.");
+                            throw Problem(plex ? "No playable album tracks could be matched in your Plex library." :
+                                "No album tracks could be matched to playable archive streams.");
+                        Queue(request, title, plex ? "plex" : "archive", playable, 0);
                         SendLiveAlbum(job, "ready");
-                        Queue(request, title, "archive", playable, 0);
                     }
                 }
                 catch

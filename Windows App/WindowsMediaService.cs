@@ -336,11 +336,14 @@ namespace ToolDriveOffline
                 return;
             string action = Str(body, "action");
             bool outOfBand = (channel == "plex" && action == "studioCover") ||
-                             (channel == "player" && action == "cancelLiveAlbum");
+                             (channel == "player" && (action == "cancelLiveAlbum" || action == "liveAlbumPlexInventory"));
             long request = outOfBand ? 0 : Num(body, "request");
+            LiveAlbumPlexInventory inventory = null;
             if (request != 0)
             {
                 latestRequest = request;
+                if (channel == "player" && action == "liveAlbum" && Str(body, "provider") == "plex")
+                    inventory = TakeLiveAlbumInventory(body);
                 CancelLiveAlbum();
             }
             try
@@ -368,8 +371,10 @@ namespace ToolDriveOffline
                     }
                     else if (action == "playLibrary")
                         PlayLibrary(body, request);
+                    else if (action == "liveAlbumPlexInventory")
+                        await ScanLiveAlbumPlex(body);
                     else if (action == "liveAlbum")
-                        await PlayLiveAlbum(body, request);
+                        await PlayLiveAlbum(body, request, inventory);
                     break;
                 case "download":
                     await Download(body);
@@ -405,6 +410,7 @@ namespace ToolDriveOffline
         public void Dispose()
         {
             disposed = true;
+            CancelLiveAlbum();
             shutdown.Cancel();
             http.Dispose();
             ReleaseHandles();
