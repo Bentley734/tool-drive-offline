@@ -219,9 +219,7 @@ function launch(initial, initialPicture, initialLogo, glassEnabled, previousThem
            document.documentElement.dataset.heroLogo === heroLogos.value, 'Logo pickers mismatch');
     assert(toolbarLogo.querySelector('use').getAttribute('href') === symbol(logos.value), 'Wrong header logo: ' + id);
     assert(marks.every(mark => mark.querySelector('use').getAttribute('href') === symbol(heroLogos.value)), 'Wrong hero logo: ' + id);
-    if (id === 'front-row' || id === 'liquid-glass') {
-      assert(copy['p:last-child'].innerHTML === 'Drive Project', 'Wrong hero subtitle: ' + id);
-    }
+    assert(copy['p:last-child'].hidden === (id !== 'graphite'), 'Wrong hero description visibility: ' + id);
     const picture = id === 'front-row' ? pictures.value : undefined;
     assert(hero.dataset.picture === picture,
            'Picture framing does not follow the selected theme: ' + id);

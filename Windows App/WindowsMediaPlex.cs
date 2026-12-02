@@ -209,6 +209,7 @@ namespace ToolDriveOffline
                 Atomic(TokenFile, ProtectedData.Protect(Encoding.UTF8.GetBytes(secret), null,
                                                         DataProtectionScope.CurrentUser));
                 account = secret;
+                StudioState();
                 phase = "";
                 await LoadServers(token);
                 return;

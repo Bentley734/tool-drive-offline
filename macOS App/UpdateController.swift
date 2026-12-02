@@ -85,8 +85,11 @@ extension AppDelegate {
             let script = try String(contentsOf: Bundle.main.url(forResource: "install-update", withExtension: "sh")!, encoding: .utf8)
             let ack = dataURL.appendingPathComponent("AppUpdates/ack-" + UUID().uuidString)
             try script.write(to: helper, atomically: true, encoding: .utf8)
-            let process = Process(); process.executableURL = URL(fileURLWithPath: "/bin/sh")
-            process.arguments = [helper.path, String(ProcessInfo.processInfo.processIdentifier), installed.path, sibling.path, installed.path + ".previous-" + UUID().uuidString + ".app", dataURL.appendingPathComponent("AppUpdates/install.log").path, ack.path]
+            let process = Process(); process.executableURL = URL(fileURLWithPath: "/usr/bin/lockf")
+            let updateDirectory = helper.deletingLastPathComponent()
+            process.arguments = ["-ks", "-t", "0", updateDirectory.appendingPathComponent("install.lock").path,
+                                 "/bin/sh", helper.path, String(ProcessInfo.processInfo.processIdentifier),
+                                 installed.path, sibling.path, updateDirectory.appendingPathComponent("install.log").path, ack.path]
             process.standardInput = FileHandle.nullDevice; process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
             try process.run(); NSApp.terminate(nil)
         } catch { updateState("app", error.localizedDescription, "Restart to update", ready: true) }

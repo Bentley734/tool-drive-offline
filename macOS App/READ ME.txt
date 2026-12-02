@@ -120,8 +120,8 @@ installations also require the same signing team on the candidate.
 Restart to update appears only when a verified package is ready. Clicking it
 copies the candidate next to the installed app, quits, replaces the bundle,
 and reopens it. A helper waits for the new app to finish loading its catalog.
-A launch failure or missing acknowledgement restores the previous bundle.
-The prior app is retained beside the installation as a hidden .previous app.
+The helper removes its temporary copy of the previous app after startup succeeds.
+If startup fails, it restores the previous app or keeps the recovery copy.
 Saved shows and catalog metadata live separately and are never replaced.
 The installation folder must be writable. Move an app launched through
 macOS App Translocation into Applications before updating it.

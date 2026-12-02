@@ -1,0 +1,107 @@
+name: Publish iTool release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'macOS App/VERSION'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: github.repository == 'Bentley734/tool-drive-offline' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check version and release notes
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(python3 scripts/release.py plan)"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    uses: ./.github/workflows/windows-build.yml
+
+  mac:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build universal macOS app
+        run: |
+          xcodebuild -version
+          bash 'macOS App/build-app.sh'
+          codesign --verify --deep --strict 'macOS App/dist/Tool Drive Offline.app'
+      - name: Verify macOS app and upgrade compatibility
+        env:
+          TOOL_DRIVE_GUI_TEST: '1'
+        run: |
+          bash 'macOS App/test-app.sh'
+          python3 tests/compatibility.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: iTool-macOS-release
+          path: macOS App/dist/Tool.Drive.Offline.macOS.zip
+          if-no-files-found: error
+
+  apple-devices:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and verify unsigned device packages
+        run: bash scripts/build-apple-device-packages.sh "$RUNNER_TEMP/apple-packages"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: iTool-Apple-device-release
+          path: ${{ runner.temp }}/apple-packages/*.ipa
+          if-no-files-found: error
+
+  publish:
+    needs: [plan, windows, mac, apple-devices]
+    if: needs.plan.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: itool-stable-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: iTool-*
+          path: ${{ runner.temp }}/release-inputs
+      - name: Package the tested builds and source
+        run: |
+          python3 scripts/release.py stage "$RUNNER_TEMP/release" \
+            "$RUNNER_TEMP/release-inputs/iTool-macOS-release/Tool.Drive.Offline.macOS.zip" \
+            "$RUNNER_TEMP/release-inputs/iTool-Apple-device-release" \
+            "$RUNNER_TEMP/release-inputs/iTool-Windows-development/Tool Drive Offline.exe"
+      - name: Verify uploads and publish as latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release.py publish "$RUNNER_TEMP/release"

@@ -1,6 +1,6 @@
-# iTool 3.0.5 roadmap
+# iTool 3.0.6 roadmap
 
-The 3.0.5 release ships the completed increments below. Preserve existing
+The checklist includes released and in-development work. Preserve existing
 icons, alternate icon choices, selected icon, identities, credentials and user files.
 See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility rules.
 
@@ -24,6 +24,8 @@ See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility r
   independent header and hero logo choices, wallpapers, and archive table colors.
 - [x] Vertically centered native Mac search text and correct field layering while
   scrolling behind Now Playing, the tracklist, and sticky headers.
+- [x] Dedicated Studio Albums tab for Mac and Windows with edition search, separate
+  Plex library choices, and optional reporting of releases absent from a completed scan.
 
 ## Next validated increments
 

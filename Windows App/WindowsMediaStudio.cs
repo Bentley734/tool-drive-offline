@@ -38,7 +38,7 @@ namespace ToolDriveOffline
         List<Section> studioSections = new List<Section>();
         List<StudioAlbum> studioAlbums = new List<StudioAlbum>();
         string studioServer = "", studioSection = "", studioMessage = "Sign in through Plex, then refresh album servers.";
-        bool studioBusy;
+        bool studioBusy, studioScanComplete;
         CancellationTokenSource studioJob;
 
         internal static List<T> StudioShuffle<T>(IEnumerable<T> source, Random random)
@@ -77,6 +77,7 @@ namespace ToolDriveOffline
         void StudioState()
         {
             Send("macStudioState", new {
+                connected = ValidToken(account), scanComplete = studioScanComplete,
                 busy = studioBusy, message = studioMessage, detail = studioDetail, serverId = studioServer, libraryId = studioSection,
                 servers = studioServers.Values.OrderBy(s => s.Name).Select(s => new { id = s.Id, name = s.Name }).ToArray(),
                 libraries = studioSections.Select(s => new { s.id, s.name }).ToArray(),
@@ -84,10 +85,14 @@ namespace ToolDriveOffline
                     preferred = StudioTitle(a) != null && StudioPreferred(StudioTitle(a)) == a.Id }).ToArray()
             });
         }
+        void ClearStudioScan()
+        {
+            studioAlbums.Clear(); studioDetail = new { }; studioScanComplete = false;
+        }
         void ResetStudio()
         {
             if (studioJob != null) studioJob.Cancel();
-            studioServers.Clear(); studioSections.Clear(); studioAlbums.Clear(); studioDetail = new { };
+            studioServers.Clear(); studioSections.Clear(); ClearStudioScan();
             studioServer = studioSection = ""; studioBusy = false;
             studioMessage = "Refresh album servers after signing in through Plex.";
             StudioState();
@@ -113,7 +118,7 @@ namespace ToolDriveOffline
             }
             ct.ThrowIfCancellationRequested();
             studioServers.Clear(); foreach (var kv in fresh) studioServers[kv.Key] = kv.Value;
-            studioSections.Clear(); studioAlbums.Clear(); studioDetail = new { }; studioSection = "";
+            studioSections.Clear(); ClearStudioScan(); studioSection = "";
             studioServer = fresh.ContainsKey(Pref("studio.server")) ? Pref("studio.server") : fresh.Keys.OrderBy(x => x).FirstOrDefault() ?? "";
             if (studioServer != "") await StudioLoadSections(ct);
             else studioMessage = "No secure Plex servers found.";
@@ -127,7 +132,7 @@ namespace ToolDriveOffline
                     .Select(r => new Section { id = Str(r, "key"), name = Str(r, "title") }).OrderBy(s => s.name).ToList();
             }, ct);
             ct.ThrowIfCancellationRequested();
-            studioSections = list; studioAlbums.Clear(); studioDetail = new { };
+            studioSections = list; ClearStudioScan();
             string preferred = Pref("studio.library." + server.Id);
             studioSection = list.Any(s => s.id == preferred) ? preferred : list.Count == 1 ? list[0].id : "";
             studioMessage = "Choose an album library, then refresh albums.";
@@ -213,6 +218,8 @@ namespace ToolDriveOffline
                 if (request != 0) Send("windowsMediaReply", new { request, error = "Albums are busy; wait for the current request." });
                 return;
             }
+            if ((action == "studioServer" && studioServer != "" && studioServer == Str(p, "serverId")) ||
+                (action == "studioLibrary" && studioSection != "" && studioSection == Str(p, "libraryId"))) return;
             var job = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token); studioJob = job; var ct = job.Token;
             studioBusy = true; studioMessage = "Loading TOOL albums and Salival…"; StudioState();
             try
@@ -220,16 +227,17 @@ namespace ToolDriveOffline
                 if (action == "studioServers") await StudioLoadServers(ct);
                 else if (action == "studioServer") {
                     string id = Str(p, "serverId"); if (!studioServers.ContainsKey(id)) throw Problem("Choose an available album server.");
-                    studioServer = id; studioSection = ""; studioSections.Clear(); studioAlbums.Clear(); studioDetail = new { };
+                    studioServer = id; studioSection = ""; studioSections.Clear(); ClearStudioScan();
                     plexPrefs["studio.server"] = id; SavePrefs(); await StudioLoadSections(ct);
                 }
                 else if (action == "studioLibrary") {
                     string id = Str(p, "libraryId"); if (!studioSections.Any(s => s.id == id)) throw Problem("Choose an available album library.");
-                    studioSection = id; studioAlbums.Clear(); studioDetail = new { }; plexPrefs["studio.library." + studioServer] = id; SavePrefs(); studioMessage = "Refresh albums to browse this library.";
+                    studioSection = id; ClearStudioScan(); plexPrefs["studio.library." + studioServer] = id; SavePrefs(); studioMessage = "Refresh albums to browse this library.";
                 }
                 else if (action == "studioRefresh") {
                     if (!studioSections.Any(s => s.id == studioSection)) throw Problem("Choose an album music library first.");
-                    var fresh = await StudioReadAlbums(StudioServer(), ct); ct.ThrowIfCancellationRequested(); studioAlbums = fresh; studioDetail = new { }; studioMessage = fresh.Count + " TOOL editions found.";
+                    var fresh = await StudioReadAlbums(StudioServer(), ct); ct.ThrowIfCancellationRequested();
+                    studioAlbums = fresh; studioDetail = new { }; studioScanComplete = true; studioMessage = fresh.Count + " TOOL editions found.";
                 }
                 else if (action == "studioMatch" || action == "studioPrefer" || action == "studioPlay" || action == "studioTracks") {
                     var album = studioAlbums.FirstOrDefault(a => a.Id == Str(p, "editionId")); if (album == null) throw Problem("Refresh albums to select this edition.");

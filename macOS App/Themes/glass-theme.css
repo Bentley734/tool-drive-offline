@@ -95,14 +95,6 @@
 :root[data-theme="liquid-glass"][data-liquid-glass="true"] .hero h1 { margin: 0; line-height: .85; }
 :root[data-theme="liquid-glass"][data-liquid-glass="true"] .hero h1 .tool-logo { width: clamp(114px, 13vw, 193px); max-width: 100%; color: #eff9ff; }
 :root[data-theme="liquid-glass"][data-liquid-glass="true"][data-hero-logo="2006"] .hero h1 .tool-logo { width: clamp(155px, 19vw, 282px); }
-:root[data-theme="liquid-glass"][data-liquid-glass="true"] .hero-copy > p:not(.eyebrow) {
-  color: #f1f4fc;
-  margin: 12px 0 0;
-  font-size: clamp(18px, 2.1vw, 28px);
-  font-weight: 450;
-  line-height: 1.12;
-  letter-spacing: -.04em;
-}
 :root[data-theme="liquid-glass"][data-liquid-glass="true"] .hero-art { display: none; }
 :root[data-theme="liquid-glass"][data-liquid-glass="true"] .catalog-stats {
   display: grid;
@@ -293,7 +285,6 @@
   :root[data-theme="liquid-glass"][data-liquid-glass="true"] .hero { padding: 19px 16px calc(19px + var(--lg-overlap)); min-height: calc(145px + var(--lg-overlap)); border-radius: 17px 17px 0 0; }
   :root[data-theme="liquid-glass"][data-liquid-glass="true"] .hero-copy .eyebrow { font-size: 9px; margin-bottom: 10px; }
   :root[data-theme="liquid-glass"][data-liquid-glass="true"] .hero h1 .tool-logo { width: 104px; }
-  :root[data-theme="liquid-glass"][data-liquid-glass="true"] .hero-copy > p:not(.eyebrow) { margin-top: 8px; }
   :root[data-theme="liquid-glass"][data-liquid-glass="true"] .catalog-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 0; }
   :root[data-theme="liquid-glass"][data-liquid-glass="true"] .stat:nth-child(2) { border-right: 0; }
   :root[data-theme="liquid-glass"][data-liquid-glass="true"] .results { padding: 9px; border-radius: 14px; }

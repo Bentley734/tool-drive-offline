@@ -139,12 +139,12 @@ private struct TVCatalogView: View {
         .fullScreenCover(isPresented: $player.isExpanded) { TVPlayerView() }
     }
 
-    private var catalogTitle: String {
+    private var catalogTitle: String? {
         switch archive.theme {
         case .laserGrid: return "Signal index"
         case .nightShift: return "Live recording index"
         case .graphite: return "Find your next live listen."
-        default: return "Drive Project"
+        case .frontRow, .liquidGlass: return nil
         }
     }
 }
@@ -152,7 +152,7 @@ private struct TVCatalogView: View {
 struct TVArtworkHeader: View {
     @EnvironmentObject private var archive: ArchiveStore
     @Environment(\.accessibilityReduceTransparency) private var solid
-    let title: String
+    let title: String?
     let subtitle: String
     var count: Int? = nil
 
@@ -179,7 +179,9 @@ struct TVArtworkHeader: View {
                     }
                 }
                 .padding(.bottom, 8)
-                Text(title).font(.title.bold()).foregroundStyle(.white).lineLimit(2)
+                if let title {
+                    Text(title).font(.title.bold()).foregroundStyle(.white).lineLimit(2)
+                }
                 Text(subtitle).font(.callout).foregroundStyle(.white.opacity(0.9)).lineLimit(2)
             }
             .padding(28)

@@ -116,15 +116,6 @@
   font: 900 clamp(69px, 8.5vw, 116px)/.88 "Helvetica Neue", Arial, sans-serif;
   letter-spacing: -.075em;
 }
-:root[data-theme="front-row"] .hero-copy > p:last-child {
-  order: 2;
-  margin: 5px 0 0;
-  font-size: clamp(20px, 2vw, 27px);
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -.035em;
-  color: #f0efe4;
-}
 :root[data-theme="front-row"] .theme-meta {
   display: block;
   order: 3;

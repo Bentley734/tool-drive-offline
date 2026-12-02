@@ -30,6 +30,16 @@ function(phase) {
     id('archive-tab').click();
     expect(id('search').value === 'Paycom' && id('explorer-query').value === 'Sober', 'Filters survive tab changes');
     id('reset-filters').click();
+    expect(id('studio-tab').getBoundingClientRect().width > 0, 'Studio Albums tab is visible');
+    id('studio-tab').click();
+    expect(!id('studio-panel').hidden && id('archive-panel').hidden && id('discover-panel').hidden, 'Studio Albums page');
+    id('studio-tab').dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true,bubbles:true,cancelable:true}));
+    expect(document.activeElement === id('studio-query'), 'Studio Albums search shortcut');
+    id('studio-query').value = 'Salival'; id('studio-query').dispatchEvent(new Event('input'));
+    window.macStudioState({connected:true,scanComplete:true,editions:[{id:'1',originalTitle:'Salival (HDCD)',canonical:'Salival',preferred:true},{id:'2',originalTitle:'Ænima (pbthal)',canonical:'Ænima',preferred:true}]});
+    const albums = [...id('studio-albums').querySelectorAll('[data-studio-album]:not([hidden])')];
+    expect(albums.length === 1 && albums[0].textContent.includes('Salival'), 'Studio Albums title filtering');
+    expect(!id('studio-absent-control').hidden, 'Completed studio scan offers absence report');
     id('show-appearance').click();
     expect(!id('settings-panel').hidden && id('archive-panel').hidden && id('settings-tab').getAttribute('aria-selected') === 'true', 'Settings page');
     expect(id('settings-panel').querySelectorAll('input[name="setting-glass-wallpaper-picker"]').length === 10, 'Ten wallpaper tiles');
