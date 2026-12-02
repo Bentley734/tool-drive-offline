@@ -45,11 +45,11 @@ window.createGeometryVisualizer = canvas => {
   }
 
   function drawPendulums(t, bass, mid, high) {
-    ctx.lineWidth = .004 + high * .003;
+    ctx.lineWidth = .007 + high * .003;
     for (let line = 0; line < 7; line++) {
       const offset = (line - 3) * (.095 + high * .079);
       ctx.strokeStyle = `hsl(${261 + line * 13}, 85%, 65%)`;
-      ctx.globalAlpha = .26 + mid * .18;
+      ctx.globalAlpha = .38 + mid * .18;
       ctx.beginPath();
       for (let step = 0; step <= 192; step++) {
         const u = step / 192;
@@ -69,12 +69,12 @@ window.createGeometryVisualizer = canvas => {
     const lines = 13;
     const drift = (t * .22 % 1 + 1) % 1;
     const direction = .14 * Math.sin(t * .32);
-    ctx.lineWidth = .005 + high * .003;
+    ctx.lineWidth = .007 + high * .003;
     for (let line = 0; line < lines; line++) {
       const front = (drift + line / lines) % 1;
       const radius = .21 + front * 1.53;
       ctx.strokeStyle = `hsl(${160 + front * 46}, 92%, ${65 - front * 13}%)`;
-      ctx.globalAlpha = (.62 + high * .21) * Math.sin(Math.PI * front);
+      ctx.globalAlpha = (.76 + high * .18) * Math.sin(Math.PI * front);
       ctx.beginPath();
       for (let step = 0; step <= 96; step++) {
         const angle = (step / 96 * 2 - 1) * (.87 + mid * .16);
@@ -96,9 +96,9 @@ window.createGeometryVisualizer = canvas => {
       const centerX = -offset * Math.cos(rotation);
       const centerY = -offset * Math.sin(rotation);
       const span = Math.PI * (.63 + mid * .09 + high * .05);
-      ctx.lineWidth = .004 + progress * .003 + high * .002;
+      ctx.lineWidth = .006 + progress * .003 + high * .002;
       ctx.strokeStyle = `hsl(${370 - progress * 31}, 87%, ${61 + progress * 11}%)`;
-      ctx.globalAlpha = .28 + progress * .36 + high * .14;
+      ctx.globalAlpha = .37 + progress * .35 + high * .14;
       ctx.beginPath();
       for (let step = 0; step <= 96; step++) {
         const angle = rotation + (step / 96 * 2 - 1) * span;
