@@ -59,7 +59,7 @@ window.IToolLiveAlbums = (() => {
   const compare = (a,b) => b.rating-a.rating || a.date.localeCompare(b.date)
     || a.showId-b.showId || a.version-b.version || a.sourceId-b.sourceId;
 
-  function rankedShows(shows) {
+  function indexShows(shows) {
     return shows.flatMap(show => {
       if (!validID(show?.id) || !validDate(show.date) || !Array.isArray(show.sources)) return [];
       const sources = show.sources.flatMap(source => {
@@ -78,11 +78,13 @@ window.IToolLiveAlbums = (() => {
     });
   }
 
-  function plan(albumId, catalog) {
+  function plan(albumId, catalog, {mode = 'highest', minimumRating = 0, random = Math.random} = {}) {
     const album = albums.find(edition => edition.id === albumId);
     if (!album) return null;
+    const randomMode = mode === 'random';
+    const ratingFloor = randomMode && Number.isFinite(minimumRating) ? minimumRating : 0;
     const shows = Array.isArray(catalog) ? catalog : catalog?.shows;
-    const indexed = rankedShows(Array.isArray(shows) ? shows : []);
+    const indexed = indexShows(Array.isArray(shows) ? shows : []);
     const tracks = album.tracks.map(title => {
       const group = discovery.aliasGroups.find(([name]) => discovery.key(name) === discovery.key(title));
       const aliases = [...new Set([...(group?.[1] || []), ...(alternateTitles.get(title) || [])])];
@@ -90,14 +92,21 @@ window.IToolLiveAlbums = (() => {
       const ranked = indexed.flatMap(show => names.some(name => show.performed.has(name)) ? show.sources : []).sort(compare);
       const sources = [];
       const addresses = new Set();
-      for (const {showId,sourceId,date,version} of ranked) {
+      for (const {showId,sourceId,date,version,rating} of ranked) {
         const address = `${date}/${version}`;
-        if (addresses.has(address)) continue;
+        if (rating < ratingFloor || addresses.has(address)) continue;
         addresses.add(address);
         sources.push({showId,sourceId,date,version});
-        if (sources.length === candidateLimit) break;
+        if (!randomMode && sources.length === candidateLimit) break;
       }
-      return {title,aliases,sources};
+      if (randomMode) {
+        // Pick only the needed positions from the full pool, without replacement.
+        for (let i = 0; i < Math.min(candidateLimit, sources.length); i++) {
+          const pick = i + Math.floor(random() * (sources.length - i));
+          [sources[i], sources[pick]] = [sources[pick], sources[i]];
+        }
+      }
+      return {title,aliases,sources:sources.slice(0, candidateLimit)};
     });
     return {albumTitle:album.title,tracks};
   }

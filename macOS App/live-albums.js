@@ -7,6 +7,9 @@
   const status = byID('live-album-status');
   const play = byID('live-album-play');
   const cancel = byID('live-album-cancel');
+  const mode = byID('live-album-mode');
+  const minimumRating = byID('live-album-min-rating');
+  const ratingField = byID('live-album-min-rating-field');
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
   const pair = ({showId, sourceId}) => `${showId}:${sourceId}`;
   let selected = albums[0].id;
@@ -28,6 +31,9 @@
     const phase = request?.status;
     const busy = phase === 'preparing';
     const candidates = songs.filter(song => song.sources.length).length;
+    const random = mode.value === 'random';
+    const floor = Number(minimumRating.value);
+    const threshold = random && floor > 0 ? `${floor.toFixed(1)}/10` : '';
     byID('live-album-title').textContent = albumTitle;
     play.disabled = busy || !candidates;
     cancel.hidden = !busy;
@@ -37,14 +43,17 @@
       status.textContent = `${chosen.size} of ${songs.length} songs queued${skipped ? ` · ${skipped} unavailable` : ''}`;
     } else if (phase === 'unavailable') status.textContent = 'No playable songs were verified. Check the connection and try again.';
     else if (phase === 'cancelled') status.textContent = 'Canceled. Play the album to check again.';
+    else if (threshold && !candidates) status.textContent = `No archive recordings meet ${threshold}. Lower the minimum sound rating to play.`;
+    else if (threshold) status.textContent = `${candidates} of ${songs.length} songs have archive candidates rated ${threshold} or higher.`;
     else status.textContent = `${candidates} of ${songs.length} songs have archive candidates. Playback checks the actual recorded tracks.`;
     if (!updateTracks) return;
 
     tracks.innerHTML = songs.map((song, index) => {
       const queued = phase === 'ready' && chosen.get(index);
       const candidate = queued || song.sources[0];
-      let detail = 'No archive candidate';
+      let detail = threshold ? `No candidate at ${threshold} or higher` : 'No archive candidate';
       if (candidate && (phase === 'ready' || phase === 'unavailable') && !queued) detail = 'No playable version verified';
+      else if (candidate && random && !queued) detail = 'Eligible for random selection';
       else if (candidate) {
         const label = queued ? 'Queued' : 'Top candidate';
         detail = `<button type="button" data-open="${escape(candidate.showId)}" aria-label="${escape(`Show details for ${song.title}, ${candidate.date}`)}">${label} · ${escape(sourceLabel(candidate))}</button>`;
@@ -68,15 +77,25 @@
   }
 
   function select(id) {
-    if (id !== selected) stopPreparing();
+    stopPreparing();
     selected = id;
     request = null;
-    albumPlan = plan(selected, window.CATALOG);
+    albumPlan = makePlan();
     render();
   }
 
+  function makePlan() {
+    return plan(selected, window.CATALOG, {mode: mode.value, minimumRating: Number(minimumRating.value)});
+  }
+
+  function updateOptions() {
+    const random = mode.value === 'random';
+    ratingField.hidden = !random;
+    minimumRating.disabled = !random;
+    select(selected);
+  }
+
   function catalogChanged() {
-    stopPreparing();
     sourceIndex = new Map();
     for (const show of window.CATALOG?.shows || []) {
       for (const source of show.sources || []) sourceIndex.set(pair({showId: show.id, sourceId: source.id}), source);
@@ -89,7 +108,13 @@
     const item = event.target.closest('[data-album]');
     if (item && selected !== item.dataset.album) select(item.dataset.album);
   });
+  for (let rating = 0.5; rating <= 10; rating += 0.5) {
+    minimumRating.add(new Option(`${rating.toFixed(1)} / 10 or higher`, String(rating)));
+  }
+  mode.addEventListener('change', updateOptions);
+  minimumRating.addEventListener('change', updateOptions);
   play.addEventListener('click', () => {
+    if (mode.value === 'random') albumPlan = makePlan();
     request = {id: ++sequence, status: 'preparing', completed: 0, entries: new Map()};
     render();
     if (!send('liveAlbum', {...albumPlan, requestId: request.id})) {

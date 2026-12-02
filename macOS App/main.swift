@@ -1360,6 +1360,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           $('archive-tab').click(); $('reset-filters').click();
           $('live-albums-tab').click();
           assert(!$('live-albums-panel').hidden && $('studio-panel').hidden, 'Live Albums has a separate tab');
+          const liveAlbumMode = $('live-album-mode');
+          const liveAlbumMinimum = $('live-album-min-rating');
+          const liveAlbumMinimumField = $('live-album-min-rating-field');
+          assert(liveAlbumMode.value === 'highest' && liveAlbumMinimumField.hidden && liveAlbumMinimum.disabled,
+            'Live Albums defaults to highest rated with no minimum field');
           const savedLiveAlbumBridge = window.toolMac.player;
           const liveAlbumActions = [];
           window.toolMac.player = action => liveAlbumActions.push(action);
@@ -1380,6 +1385,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           $('live-album-cancel').click();
           assert(liveAlbumActions.at(-1).action==='cancelLiveAlbum' && $('live-album-status').textContent.includes('Canceled'),
             'Live Albums supports canceling preparation');
+          liveAlbumMode.value = 'random'; liveAlbumMode.dispatchEvent(new Event('change'));
+          assert(!liveAlbumMinimumField.hidden && !liveAlbumMinimum.disabled && liveAlbumMinimum.value === '0',
+            'Random Live Albums reveals the minimum rating and allows any rating by default');
+          liveAlbumMinimum.value = '8'; liveAlbumMinimum.dispatchEvent(new Event('change'));
+          $('archive-tab').click(); $('live-albums-tab').click();
+          assert(liveAlbumMode.value === 'random' && liveAlbumMinimum.value === '8', 'Live Albums options survive tab switching');
+          $('live-album-play').click();
+          const randomAlbumRequest = liveAlbumActions.at(-1);
+          const randomAlbumSources = randomAlbumRequest.tracks.flatMap(song => song.sources);
+          assert(randomAlbumRequest.action === 'liveAlbum' && randomAlbumSources.length > 0 && randomAlbumSources.every(candidate =>
+            window.CATALOG.shows.find(show => show.id === candidate.showId)?.sources.find(source => source.id === candidate.sourceId)?.rating >= 8),
+            'Random Live Albums sends only archive candidates meeting the selected minimum rating');
+          assert(JSON.stringify(randomAlbumRequest.tracks.map(song => song.title)) === JSON.stringify(liveAlbumRequest.tracks.map(song => song.title)),
+            'Random Live Albums preserves album order');
+          $('live-album-cancel').click();
+          liveAlbumMinimum.value = '0'; liveAlbumMinimum.dispatchEvent(new Event('change'));
+          liveAlbumMode.value = 'highest'; liveAlbumMode.dispatchEvent(new Event('change'));
           window.toolMac.player = savedLiveAlbumBridge;
           $('archive-tab').click();
           assert($('studio-tab') && $('studio-panel').hidden, 'Desktop album tab is visible in navigation');

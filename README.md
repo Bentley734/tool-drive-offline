@@ -1,8 +1,8 @@
-# iTool 3.0.13
+# iTool 3.0.14
 
 On Mac and Windows, **Live Albums** queues live recordings in album order.
-iTool checks the actual track lists of the highest-rated archive candidates
-and shows the source used for each queued song.
+Choose **Highest rated** or **Random** for each song's recording. Random lets
+you set a minimum sound rating. iTool verifies and displays the queued sources.
 [Live Albums guide](docs/LIVE_ALBUMS.md).
 
 On Mac and Windows, select **Liquid Glass** in **Settings → Appearance** to find
