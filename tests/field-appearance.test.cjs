@@ -161,7 +161,7 @@ for (const windows of [false, true]) {
 }
 console.log('PASS independent selected and unselected tab text palettes and persistence');
 
-const glassDefaults={search:100,selection:100,table:42,panel:74,border:57,option:76,rating:76};
+const glassDefaults={search:100,selection:100,table:42,panel:74,border:57,option:76,rating:100};
 const glass=run();
 const malformedGlass=run(false,{glassTransparency:{search:-1,selection:101,table:null,panel:2.5,border:'33',option:NaN,rating:101}});
 for(const [kind,expected] of Object.entries(glassDefaults)){
@@ -301,6 +301,54 @@ native.window.refreshFieldAppearance(true);
 assert.equal(selectAttrs['aria-hidden'],undefined,'Collapsing a disclosure clears the native control immediately');
 native.root.dataset.glassReduceTransparency='true';native.window.refreshFieldAppearance();native.frames.shift()();
 assert.ok(!classes.has('native-clear-field'));assert.equal(attrs['aria-hidden'],undefined);
+
+const ratingNative=run(false,{nativeClearFields:true,searchStyle:'clear-glass',glassTransparency:{search:65,rating:92}},[player]);
+const ratingOutline=surface('static',rect(15,100,190,46));
+const ratingClasses=new Set(), ratingAttrs={};
+const rating={...search,id:'minimum-rating',value:'8.5',dataset:{},parentElement:ratingOutline,tabIndex:0,
+ getAttribute:name=>ratingAttrs[name]||null,setAttribute:(name,value)=>ratingAttrs[name]=value,removeAttribute:name=>delete ratingAttrs[name],
+ getBoundingClientRect:()=>rect(20,105,150,36),classList:{contains:name=>ratingClasses.has(name),toggle:(name,active)=>active?ratingClasses.add(name):ratingClasses.delete(name)}};
+ratingNative.document.querySelectorAll=selector=>selector.startsWith('input')?[rating]:[];
+const focused=[];
+ratingNative.document.querySelector=selector=>selector==='dialog[open]'?null:{focus:()=>focused.push(selector)};
+const ratingField=()=>ratingNative.messages.at(-1).fields[0];
+ratingNative.window.refreshFieldAppearance(true);
+assert.equal(ratingField(),undefined,'Follow theme stays standard outside Liquid Glass');
+ratingNative.root.dataset.theme='liquid-glass';
+ratingNative.root.dataset.liquidGlass='true';
+ratingNative.window.refreshFieldAppearance(true);
+assert.equal(ratingField().kind,'rating');
+assert.equal(ratingField().width,190,'Glass covers the rating input and its suffix');
+assert.equal(ratingField().value,'8.5');
+assert.equal(ratingField().transparency,65,'Follow theme inherits Clear Liquid Glass from the search field');
+assert.equal(rating.tabIndex,0,'Keyboard traversal can reach the native rating editor');
+ratingNative.window.applyNativeFieldValue(rating.dataset.nativeField,'9');
+assert.equal(rating.value,'9');
+assert.ok(rating.changed);
+ratingNative.window.focusAfterNativeRating(rating.dataset.nativeField,false);
+ratingNative.window.focusAfterNativeRating(rating.dataset.nativeField,true);
+assert.deepEqual(focused,['.rating-chips button:not(:disabled)','#reset-filters']);
+ratingNative.window.setFieldAppearance('rating','clear-glass');
+ratingNative.window.refreshFieldAppearance(true);
+assert.equal(ratingField().transparency,92,'Explicit rating glass has independent transparency');
+ratingNative.frames.shift()();
+ratingNative.window.setFieldGlassTransparency('rating',20);
+ratingNative.frames.shift()();
+assert.equal(ratingField().transparency,20,'The rating slider updates the native effect');
+rating.disabled=true;
+ratingNative.window.refreshFieldAppearance(true);
+assert.equal(ratingField().disabled,true);
+ratingNative.window.applyNativeFieldValue(rating.dataset.nativeField,'10');
+assert.equal(rating.value,'9','Native changes respect the rating availability filter');
+player.frame=rect(0,145,1200,755);
+ratingNative.window.refreshFieldAppearance(true);
+assert.equal(ratingField(),undefined,'An overlap on the rating suffix also demotes the glass control');
+assert.equal(ratingAttrs['aria-hidden'],undefined);
+player.frame=rect(0,820,1200,80);
+ratingNative.window.setFieldAppearance('rating','violet');
+ratingNative.window.refreshFieldAppearance(true);
+assert.equal(ratingField(),undefined,'Explicit rating colors override the search material');
+console.log('PASS minimum rating glass uses native bounds, independent tint, keyboard routing and HTML fallback');
 // Rendered palette surfaces retain high contrast with their white foreground.
 for(const rgb of ['25313d','123e59','184333','413259','503a17','522c3d','000000']){
  const luminance=[0,2,4].map(i=>parseInt(rgb.slice(i,i+2),16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((sum,c,i)=>sum+c*[.2126,.7152,.0722][i],0);

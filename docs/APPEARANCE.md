@@ -20,8 +20,10 @@ choose it in one color group to customize a field, border, or panel. Turn off
 On Mac and Windows, open **Settings** to preview and choose colors. On iPhone, iPad, and Apple TV, open **Appearance → Search fields and drop-downs**. Select **Follow theme** to restore the theme’s colors.
 
 On desktop, **Settings → Colors → Minimum rating box** colors the numeric field
-in Live Archive filters. **Follow theme** uses the selected theme and panel
-color. **Panel color** changes panels, cards, tabs, and playback surfaces.
+in Live Archive filters. In the Mac Liquid Glass theme, **Follow theme** adopts
+the search bar’s Clear Liquid Glass material and transparency when selected for
+search. Choose **Clear Liquid Glass** for the rating box to adjust its transparency
+independently. **Panel color** changes panels, cards, tabs, and playback surfaces.
 **Option border color** changes
 the outlines of the Settings tiles, including icons, logos, wallpaper and color
 previews. **Option background color** changes the fill inside those outlines.
@@ -48,10 +50,10 @@ Transparency and Increase Contrast take priority over the sliders.
 On macOS 26+, the Liquid Glass titlebar uses the selected solid panel tint
 or the system color when Clear Liquid Glass is selected.
 
-Clear Liquid Glass uses native `NSGlassEffectView.Style.clear` search and selection
-controls on macOS 26+ and SwiftUI’s `.clear` glass on iOS, iPadOS, and tvOS 26+.
-Earlier Apple systems use a translucent material. The Mac archive table and
-minimum rating box use neutral backdrop blur. Reduce
+Clear Liquid Glass uses native `NSGlassEffectView.Style.clear` search, selection,
+and minimum rating controls on macOS 26+ and SwiftUI’s `.clear` glass on iOS,
+iPadOS, and tvOS 26+. Earlier Apple systems use a translucent material. The Mac
+archive table uses neutral backdrop blur. Reduce
 Transparency or increased contrast uses a solid surface for readability.
 
 Colors apply to desktop search inputs and selection boxes, including Plex and album
