@@ -1334,6 +1334,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           assert(panelClear && borderClear && optionClear, 'Mac offers clear panels, borders, and option backgrounds');
           const glassKinds=['search','selection','table','panel','border','option'];
           const oldGlass=Object.fromEntries(glassKinds.map(kind=>[kind,window.fieldGlassTransparency(kind)]));
+          window.setFieldGlassTransparency('border',57);
+          window.setFieldGlassTransparency('option',76);
           assert($('search-glass-transparency').closest('[hidden]'), 'Transparency is shown only for clear glass');
           panelClear.click();
           assert(panelClear.checked && appearance.panelStyle==='clear-glass' && appearance.tableStyle==='clear-glass' &&
