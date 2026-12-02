@@ -58,6 +58,7 @@
       send('saved', ids);
     },
     copy: value => send('clipboard', value),
+    history: value => send('history', value),
     setTheme(id) {
       if (!standard.includes(id) && !(bridge.liquidGlassEnabled && id === glass)) return;
       if (id !== glass) bridge.lastStandardTheme = id;

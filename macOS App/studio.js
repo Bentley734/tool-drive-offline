@@ -200,7 +200,11 @@
     $('studio-refresh').disabled=state.busy || !state.libraryId;
     $('studio-plex-refresh').disabled=$('studio-refresh').disabled;
     $('studio-servers').disabled=state.busy;
-    const action=(verb,e,title,label,primary=false)=>`<button ${primary?'class="primary" ':''}data-studio-action="${verb}" data-id="${escape(e.id)}" data-title="${escape(title)}" ${state.busy||(verb==='Download'&&e.downloaded)?'disabled':''}>${verb==='Download'&&e.downloaded?'Saved offline':label}</button>`;
+    const action=(verb,e,title,label,primary=false)=>{
+      const saved=verb==='Download'&&e.downloaded;
+      const loading=verb==='Tracks'&&state.busy&&e.id===pendingTracks;
+      return `<button ${primary?'class="primary" ':''}data-studio-action="${verb}" data-id="${escape(e.id)}" data-title="${escape(title)}" ${state.busy||saved?'disabled':''}>${loading?'Loading tracks…':saved?'Saved offline':label}</button>`;
+    };
     const expanded=new Set([...(document.querySelectorAll?.('#studio-albums details[open]') || [])].map(node=>node.dataset.group));
     $('studio-albums').innerHTML=titles.map(title=>{
       const editions=state.editions.filter(e=>e.canonical===title);
@@ -223,16 +227,18 @@
     const valid=state.editions.some(e=>e.id===detail.editionId);
     const duration=seconds=>Number.isFinite(seconds)&&seconds>=0?`${Math.floor(seconds/60)}:${String(Math.floor(seconds%60)).padStart(2,'0')}`:'Unknown duration';
     const known=tracks.filter(t=>typeof t.durationSeconds==='number' && Number.isFinite(t.durationSeconds) && t.durationSeconds>=0);
-    const summary=`${tracks.length} tracks · ${known.length?duration(known.reduce((sum,t)=>sum+t.durationSeconds,0)):'Total duration unavailable'}${known.length&&known.length<tracks.length?' known duration · some durations unavailable':''}`;
+    const summary=detail.error || `${tracks.length} tracks · ${known.length?duration(known.reduce((sum,t)=>sum+t.durationSeconds,0)):'Total duration unavailable'}${known.length&&known.length<tracks.length?' known duration · some durations unavailable':''}`;
     const trackRows=valid?tracks.map(track=>{
       const quality=[track.format,track.codec,track.bitDepth?track.bitDepth+' bit':null,track.sampleRate?(track.sampleRate/1000)+' kHz':null].filter(Boolean).join(' · ');
-      return `<li><span class="track-num mono">${escape(track.disc)}.${escape(track.number)}</span><span>${escape(track.title)}<small class="song-info">${escape(duration(track.durationSeconds))}${quality?' · '+escape(quality):''}</small></span><button data-studio-action="Play" data-id="${escape(detail.editionId)}" data-index="${escape(track.index)}" data-track-id="${escape(track.id)}" ${state.busy?'disabled':''} aria-label="Play ${escape(track.title)}">Play from here</button></li>`;
+      const position=track.disc>0&&track.number>0?`${track.disc}.${track.number}`:'—';
+      return `<li><span class="track-num mono">${escape(position)}</span><span>${escape(track.title)}<small class="song-info">${escape(duration(track.durationSeconds))}${quality?' · '+escape(quality):''}</small></span><button data-studio-action="Play" data-id="${escape(detail.editionId)}" data-index="${escape(track.index)}" data-track-id="${escape(track.id)}" ${state.busy||detail.playbackIssue?'disabled':''} aria-label="Play ${escape(track.title)}">Play from here</button></li>`;
     }).join(''):'';
     for(const surface of ['studio','studio-plex']){
-      const visible=surface===detailSurface&&valid&&tracks.length>0;
+      const visible=surface===detailSurface&&valid&&(tracks.length>0||Boolean(detail.error));
       $(surface+'-detail').hidden=!visible;
       $(surface+'-detail-title').textContent=visible?detail.title||'':'';
       $(surface+'-detail-summary').textContent=visible?summary:'';
+      $(surface+'-playback-issue').textContent=visible?detail.playbackIssue||'':'';
       $(surface+'-tracks').innerHTML=visible?trackRows:'';
     }
     $('studio-manual').innerHTML=state.editions.map(e=>`<div class="studio-match"><div class="field"><label for="studio-match-${escape(e.id)}">${escape(e.originalTitle)}</label><select id="studio-match-${escape(e.id)}" data-edition="${escape(e.id)}" ${state.busy?'disabled':''}><option value="">Automatic / unmatched</option>${titles.map(t=>`<option ${e.canonical===t?'selected':''}>${escape(t)}</option>`).join('')}</select></div><div class="studio-actions">${action('Tracks',e,e.canonical||'','View tracks')} ${state.offlineSupported?action('Download',e,e.canonical||'','Save offline'):''}</div></div>`).join('');

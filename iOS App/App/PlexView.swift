@@ -197,7 +197,7 @@ final class MobilePlex: ObservableObject {
             let fresh = try await self.request { self.service.studioAlbumDetails(edition: edition, completion: $0) }
             let start = try fresh.validatedStartIndex(index, trackID: trackID)
             self.studioDetails[edition.id] = fresh
-            self.play(fresh.playback, index: start, with: player)
+            self.play(try fresh.playback(), index: start, with: player)
             self.attachArtwork(edition, player: player, artwork: artwork)
         }
     }
@@ -205,7 +205,7 @@ final class MobilePlex: ObservableObject {
     func playStudio(_ edition: StudioEdition, with player: AudioPlayer, artwork: StudioArtworkLibrary) {
         run(.searching) {
             let details = try await self.request { self.service.studioAlbumDetails(edition: edition, completion: $0) }
-            self.play(details.playback, index: 0, with: player)
+            self.play(try details.playback(), index: 0, with: player)
             self.attachArtwork(edition, player: player, artwork: artwork)
         }
     }
@@ -470,13 +470,17 @@ struct PlexView: View {
             Button(plex.studioDetails[edition.id] == nil ? "Load tracks" : "Refresh tracks") { plex.inspectStudio(edition) }
                 .disabled(plex.activity != .idle)
             if let details = plex.studioDetails[edition.id] {
+                if let issue = details.playbackIssue {
+                    Text(issue).font(.caption).foregroundStyle(.secondary)
+                }
                 ForEach(Array(details.tracks.enumerated()), id: \.element.id) { index, track in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Disc \(track.disc) · \(track.number). \(track.title)")
+                        let position = track.disc > 0 && track.number > 0 ? "Disc \(track.disc) · \(track.number). " : ""
+                        Text(position + track.title)
                         Text(studioQuality(track)).font(.caption).foregroundStyle(.secondary)
                         Button("Play from here") { plex.playStudioTrack(edition, index: index, trackID: track.id, with: player, artwork: artwork) }
-                            .disabled(plex.activity != .idle)
-                            .accessibilityLabel("Play from \(track.title), disc \(track.disc), track \(track.number)")
+                            .disabled(plex.activity != .idle || details.playbackIssue != nil)
+                            .accessibilityLabel("Play from \(position)\(track.title)")
                     }
                 }
             }

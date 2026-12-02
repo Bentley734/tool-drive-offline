@@ -7,6 +7,7 @@ window.windowsPlayback = (() => {
   audio.preload = 'metadata';
   audio.crossOrigin = 'anonymous';
   let tracks = [], index = 0, collection = '', origin = '', state = 'closed', error = '';
+  let historyTrackId = '', historyKind = 'live', historySeekId = 0;
   let context, filters, analyser, spectrum, meter = 0, attempt = 0, expectedURL = '';
   let wantsPlay = false, revision = 0;
   let retryTimer = 0, retries = 0, resumeAt = 0, healthySince = 0;
@@ -17,6 +18,7 @@ window.windowsPlayback = (() => {
       visible: state !== 'closed', status: state, message: error, error,
       tracks: tracks.map(({title, durationSeconds}) => ({title, durationSeconds})),
       trackIndex: index, context: collection, title: track.title || collection,
+      historyTrackId, historyKind, historySeekId, historySeeking: audio.seeking,
       duration: Number.isFinite(audio.duration) && audio.currentSrc === expectedURL ? audio.duration : track.durationSeconds || 0,
       elapsed: audio.currentSrc === expectedURL ? audio.currentTime : 0,
       canPrevious: index > 0, canNext: index + 1 < tracks.length
@@ -107,6 +109,7 @@ window.windowsPlayback = (() => {
     revision++; wantsPlay = false; attempt++; expectedURL = ''; audio.pause();
     audio.removeAttribute('src'); audio.load();
     tracks = []; index = 0; collection = label || ''; origin = type || ''; error = '';
+    historyTrackId = ''; historyKind = 'live'; historySeekId = 0;
     state = type ? 'loading' : 'closed';
     eq(); window.macEqualizerState?.({reset:true}); publish();
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
@@ -130,6 +133,7 @@ window.windowsPlayback = (() => {
     if (!Number.isInteger(i) || !tracks[i]) return;
     cancelRetry();
     index=i; attempt++; wantsPlay=autoplay; error=''; state=autoplay?'loading':'paused';
+    historyTrackId = window.crypto.randomUUID(); historySeekId = 0;
     const track = tracks[i];
     expectedURL = new URL(track.url, location.href).href;
     const handle = new URL(expectedURL).pathname.slice(1);
@@ -145,19 +149,23 @@ window.windowsPlayback = (() => {
     if (expectedRevision !== undefined && expectedRevision !== revision) return;
     if (!Array.isArray(payload?.tracks) || !payload.tracks.length) { fail('No playable tracks were found.'); return; }
     tracks = payload.tracks; collection = payload.context || collection; origin = payload.origin || origin;
+    historyKind = payload.historyKind === 'studio' ? 'studio' : 'live';
     select(Math.min(Math.max(0,Number(start)||0),tracks.length-1),true);
   }
   function pause() { cancelRetry(); wantsPlay = false; attempt++; audio.pause(); if (tracks.length) {state='paused'; publish();} }
+  function resume() { if (audio.ended) select(index, true); else play(); }
   function seek(time) {
-    if (tracks.length && Number.isFinite(time) && Number.isFinite(audio.duration)) {
+    if (current() && Number.isFinite(time) && Number.isFinite(audio.duration)) {
       const handle = new URL(expectedURL).pathname.slice(1);
       if (/^[a-f0-9]{32}$/.test(handle)) window.chrome?.webview?.postMessage({channel:'player',body:{action:'seekTrack',handle}});
+      historySeekId++;
       audio.currentTime = Math.max(0, Math.min(audio.duration,time));
+      publish();
     }
   }
   function action(p) {
     switch(p.action) {
-      case 'toggle': if (audio.paused) play(); else pause(); break;
+      case 'toggle': if (audio.paused) resume(); else pause(); break;
       case 'previous': select(index-1,true); break;
       case 'next': select(index+1,true); break;
       case 'seek': seek(Number(p.seconds)); break;
@@ -166,7 +174,7 @@ window.windowsPlayback = (() => {
     }
   }
   function current() { return tracks.length && audio.currentSrc === expectedURL; }
-  for (const event of ['timeupdate','durationchange','loadedmetadata']) audio.addEventListener(event,() => {
+  for (const event of ['timeupdate','durationchange','loadedmetadata','seeked']) audio.addEventListener(event,() => {
     if (!current()) return;
     if (event === 'loadedmetadata' && resumeAt > 0) { const position = resumeAt; resumeAt = 0; seek(position); }
     if (healthySince && performance.now() - healthySince >= 5000) { healthySince = 0; retries = 0; }
@@ -175,10 +183,10 @@ window.windowsPlayback = (() => {
   audio.addEventListener('playing',() => { if (current()) {state='playing'; error=''; healthySince=performance.now(); publish();} });
   audio.addEventListener('pause',() => { if (current() && audio.paused && !audio.ended && !wantsPlay) {state='paused'; publish();} });
   audio.addEventListener('waiting',() => { if (current() && wantsPlay) {state='loading'; publish();} });
-  audio.addEventListener('ended',() => { if (current()) { if (index+1<tracks.length) select(index+1,true); else pause(); } });
+  audio.addEventListener('ended',() => { if (current()) { publish(); if (index+1<tracks.length) select(index+1,true); else pause(); } });
   audio.addEventListener('error',() => { if (current() && audio.error) retryOrFail(); });
   if ('mediaSession' in navigator) {
-    for (const [key,handler] of Object.entries({play,pause,previoustrack:()=>select(index-1,true),nexttrack:()=>select(index+1,true),
+    for (const [key,handler] of Object.entries({play:resume,pause,previoustrack:()=>select(index-1,true),nexttrack:()=>select(index+1,true),
       seekto:p=>seek(p.seekTime),seekbackward:p=>seek(audio.currentTime-(p.seekOffset||10)),seekforward:p=>seek(audio.currentTime+(p.seekOffset||10)),stop:()=>reset()})) {
       try { navigator.mediaSession.setActionHandler(key,handler); } catch { /* Optional media command. */ }
     }

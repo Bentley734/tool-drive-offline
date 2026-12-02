@@ -41,6 +41,9 @@ jobs:
       - name: Check shared studio album UI and playback bridge
         shell: pwsh
         run: node tests/studio-ui.test.cjs
+      - name: Check listening history playback accounting
+        shell: pwsh
+        run: node tests/listening-history.test.cjs
       - name: Check field appearance choices and platform boundaries
         shell: pwsh
         run: node tests/field-appearance.test.cjs

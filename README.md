@@ -1,4 +1,8 @@
-# iTool 3.0.18
+# iTool 3.0.19
+
+On Mac and Windows, open **History** to opt in to on-device listening history.
+View recent live and studio tracks, see listening totals, export a JSON copy,
+or clear the history. Turning off recording keeps anything already saved.
 
 **OLED Black** is available as a theme and in the color pickers. Turn off
 **Show hero** in Appearance for a compact archive with the counts and filters

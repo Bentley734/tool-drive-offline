@@ -311,7 +311,7 @@ namespace ToolDriveOffline
         {
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         }
-        void Queue(long request, string label, string origin, List<MediaTrack> tracks, int start)
+        void Queue(long request, string label, string origin, List<MediaTrack> tracks, int start, string historyKind = "live")
         {
             if (disposed || request != latestRequest)
                 return;
@@ -328,7 +328,7 @@ namespace ToolDriveOffline
                 }
             }
             Send("windowsMediaReply",
-                 new { request, context = label, origin, tracks = entries, startIndex = start });
+                 new { request, context = label, origin, tracks = entries, startIndex = start, historyKind });
         }
         public async Task HandleAsync(string channel, Dictionary<string, object> body)
         {

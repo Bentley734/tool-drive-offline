@@ -5,6 +5,7 @@ import MediaPlayer
 
 final class PlayerController {
     typealias EventHandler = ([String: Any]) -> Void
+    enum HistoryKind: String { case live, studio }
 
     static let supportedLocalExtensions: Set<String> = [
         "flac", "alac", "wav", "wave", "aif", "aiff", "mp3", "aac", "m4a", "mp4", "caf"
@@ -37,6 +38,10 @@ final class PlayerController {
     private let player = AVPlayer()
     private var tracks = [LiveTrack]()
     private var index = 0
+    private var historyKind = HistoryKind.live
+    private var historyTrackID: UUID?
+    private var historySeekID = 0
+    private var historySeeking = false
     private var showID: Int?
     private var sourceID: Int?
     private var date = ""
@@ -181,6 +186,9 @@ final class PlayerController {
             self.player.replaceCurrentItem(with: nil)
             self.tracks = []
             self.index = 0
+            self.historyTrackID = nil
+            self.historySeeking = false
+            self.historyKind = .live
             self.showID = showID
             self.sourceID = sourceID
             self.date = date
@@ -224,13 +232,13 @@ final class PlayerController {
     }
 
     func loadTracks(_ supplied: [LiveTrack], collection: String = "Local audio",
-                    startTrack: Int = 0, autoplay: Bool = false) {
+                    startTrack: Int = 0, autoplay: Bool = false, historyKind: HistoryKind = .live) {
         onMain { [weak self] in
             guard let self = self else { return }
             do {
                 self.resetArtwork()
                 self.loadPreparedTracks(try Self.validatedLocalTracks(supplied), collection: collection,
-                                        startTrack: startTrack, autoplay: autoplay)
+                                        startTrack: startTrack, autoplay: autoplay, historyKind: historyKind)
             } catch {
                 self.fail("The selected audio files could not be loaded.")
             }
@@ -256,14 +264,14 @@ final class PlayerController {
 
     // Native-only bridge for PlexService results. WebKit never supplies these URLs.
     func loadRemoteTracks(_ supplied: [LiveTrack], collection: String,
-                          startTrack: Int = 0, autoplay: Bool = true) {
+                          startTrack: Int = 0, autoplay: Bool = true, historyKind: HistoryKind = .live) {
         onMain { [weak self] in
             guard let self = self else { return }
             do {
                 self.resetArtwork()
                 let tracks = try PlexParser.validatedPlaybackTracks(supplied)
                 self.loadPreparedTracks(tracks, collection: collection,
-                                        startTrack: startTrack, autoplay: autoplay)
+                                        startTrack: startTrack, autoplay: autoplay, historyKind: historyKind)
             } catch {
                 self.fail("The Plex recording could not be opened.")
             }
@@ -360,7 +368,7 @@ final class PlayerController {
             if Self.requiresFreshItemForPlay(status: self.status,
                                              itemFailed: self.player.currentItem?.status == .failed) {
                 self.retryCount = 0
-                self.loadCurrentTrack(autoplay: true)
+                self.loadCurrentTrack(autoplay: true, retainHistoryIdentity: self.status != "finished")
             }
             else { self.player.play() }
         }
@@ -411,8 +419,22 @@ final class PlayerController {
             guard let self = self, seconds.isFinite else { return }
             let duration = Self.seconds(self.player.currentItem?.duration)
             let target = max(0, duration.map { min(seconds, $0) } ?? seconds)
+            let trackID = self.historyTrackID
+            self.historySeekID += 1
+            let seekID = self.historySeekID
+            if trackID != nil {
+                self.historySeeking = true
+                self.emitState()
+            }
             self.player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { _ in
-                DispatchQueue.main.async { self.emitState(); self.updateNowPlaying() }
+                DispatchQueue.main.async {
+                    if trackID != nil, self.historyTrackID == trackID, self.historySeekID == seekID {
+                        self.historySeekID += 1
+                        self.historySeeking = false
+                    }
+                    self.emitState()
+                    self.updateNowPlaying()
+                }
             }
         }
     }
@@ -434,6 +456,8 @@ final class PlayerController {
             self.player.replaceCurrentItem(with: nil)
             self.tracks = []
             self.index = 0
+            self.historyTrackID = nil
+            self.historySeeking = false
             self.showID = nil
             self.sourceID = nil
             self.status = "idle"
@@ -445,7 +469,7 @@ final class PlayerController {
     }
 
     private func loadPreparedTracks(_ preparedTracks: [LiveTrack], collection: String,
-                                    startTrack: Int, autoplay: Bool) {
+                                    startTrack: Int, autoplay: Bool, historyKind: HistoryKind = .live) {
         media.cancelTrackResolution()
         cancelRetry()
         player.pause()
@@ -457,6 +481,7 @@ final class PlayerController {
         venue = ""
         versionLabel = ""
         collectionLabel = collection
+        self.historyKind = historyKind
         retryCount = 0
         message = ""
         userWantsPlayback = autoplay
@@ -464,9 +489,12 @@ final class PlayerController {
         loadCurrentTrack(autoplay: autoplay)
     }
 
-    private func loadCurrentTrack(autoplay: Bool) {
+    private func loadCurrentTrack(autoplay: Bool, retainHistoryIdentity: Bool = false) {
         if let undo = queueUndo, undo.index != index { queueUndo = nil }
         guard tracks.indices.contains(index) else { fail("The selected track is unavailable."); return }
+        if !retainHistoryIdentity || historyTrackID == nil { historyTrackID = UUID() }
+        historySeekID += 1
+        historySeeking = false
         cancelRetry()
         clearItemObservers()
         let item = AVPlayerItem(url: tracks[index].url)
@@ -564,7 +592,7 @@ final class PlayerController {
         emitState()
         let work = DispatchWorkItem { [weak self] in
             guard let self = self, self.userWantsPlayback else { return }
-            self.loadCurrentTrack(autoplay: true)
+            self.loadCurrentTrack(autoplay: true, retainHistoryIdentity: true)
         }
         retryWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Double(retryCount), execute: work)
@@ -613,6 +641,12 @@ final class PlayerController {
         if tracks.indices.contains(index) {
             event["trackNumber"] = tracks[index].number
             event["title"] = tracks[index].title
+            if let historyTrackID = historyTrackID {
+                event["historyTrackId"] = historyTrackID.uuidString
+                event["historyKind"] = historyKind.rawValue
+                event["historySeekId"] = historySeekID
+                event["historySeeking"] = historySeeking
+            }
         }
         if let showID = showID { event["showID"] = showID }
         if let sourceID = sourceID { event["sourceID"] = sourceID }

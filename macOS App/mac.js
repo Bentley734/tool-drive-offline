@@ -600,6 +600,7 @@
     if (!state || typeof state !== 'object') return;
     playerState = {...playerState, ...state};
     if (Array.isArray(state.tracks)) playerState.tracks = state.tracks;
+    window.itoolObserveListening?.(state);
     renderPlayer();
   };
 

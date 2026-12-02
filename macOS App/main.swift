@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     let liveLinkService = LiveMediaService()
     let playerMediaService = LiveMediaService()
     lazy var playerController = PlayerController(media: playerMediaService)
+    lazy var listeningHistory = ListeningHistoryStore(file: testing ? nil : dataURL.appendingPathComponent("listening-history.json"))
     lazy var plexService = PlexService(
         version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
     )
@@ -88,7 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         controller.publishCover = { [weak self] cover in self?.evaluateCallback("itoolStudioCoverState", cover) }
         controller.play = { [weak self] match, index in
             guard let self = self else { return }
-            self.playPlexMatch(match, context: "TOOL Albums · " + match.collection, startTrack: index)
+            self.playPlexMatch(match, context: "TOOL Albums · " + match.collection, startTrack: index, historyKind: .studio)
             if let target = self.studioController.playbackArtworkTarget { self.attachStudioCover(target) }
         }
         controller.playOffline = { [weak self] entry, tracks in
@@ -100,7 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             self.playerContextLabel = "Offline album · " + entry.originalTitle
             self.playerTracks = []; self.lastPlayerState = ["status": "loading", "message": "Opening saved album…"]
             self.publishPlayerState()
-            self.playerController.loadTracks(tracks, collection: entry.title, autoplay: true)
+            self.playerController.loadTracks(tracks, collection: entry.title, autoplay: true, historyKind: .studio)
             if let title = entry.canonicalTitle {
                 self.attachStudioCover(DesktopArtworkTarget(reference: "", server: entry.identity.server, library: entry.identity.library, title: title))
             }
@@ -174,6 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         controller.add(self, name: "equalizer")
         controller.add(self, name: "live")
         controller.add(self, name: "player")
+        controller.add(self, name: "history")
         controller.add(self, name: "download")
         controller.add(self, name: "library")
         controller.add(self, name: "plex")
@@ -263,6 +265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             copy: value => window.webkit.messageHandlers.clipboard.postMessage(value),
             live: value => window.webkit.messageHandlers.live.postMessage(JSON.stringify(value)),
             player: value => window.webkit.messageHandlers.player.postMessage(JSON.stringify(value)),
+            history: value => window.webkit.messageHandlers.history.postMessage(JSON.stringify(value)),
             download: value => window.webkit.messageHandlers.download.postMessage(JSON.stringify(value)),
             library: value => window.webkit.messageHandlers.library.postMessage(JSON.stringify(value)),
             plex: value => window.webkit.messageHandlers.plex.postMessage(JSON.stringify(value))
@@ -369,7 +372,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     func evaluateCallback(_ name: String, _ value: Any) {
         guard ["macLiveLinks", "macLiveAlbumState", "macPlayerState", "macLibraryState", "macDownloadState", "macPlexState",
                "macVisualizerLevels", "macVisualizerWindowState", "macEqualizerState", "macStudioState", "itoolStudioCoverState",
-               "macPlexCoverageState"].contains(name) else { return }
+               "macPlexCoverageState", "itoolListeningHistoryState"].contains(name) else { return }
         web?.evaluateJavaScript("window.\(name)?.(\(javascriptJSON(value)))", completionHandler: nil)
     }
     func configurePlayerCallbacks() {
@@ -656,7 +659,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             }
         }
     }
-    func playPlexMatch(_ match: PlexSearchResult, context: String? = nil, startTrack: Int = 0) {
+    func playPlexMatch(_ match: PlexSearchResult, context: String? = nil, startTrack: Int = 0,
+                       historyKind: PlayerController.HistoryKind = .live) {
         cancelLiveAlbum()
         liveAlbumNotice = ""
         resetRecordingEQ()
@@ -667,7 +671,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         lastPlayerState = ["status": "loading", "message": "Opening direct audio from Plex…"]
         publishPlayerState()
         match.withNativePlaybackTracks { tracks in
-            playerController.loadRemoteTracks(tracks, collection: match.collection, startTrack: startTrack, autoplay: true)
+            playerController.loadRemoteTracks(tracks, collection: match.collection, startTrack: startTrack, autoplay: true,
+                                              historyKind: historyKind)
         }
     }
     func cancelPlexRecordingCoverage(notify: Bool = true) {
@@ -838,6 +843,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             "canUndoQueueEdit": lastPlayerState["canUndoQueueEdit"] ?? false
         ]
         if mappedStatus == "error" { state["error"] = lastPlayerState["message"] as? String ?? "Playback unavailable" }
+        if mappedStatus != "closed" {
+            for key in ["historyTrackId", "historyKind", "historySeekId", "historySeeking"] { state[key] = lastPlayerState[key] }
+        }
         evaluateCallback("macPlayerState", state)
     }
     func handleLive(_ request: [String: Any]) {
@@ -1239,10 +1247,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let value = message.body as? String else { return }
-        if ["live", "player", "download", "library", "plex"].contains(message.name) {
+        if ["live", "player", "history", "download", "library", "plex"].contains(message.name) {
             guard let request = payload(value) else { return }
             if message.name == "live" { handleLive(request) }
             else if message.name == "player" { handlePlayer(request) }
+            else if message.name == "history" { handleListeningHistory(request) }
             else if message.name == "download" { handleDownload(request) }
             else if message.name == "library" { handleLibrary(request) }
             else { handlePlex(request) }
@@ -1407,6 +1416,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           assert(window.CATALOG.shows.length === 1299, 'Catalog count');
           assert(document.querySelectorAll('.show-row').length === 40, 'Initial page');
           assert(!$('archive-panel').hidden && $('discover-panel').hidden, 'Live Archive opens by default');
+          const historyBridge = window.toolMac.history;
+          const historyActions = [];
+          window.toolMac.history = request => historyActions.push(request.action);
+          $('history-tab').click();
+          window.itoolListeningHistoryState({enabled:false, epoch:'initial', entries:[]});
+          assert(!$('history-panel').hidden && !$('history-enabled').checked && $('history-export').disabled, 'History is opt-in');
+          assert(window.findCatalog() && document.activeElement === $('history-filter'), 'History Find focuses its filter');
+          $('history-enabled').click();
+          assert(historyActions.join(',') === 'status,setEnabled', 'History requests current consent and sends opt-in to the host');
+          const historyEntries = [
+            {id:'a', kind:'live', title:'Sober', context:'Shenandoah Downs', playedAt:1700000000000, seconds:40},
+            {id:'b', kind:'studio', title:'The Grudge', context:'Lateralus', playedAt:1700000001000, seconds:90}
+          ];
+          window.itoolListeningHistoryState({enabled:true, epoch:'enabled', entries:historyEntries});
+          assert($('history-live-count').textContent === '1' && $('history-studio-count').textContent === '1' &&
+            $('history-time').textContent === '2m 10s' && $('history-list').firstElementChild.textContent.includes('The Grudge'), 'History totals and most recent track');
+          $('history-filter').value = 'live'; $('history-filter').dispatchEvent(new Event('change'));
+          assert($('history-list').children.length === 1 && $('history-list').textContent.includes('Sober'), 'History recording-type filter');
+          $('history-export').click(); $('history-clear').click();
+          assert(historyActions.join(',') === 'status,setEnabled,export' && $('history-clear-dialog').open, 'History export and clear confirmation');
+          $('history-clear-dialog').close();
+          window.itoolListeningHistoryState({enabled:false, epoch:'reset', entries:[]});
+          window.toolMac.history = historyBridge;
+          $('archive-tab').click();
           $('search').value = 'Paycom'; $('search').dispatchEvent(new Event('input'));
           const archiveCount = $('result-count').textContent;
           $('archive-tab').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}));

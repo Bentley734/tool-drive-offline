@@ -1,0 +1,48 @@
+<section id="history-panel" class="history-page" role="tabpanel" aria-labelledby="history-tab" hidden>
+  <header class="history-heading"><h1>Listening History</h1></header>
+  <section class="history-surface" aria-label="History preferences">
+    <div class="history-preferences">
+      <label class="settings-toggle">
+        <input id="history-enabled" type="checkbox" role="switch" disabled>
+        <span>Record listening history on this device</span>
+      </label>
+      <div class="history-actions">
+        <button type="button" id="history-export" disabled>Export history</button>
+        <button type="button" id="history-clear" disabled>Clear history</button>
+      </div>
+    </div>
+    <p class="muted small">iTool keeps the most recent 2,000 listens on this device. A track counts after 30 seconds of playback or half the track, with a one-second minimum.</p>
+    <p id="history-status" class="small muted" role="status"></p>
+  </section>
+  <dl class="history-totals" aria-label="Listening totals">
+    <div><dt>Live tracks</dt><dd id="history-live-count">0</dd></div>
+    <div><dt>Studio tracks</dt><dd id="history-studio-count">0</dd></div>
+    <div><dt>Listening time</dt><dd id="history-time">0s</dd></div>
+  </dl>
+  <section class="history-surface" aria-labelledby="history-recent-title">
+    <div class="history-list-heading">
+      <h2 id="history-recent-title">Recent listens</h2>
+      <div class="field">
+        <label class="visually-hidden" for="history-filter">Recording type</label>
+        <select id="history-filter">
+          <option value="all">All recordings</option>
+          <option value="live">Live</option>
+          <option value="studio">Studio</option>
+        </select>
+      </div>
+    </div>
+    <p id="history-empty" class="small muted">Loading history…</p>
+    <ol id="history-list"></ol>
+    <button type="button" id="history-more" hidden>Show more</button>
+  </section>
+  <dialog id="history-clear-dialog" aria-labelledby="history-clear-title">
+    <form method="dialog" class="history-confirm">
+      <h2 id="history-clear-title">Clear listening history?</h2>
+      <p class="muted">This deletes all listening history stored on this device.</p>
+      <div class="history-actions">
+        <button value="cancel" autofocus>Cancel</button>
+        <button id="history-confirm-clear" value="clear">Clear history</button>
+      </div>
+    </form>
+  </dialog>
+</section>

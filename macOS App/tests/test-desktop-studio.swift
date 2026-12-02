@@ -200,6 +200,14 @@ struct DesktopStudioChecks {
         let serialized = String(data: try JSONSerialization.data(withJSONObject: state), encoding: .utf8)!
         check(!serialized.contains("private-native-token") && !serialized.contains("plex.direct") &&
               !serialized.contains("/library/parts") && !serialized.contains("/library/metadata"), "Only safe track and cover summaries leave native code")
+        service.deferred = true
+        reopened.handle(["action": "studioTracks", "editionId": "102"])
+        service.pending?(.failure(PlexServiceError("Fixture could not read the album.")))
+        let trackError = state["detail"] as? [String: Any]
+        check(trackError?["editionId"] as? String == "102" &&
+              trackError?["error"] as? String == "Fixture could not read the album.",
+              "Inspection errors stay attached to the requested album")
+        service.deferred = false
         reopened.handle(["action": "studioReset"])
         check(editions().isEmpty && !scanComplete() && (state["detail"] as? [String: Any])?.isEmpty == true, "Account reset clears cached album access and completed scan")
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("iTool-controller-offline-" + UUID().uuidString)

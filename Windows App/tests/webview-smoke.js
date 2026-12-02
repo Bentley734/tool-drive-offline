@@ -30,6 +30,28 @@ function(phase) {
     expect(id('saved-count').textContent === (phase === 'first' ? '0' : '1'), 'Native saved show migration');
     expect(!id('archive-panel').hidden && id('discover-panel').hidden, 'Initial archive tab');
     checkSearchSpacing();
+    const historyBridge = window.toolMac.history;
+    const historyActions = [];
+    window.toolMac.history = request => historyActions.push(request.action);
+    id('history-tab').click();
+    window.itoolListeningHistoryState({enabled:false, epoch:'initial', entries:[]});
+    expect(!id('history-panel').hidden && !id('history-enabled').checked && id('history-export').disabled, 'History is opt-in');
+    id('history-enabled').click();
+    expect(historyActions.join(',') === 'status,setEnabled', 'History requests current consent and sends opt-in to the host');
+    window.itoolListeningHistoryState({enabled:true, epoch:'enabled', entries:[
+      {id:'a', kind:'live', title:'Sober', context:'Shenandoah Downs', playedAt:1700000000000, seconds:40},
+      {id:'b', kind:'studio', title:'The Grudge', context:'Lateralus', playedAt:1700000001000, seconds:90}
+    ]});
+    expect(id('history-live-count').textContent === '1' && id('history-studio-count').textContent === '1' &&
+      id('history-time').textContent === '2m 10s' && id('history-list').firstElementChild.textContent.includes('The Grudge'), 'History totals and most recent track');
+    id('history-filter').value = 'studio'; id('history-filter').dispatchEvent(new Event('change'));
+    expect(id('history-list').children.length === 1 && id('history-list').textContent.includes('The Grudge'), 'History recording-type filter');
+    id('history-export').click(); id('history-clear').click();
+    expect(historyActions.join(',') === 'status,setEnabled,export' && id('history-clear-dialog').open, 'History export and clear confirmation');
+    id('history-clear-dialog').close();
+    window.itoolListeningHistoryState({enabled:false, epoch:'reset', entries:[]});
+    window.toolMac.history = historyBridge;
+    id('archive-tab').click();
     id('search').value = 'Paycom'; id('search').dispatchEvent(new Event('input'));
     id('discover-tab').click();
     expect(id('archive-panel').hidden && !id('discover-panel').hidden && id('discovery-picks').querySelector('[data-open]'), 'Discover tab');

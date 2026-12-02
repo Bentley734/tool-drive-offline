@@ -1,4 +1,4 @@
-# iTool 3.0.18 roadmap
+# iTool 3.0.19 roadmap
 
 The checklist includes released and in-development work. Preserve existing
 icons, alternate icon choices, selected icon, identities, credentials and user files.
@@ -61,8 +61,8 @@ See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility r
 - [x] Explicit song spelling aliases shared by desktop/native discovery, alias search,
   original-spelling disclosure and per-show count/recommendation deduplication.
 - [ ] Manually reviewed studio/live associations and user-managed song aliases.
-- [ ] Local listening history with consent/clear controls, feeding explainable
-  recommendations; current suggestions use bookmarks, not inferred play history.
+- [x] Opt-in local listening history with recent tracks and clear controls on Mac and Windows.
+- [ ] Use listening history in explainable recommendations and extend history to iPhone, iPad and Apple TV.
 
 ## Playback and presentation
 
@@ -101,7 +101,7 @@ See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility r
 - [ ] Extend recording coverage to the native Apple clients.
 - [ ] Artwork manager: provenance, per-item overrides, bounded cache, original-file
   preservation, missing-art review and explicit reset controls.
-- [ ] Listening statistics: local events, deduplication, partial-play thresholds,
+- [x] Desktop listening statistics: local events, deduplication, partial-play thresholds,
   separate studio/live totals, export and deletion; no automatic telemetry.
 - [ ] Smart playlists: versioned declarative rules over songs, dates, source ratings,
   studio/live, downloaded state and listening history; explain every included item.

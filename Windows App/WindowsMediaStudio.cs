@@ -20,17 +20,22 @@ namespace ToolDriveOffline
         }
         sealed class StudioTrackRecord
         {
-            public string Id, Format, Codec;
+            public string Id, Title, Format, Codec;
             public long Disc, Number, BitDepth, SampleRate;
+            public double? DurationSeconds;
             public MediaTrack Track;
-            public Dictionary<string, object> Original;
+        }
+        sealed class StudioTracklist
+        {
+            public List<StudioTrackRecord> Records;
+            public string PlaybackIssue;
         }
         object studioDetail = new { };
-        void StudioDetail(StudioAlbum album, List<StudioTrackRecord> records)
+        void StudioDetail(StudioAlbum album, StudioTracklist tracklist)
         {
-            studioDetail = new { editionId = album.Id, title = album.Title,
-                tracks = records.Select((r, index) => new { index, id = r.Id, disc = r.Disc, number = r.Number,
-                    title = r.Track.title, durationSeconds = r.Track.durationSeconds, format = r.Format, codec = r.Codec,
+            studioDetail = new { editionId = album.Id, title = album.Title, playbackIssue = tracklist.PlaybackIssue ?? "",
+                tracks = tracklist.Records.Select((r, index) => new { index, id = r.Id, disc = r.Disc, number = r.Number,
+                    title = r.Title, durationSeconds = r.DurationSeconds, format = r.Format, codec = r.Codec,
                     bitDepth = r.BitDepth > 0 && r.BitDepth <= 64 ? (long?)r.BitDepth : null,
                     sampleRate = r.SampleRate > 0 && r.SampleRate <= 768000 ? (long?)r.SampleRate : null }).ToArray() };
         }
@@ -177,7 +182,7 @@ namespace ToolDriveOffline
                 throw Problem("This music library exceeds the studio scan limit; choose a smaller library.");
             }, ct);
         }
-        async Task<List<StudioTrackRecord>> StudioTracks(Server server, StudioAlbum album, CancellationToken ct)
+        async Task<StudioTracklist> StudioTracks(Server server, StudioAlbum album, CancellationToken ct)
         {
             string section = studioSection;
             return await WithServer(server, async uri => {
@@ -187,29 +192,39 @@ namespace ToolDriveOffline
                 if (Rows(Get(container, "Metadata")).Count() != rows.Count || Num(container, "totalSize") > rows.Count || rows.Count == 0 || rows.Count > 250) throw Problem("Plex returned an incomplete or oversized album tracklist.");
                 var identities = new HashSet<string>(); var positions = new HashSet<string>();
                 var ordered = new List<StudioTrackRecord>();
+                string playbackIssue = null;
                 foreach (var row in rows)
                 {
                     string id = Str(row, "ratingKey"), title = Str(row, "title");
                     long disc = row.ContainsKey("parentIndex") ? Num(row, "parentIndex") : 1, number = Num(row, "index");
                     if (Str(row, "type") != "track" || Str(row, "parentRatingKey") != album.Id || !Regex.IsMatch(id, @"^\d{1,20}\z") || !identities.Add(id) ||
-                        number < 1 || disc < 1 || !positions.Add(disc + ":" + number) || String.IsNullOrWhiteSpace(title) || title.Length > 300) throw Problem("The album has incomplete or duplicate track metadata.");
+                        String.IsNullOrWhiteSpace(title) || title.Length > 300) throw Problem("The studio album contains invalid rows or duplicate tracks.");
+                    if (number < 1 || disc < 1 || !positions.Add(disc + ":" + number))
+                        playbackIssue = playbackIssue ?? "The album has missing or duplicate track positions. Check its Plex metadata.";
                     var media = Rows(Get(row, "Media")).FirstOrDefault();
                     var parts = Rows(Get(Map(media), "Part")).ToList();
-                    if (parts.Count != 1) throw Problem("Multi-part album tracks are not supported.");
-                    string path = Str(parts[0], "key"), mime;
-                    if (!PartPath(path) || !Types.TryGetValue(Path.GetExtension(path).ToLowerInvariant(), out mime)) throw Problem("The album track format or media path is unsupported.");
+                    string path = Str(Map(parts.FirstOrDefault()), "key"), mime;
+                    string extension = PartPath(path) ? Path.GetExtension(path).ToLowerInvariant() : "";
+                    Types.TryGetValue(extension, out mime);
                     long duration = Num(row, "duration");
-                    if (duration < 0 || duration > 86400000) throw Problem("Invalid album track duration.");
-                    ordered.Add(new StudioTrackRecord { Id = id, Disc = disc, Number = number, Original = row,
-                        Format = Path.GetExtension(path).TrimStart('.').ToLowerInvariant(), Codec = Str(Map(media), "audioCodec").Length <= 30 ? Str(Map(media), "audioCodec") : "",
+                    string codec = Str(Map(media), "audioCodec");
+                    var record = new StudioTrackRecord { Id = id, Title = title, Disc = Math.Max(0, disc), Number = Math.Max(0, number),
+                        Format = mime == null ? "" : extension.TrimStart('.'), Codec = codec.Length <= 30 ? codec : "",
                         BitDepth = Num(Map(media), "bitDepth"), SampleRate = Num(Map(media), "audioSampleRate"),
-                        Track = new MediaTrack { title = title, remote = new Uri(uri, path), token = server.Token,
-                            mime = mime, directMp4 = mime == "audio/mp4" && new[] { "aac", "mp3", "flac", "opus" }.Contains(Str(Map(media), "audioCodec").ToLowerInvariant()),
-                            durationSeconds = duration > 0 ? (double?)duration / 1000 : null } });
+                        DurationSeconds = duration > 0 && duration <= 86400000 ? (double?)duration / 1000 : null };
+                    ordered.Add(record);
+                    if (parts.Count != 1) playbackIssue = playbackIssue ?? "The album contains a missing or multi-part audio file.";
+                    else if (mime == null) playbackIssue = playbackIssue ?? "The album track format or media path is unsupported.";
+                    else if (duration < 0 || duration > 86400000) playbackIssue = playbackIssue ?? "Invalid album track duration.";
+                    else record.Track = new MediaTrack { title = title, remote = new Uri(uri, path), token = server.Token,
+                        mime = mime, directMp4 = mime == "audio/mp4" && new[] { "aac", "mp3", "flac", "opus" }.Contains(codec.ToLowerInvariant()),
+                        durationSeconds = record.DurationSeconds };
                 }
-                var tracks = ordered.OrderBy(x => x.Disc).ThenBy(x => x.Number).ToList();
-                for (int i = 0; i < tracks.Count; i++) tracks[i].Track.number = i + 1;
-                return tracks;
+                var tracks = ordered.OrderBy(x => x.Disc > 0 ? x.Disc : long.MaxValue)
+                    .ThenBy(x => x.Number > 0 ? x.Number : long.MaxValue).ToList();
+                if (playbackIssue == null)
+                    for (int i = 0; i < tracks.Count; i++) tracks[i].Track.number = i + 1;
+                return new StudioTracklist { Records = tracks, PlaybackIssue = playbackIssue };
             }, ct);
         }
         async Task StudioAction(Dictionary<string, object> p, long request)
@@ -225,6 +240,7 @@ namespace ToolDriveOffline
             if ((action == "studioServer" && studioServer != "" && studioServer == Str(p, "serverId")) ||
                 (action == "studioLibrary" && studioSection != "" && studioSection == Str(p, "libraryId"))) return;
             var job = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token); studioJob = job; var ct = job.Token;
+            StudioAlbum inspecting = null;
             studioBusy = true; studioMessage = "Loading TOOL albums and Salival…"; StudioState();
             try
             {
@@ -255,19 +271,22 @@ namespace ToolDriveOffline
                         if (StudioTitle(album) != title) throw Problem("That edition belongs to a different release.");
                         plexPrefs[StudioKey(title, "preferred")] = album.Id; SavePrefs(); studioMessage = "Preferred edition saved.";
                     } else {
+                        if (action == "studioTracks") inspecting = album;
                         bool shuffle = Object.Equals(Get(p, "shuffle"), true);
                         if (shuffle && p.ContainsKey("trackIndex")) throw Problem("Choose shuffle or a starting track.");
                         long start = Num(p, "trackIndex");
                         if (p.ContainsKey("trackIndex") && !Regex.IsMatch(Str(p, "trackIndex"), @"^(0|[1-9]\d{0,2})\z")) throw Problem("Choose a valid album track.");
                         studioDetail = new { };
-                        var tracks = await StudioTracks(StudioServer(), album, ct); ct.ThrowIfCancellationRequested();
+                        var tracklist = await StudioTracks(StudioServer(), album, ct); ct.ThrowIfCancellationRequested();
+                        var tracks = tracklist.Records;
                         if (start < 0 || start >= tracks.Count || (p.ContainsKey("trackIndex") && tracks[(int)start].Id != Str(p, "trackId")))
                             throw Problem("That tracklist has changed. Refresh the album tracks before playing.");
-                        StudioDetail(album, tracks);
+                        StudioDetail(album, tracklist);
                         if (action == "studioTracks") studioMessage = tracks.Count + " tracks · " + album.Title;
                         else {
+                            if (tracklist.PlaybackIssue != null) throw Problem(tracklist.PlaybackIssue);
                             var queue = shuffle ? StudioShuffle(tracks, new Random()) : tracks;
-                            Queue(request, album.Title, "plex", queue.Select(t => t.Track).ToList(), (int)start);
+                            Queue(request, album.Title, "plex", queue.Select(t => t.Track).ToList(), (int)start, "studio");
                             studioMessage = "Playing " + album.Title + ".";
                         }
                     }
@@ -280,6 +299,7 @@ namespace ToolDriveOffline
             catch (Exception e) {
                 if (!ct.IsCancellationRequested) {
                     studioMessage = Message(e);
+                    if (inspecting != null) studioDetail = new { editionId = inspecting.Id, title = inspecting.Title, error = studioMessage };
                     if (request != 0 && request == latestRequest) Send("windowsMediaReply", new { request, error = studioMessage });
                 }
             }

@@ -86,6 +86,23 @@ struct StudioChecks {
         let qualityDetails = try PlexParser.studioDetails(data([quality]), edition: edition, sectionID: "7", serverURL: base, token: "private-details-token")
         check(qualityDetails.tracks[0].codec == "flac" && qualityDetails.tracks[0].bitDepth == 24 && qualityDetails.tracks[0].sampleRate == 96000, "Audio quality metadata preserved")
         check(qualityDetails.tracks[0].summary(index: 0)["durationSeconds"] == nil, "Unknown duration stays unknown")
+        let fear = StudioEdition(id: "12", originalTitle: "Fear Inoculum", artist: "TOOL", albumArtist: "", originalMetadata: [:])
+        var interlude = track("23", disc: 1, number: 0, parent: fear.id)
+        interlude["title"] = "Litanie contre la Peur"
+        interlude.removeValue(forKey: "index")
+        let digitalEdition = try data([interlude, track("22", disc: 1, number: 2, parent: fear.id),
+                                       track("21", disc: 1, number: 1, parent: fear.id)])
+        let digitalDetails = try PlexParser.studioDetails(digitalEdition, edition: fear, sectionID: "7", serverURL: base, token: "fixture")
+        check(digitalDetails.tracks.map(\.id) == ["21", "22", "23"], "Inspection shows tracks with missing positions after numbered tracks")
+        check(digitalDetails.tracks.last?.title == "Litanie contre la Peur" && digitalDetails.playbackIssue != nil,
+              "Viewing a digital edition remains available when playback metadata is incomplete")
+        let unsupportedEdition = try data([track("21", disc: 1, number: 1, parent: fear.id, path: "/library/parts/32/1/audio.unknown")])
+        let unsupportedDetails = try PlexParser.studioDetails(unsupportedEdition, edition: fear, sectionID: "7", serverURL: base, token: "fixture")
+        check(unsupportedDetails.tracks.first?.id == "21" && unsupportedDetails.playbackIssue != nil, "Unsupported audio remains visible during inspection")
+        for details in [digitalDetails, unsupportedDetails] {
+            do { _ = try details.playback(); preconditionFailure("Invalid studio playback accepted") }
+            catch { checks += 1 }
+        }
         let selectedIndex = try details.validatedStartIndex(1, trackID: "11")
         check(selectedIndex == 1, "Selected original track starts at requested queue position")
         for (index, id) in [(1, "10"), (-1, "10"), (2, "11")] {
@@ -101,8 +118,9 @@ struct StudioChecks {
         check(shuffled.allSatisfy { item in originals.contains { $0.url == item.url && $0.title == item.title && $0.duration == item.duration } }, "Shuffle keeps title and duration paired with audio")
         check(originals.map(\.number) == Array(1...12) && originals[0].title == "Track 0", "Original queue untouched")
         check(StudioDiscography.shuffledQueue([], using: &rng).isEmpty && StudioDiscography.shuffledQueue([originals[0]], using: &rng).count == 1, "Empty and single-track shuffle")
-        let shuffledResult = details.shuffledPlayback()
-        check(shuffledResult.tracks.map(\.title).sorted() == details.playback.tracks.map(\.title).sorted(), "Plex shuffle retains every track")
+        let shuffledResult = try details.shuffledPlayback()
+        let originalPlayback = try details.playback()
+        check(shuffledResult.tracks.map(\.title).sorted() == originalPlayback.tracks.map(\.title).sorted(), "Plex shuffle retains every track")
         check(details.tracks.map(\.id) == ["10", "11"], "Plex shuffle leaves original discography metadata intact")
         print("Studio: \(checks) checks passed")
     }

@@ -44,6 +44,10 @@ try {
     & $media
     if ($LASTEXITCODE -ne 0) { throw ('MediaChecks failed: ' + $LASTEXITCODE) }
 
+    $history = Build-Check 'ListeningHistoryChecks' @((Join-Path $projectDir 'tests/ListeningHistoryChecks.cs'), (Join-Path $projectDir 'ListeningHistory.cs'))
+    & $history
+    if ($LASTEXITCODE -ne 0) { throw ('ListeningHistoryChecks failed: ' + $LASTEXITCODE) }
+
     $env:TOOL_DRIVE_DATA_DIR = Join-Path $testDir 'native-profile'
     $smoke = Build-Check 'WebViewSmokeChecks' @((Join-Path $projectDir 'tests/WebViewSmokeChecks.cs'))
     foreach ($phase in @('first','reopen')) {
