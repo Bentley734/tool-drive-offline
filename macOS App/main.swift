@@ -207,6 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             selectionStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.selection") ?? "theme"])))[0],
             tableStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.table") ?? "theme"])))[0],
             panelStyle: (\(javascriptJSON([CatalogPanelColor.selection])))[0],
+            borderStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.border") ?? "theme"])))[0],
             nativeClearFields: \(supportsNativeGlassToolbar),
             fieldReduceTransparency: \(NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency),
             fieldIncreaseContrast: \(NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast),
@@ -1296,7 +1297,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           window.toolMac.setAppIcon=iconBridge;
           $('archive-tab').click();
           const fieldBridge=window.toolMac.fieldAppearance; window.toolMac.fieldAppearance=()=>{};
-          const {searchStyle:oldSearch,selectionStyle:oldSelection,tableStyle:oldTable,panelStyle:oldPanel}=document.documentElement.dataset;
+          const appearance = document.documentElement.dataset;
+          const {searchStyle:oldSearch,selectionStyle:oldSelection,tableStyle:oldTable,panelStyle:oldPanel,borderStyle:oldBorder,
+            glassReduceTransparency:oldTransparency,glassIncreaseContrast:oldContrast}=appearance;
           window.setFieldAppearance('search','ocean'); window.setFieldAppearance('selection','rose');
           assert(document.documentElement.dataset.searchStyle==='ocean' && document.documentElement.dataset.selectionStyle==='rose', 'Independent field colors');
           assert([...$('selection-appearance').options].some(o=>o.value==='clear-glass'), 'Apple clear field choice');
@@ -1309,8 +1312,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             getComputedStyle($('archive-tab').parentElement).backgroundColor!==tabBackground &&
             document.documentElement.dataset.tableStyle==='clear-glass' &&
             document.documentElement.dataset.searchStyle==='ocean', 'Panel color changes tabs independently of table and search colors');
+          $('settings-tab').click();
+          const colorTile = (kind,value) => $('settings-panel').querySelector('input[name="setting-'+kind+'-appearance"][value="'+value+'"]');
+          const panelClear = colorTile('panel','clear-glass');
+          const borderClear = colorTile('border','clear-glass');
+          assert(panelClear && borderClear, 'Mac offers both Clear Liquid Glass tiles');
+          panelClear.click();
+          assert(panelClear.checked && appearance.panelStyle==='clear-glass' && appearance.tableStyle==='clear-glass' &&
+            appearance.searchStyle==='ocean' && appearance.selectionStyle==='rose', 'Clear panels are independent of fields and table');
+          const optionCard = $('settings-panel').querySelector('.settings-choices--photo input:not(:checked)').nextElementSibling;
+          window.setFieldAppearance('border','violet');
+          assert(getComputedStyle(optionCard).borderTopColor==='rgb(210, 182, 255)', 'Option border color reaches artwork tiles');
+          borderClear.click();
+          assert(borderClear.checked && appearance.borderStyle==='clear-glass' && appearance.panelStyle==='clear-glass',
+            'Clear option borders are independently selected');
+          const tabs = $('archive-tab').parentElement;
+          appearance.glassReduceTransparency = 'false';
+          appearance.glassIncreaseContrast = 'false';
+          const accessibilityMedia = ['(prefers-reduced-transparency: reduce)','(prefers-contrast: more)','(forced-colors: active)'];
+          if (!accessibilityMedia.some(query => matchMedia(query).matches)) {
+            assert(getComputedStyle(tabs).backdropFilter.includes('blur(') &&
+              getComputedStyle(optionCard).borderLeftColor.startsWith('rgba(255, 255, 255,'), 'Clear panels blur and option borders have a neutral edge');
+          }
+          appearance.glassReduceTransparency = 'true';
+          assert(getComputedStyle(tabs).backdropFilter==='none' && getComputedStyle(tabs).backgroundColor==='rgb(26, 26, 26)' &&
+            getComputedStyle(optionCard).borderLeftColor==='rgb(165, 165, 165)', 'Clear panels and borders use accessible solid colors');
+          if (oldTransparency===undefined) delete appearance.glassReduceTransparency;
+          else appearance.glassReduceTransparency=oldTransparency;
+          if (oldContrast===undefined) delete appearance.glassIncreaseContrast;
+          else appearance.glassIncreaseContrast=oldContrast;
+          window.setFieldAppearance('border',oldBorder);
           window.setFieldAppearance('panel',oldPanel);
           window.setFieldAppearance('search',oldSearch);window.setFieldAppearance('selection',oldSelection);window.setFieldAppearance('table',oldTable);window.toolMac.fieldAppearance=fieldBridge;
+          $('archive-tab').click();
           const logoBridge=window.toolMac.setLogo; const logoChanges=[];
           window.toolMac.setLogo=(position,id)=>logoChanges.push({position,id});
           const originalTheme=$('theme-choice').value;

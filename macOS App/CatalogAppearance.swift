@@ -9,11 +9,17 @@ enum CatalogPanelColor {
     ]
 
     static var selection: String {
-        guard let value = UserDefaults.standard.string(forKey: preferenceKey), swatches[value] != nil else { return "theme" }
+        guard let value = UserDefaults.standard.string(forKey: preferenceKey), supports(value) else { return "theme" }
         return value
     }
 
+    static func supports(_ value: String) -> Bool {
+        value == "theme" || value == "clear-glass" || swatches[value] != nil
+    }
+
     static var titlebarTint: NSColor? {
+        let selection = self.selection
+        if selection == "clear-glass" { return .windowBackgroundColor }
         guard let rgb = swatches[selection] else { return nil }
         return NSColor(srgbRed: CGFloat((rgb >> 16) & 255) / 255,
                        green: CGFloat((rgb >> 8) & 255) / 255,
@@ -43,7 +49,7 @@ extension AppDelegate {
     }
 
     func setCatalogPanelColor(_ value: String) {
-        guard value == "theme" || CatalogPanelColor.swatches[value] != nil else { return }
+        guard CatalogPanelColor.supports(value) else { return }
         UserDefaults.standard.set(value, forKey: CatalogPanelColor.preferenceKey)
         if #available(macOS 26.0, *) {
             window?.setCatalogGlassTitlebar(exclusiveGlassActive, tint: CatalogPanelColor.titlebarTint)

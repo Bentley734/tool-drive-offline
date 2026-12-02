@@ -132,8 +132,8 @@ extension AppDelegate {
             return
         }
         if payload["action"] as? String == "style", let kind = payload["kind"] as? String,
-           ["search", "selection", "table"].contains(kind), let value = payload["value"] as? String,
-           ["theme","slate","ocean","forest","violet","amber","rose","clear-glass"].contains(value) {
+           ["search", "selection", "table", "border"].contains(kind), let value = payload["value"] as? String,
+           CatalogPanelColor.supports(value) {
             UserDefaults.standard.set(value, forKey: "iTool.fields." + kind)
             return
         }
