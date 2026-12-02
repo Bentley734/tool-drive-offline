@@ -1584,10 +1584,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           $('rating-glass-transparency').dispatchEvent(new Event('change',{bubbles:true}));
           assert(glassWrites.length===1 && glassWrites[0].kind==='rating' && glassWrites[0].value===75,
             'Released transparency slider saves its own value');
+          $('archive-tab').click();
           if (!accessibilityMedia.some(query => matchMedia(query).matches)) {
-            const clearRating = getComputedStyle(rating).backgroundColor;
-            assert(clearRating.startsWith('rgba(0, 0, 0,') && getComputedStyle(rating).backdropFilter.includes('blur('),
-              'The rating box has a neutral translucent fill');
+            const ratingStyle = getComputedStyle(rating);
+            const clearRating = ratingStyle.backgroundColor;
+            assert(clearRating.startsWith('rgba(0, 0, 0,') && ratingStyle.backdropFilter.includes('blur('),
+              'The rating box has a neutral translucent fill: '+clearRating+' / '+ratingStyle.backdropFilter);
             window.setFieldGlassTransparency('rating',0);
             assert(getComputedStyle(rating).backgroundColor!==clearRating, 'The rating slider changes the actual fill');
           }
