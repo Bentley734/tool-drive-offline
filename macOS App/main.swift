@@ -1752,24 +1752,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             document.documentElement.dataset.searchStyle==='ocean', 'Panel color changes tabs independently of table and search colors');
           $('settings-tab').click();
           const colorTile = (kind,value) => $('settings-panel').querySelector('input[name="setting-'+kind+'-appearance"][value="'+value+'"]');
-          const {selectedTabTextStyle:oldSelectedTabText,unselectedTabTextStyle:oldUnselectedTabText}=appearance;
-          const selectedTabFill=getComputedStyle($('settings-tab')).backgroundColor;
-          const selectedText=colorTile('selectedTabText','violet');
-          const unselectedText=colorTile('unselectedTabText','white');
-          selectedText.click(); unselectedText.click();
-          assert(selectedText.checked && unselectedText.checked &&
-            getComputedStyle($('settings-tab')).color==='rgb(210, 182, 255)' && getComputedStyle($('archive-tab')).color==='rgb(255, 255, 255)' &&
-            getComputedStyle($('settings-tab')).backgroundColor===selectedTabFill &&
-            getComputedStyle(selectedText.nextElementSibling.querySelector('.settings-preview')).color==='rgb(210, 182, 255)', 'Independent tab text colors preview without changing tab fill');
-          $('archive-tab').click();
-          assert(getComputedStyle($('archive-tab')).color==='rgb(210, 182, 255)' &&
-            getComputedStyle($('settings-tab')).color==='rgb(255, 255, 255)', 'Tab text color follows selection');
-          $('settings-tab').click();
-          colorTile('unselectedTabText','oled-black').click();
-          assert(getComputedStyle($('archive-tab')).color==='rgb(0, 0, 0)' &&
-            getComputedStyle($('archive-tab')).textShadow!=='none', 'Black tab text has a legible edge');
-          window.setFieldAppearance('selectedTabText',oldSelectedTabText);
-          window.setFieldAppearance('unselectedTabText',oldUnselectedTabText);
           const panelClear = colorTile('panel','clear-glass');
           const borderClear = colorTile('border','clear-glass');
           const optionClear = colorTile('option','clear-glass');
@@ -1785,9 +1767,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             appearance.searchStyle==='ocean' && appearance.selectionStyle==='rose', 'Clear panels are independent of fields and table');
           const rating = $('minimum-rating');
           colorTile('rating','forest').click();
+          $('archive-tab').click();
           assert(appearance.ratingStyle==='forest' && appearance.panelStyle==='clear-glass' &&
             getComputedStyle(rating).backgroundColor==='rgb(24, 67, 51)' && rating.type==='number' &&
             rating.min==='0' && rating.max==='10' && rating.step==='0.5', 'The minimum rating box has its own color and remains numeric');
+          $('settings-tab').click();
           assert($('rating-glass-transparency').closest('[hidden]'), 'The rating slider is shown only with Clear Liquid Glass');
           const optionCard = $('settings-panel').querySelector('.settings-choices--photo input:not(:checked)').nextElementSibling;
           window.setFieldAppearance('border','violet');
@@ -1848,7 +1832,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           window.setFieldAppearance('rating',oldRating);
           window.setFieldAppearance('border',oldBorder);
           window.setFieldAppearance('panel',oldPanel);
-          window.setFieldAppearance('search',oldSearch);window.setFieldAppearance('selection',oldSelection);window.setFieldAppearance('table',oldTable);window.toolMac.fieldAppearance=fieldBridge;
+          window.setFieldAppearance('search',oldSearch);window.setFieldAppearance('selection',oldSelection);window.setFieldAppearance('table',oldTable);
+          $('settings-tab').click();
+          const {selectedTabTextStyle:oldSelectedTabText,unselectedTabTextStyle:oldUnselectedTabText}=appearance;
+          const selectedTabFill=getComputedStyle($('settings-tab')).backgroundColor;
+          const selectedText=colorTile('selectedTabText','violet');
+          const unselectedText=colorTile('unselectedTabText','white');
+          selectedText.click(); unselectedText.click();
+          assert(selectedText.checked && unselectedText.checked &&
+            getComputedStyle($('settings-tab')).color==='rgb(210, 182, 255)' && getComputedStyle($('archive-tab')).color==='rgb(255, 255, 255)' &&
+            getComputedStyle($('settings-tab')).backgroundColor===selectedTabFill &&
+            getComputedStyle(selectedText.nextElementSibling.querySelector('.settings-preview')).color==='rgb(210, 182, 255)', 'Independent tab text colors preview without changing tab fill');
+          $('archive-tab').click();
+          assert(getComputedStyle($('archive-tab')).color==='rgb(210, 182, 255)' &&
+            getComputedStyle($('settings-tab')).color==='rgb(255, 255, 255)', 'Tab text color follows selection');
+          $('settings-tab').click();
+          colorTile('unselectedTabText','oled-black').click();
+          assert(getComputedStyle($('archive-tab')).color==='rgb(0, 0, 0)' &&
+            getComputedStyle($('archive-tab')).textShadow!=='none', 'Black tab text has a legible edge');
+          window.setFieldAppearance('selectedTabText',oldSelectedTabText);
+          window.setFieldAppearance('unselectedTabText',oldUnselectedTabText);
+          window.toolMac.fieldAppearance=fieldBridge;
           $('archive-tab').click();
           const logoBridge=window.toolMac.setLogo; const logoChanges=[];
           window.toolMac.setLogo=(position,id)=>logoChanges.push({position,id});
