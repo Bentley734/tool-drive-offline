@@ -214,6 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             fieldReduceTransparency: \(NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency),
             fieldIncreaseContrast: \(NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast),
             fieldAppearance: value => window.webkit.messageHandlers.fieldAppearance.postMessage(JSON.stringify(value)),
+            previewGlassThemeTransparency: value => window.webkit.messageHandlers.fieldAppearance.postMessage(JSON.stringify({action:'previewThemeTransparency',value})),
             logo: (\(javascriptJSON([logo])))[0],
             headerLogo: (\(javascriptJSON([headerLogo])))[0],
             heroLogo: (\(javascriptJSON([heroLogo])))[0],
@@ -1158,10 +1159,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             return
         }
         var nativeFieldsOK = true
+        var nativeThemeGlassOK = true
         let nativeSettingsOK = NSApp.mainMenu?.items.first?.submenu?.items.contains {
             $0.action == #selector(openSettings) && $0.keyEquivalent == "," && $0.keyEquivalentModifierMask.contains(.command)
         } == true
         if #available(macOS 26.0, *) {
+            let toolbar = LiquidGlassToolbar { _ in }
+            let backing = { toolbar.subviews.compactMap { $0 as? NSGlassEffectView }.first?.contentView?.layer?.backgroundColor?.alpha ?? -1 }
+            toolbar.update(theme: "liquid-glass", plexConnected: false)
+            let defaultBacking = backing()
+            toolbar.setThemeTransparency(0)
+            let opaqueBacking = backing()
+            toolbar.setThemeTransparency(100)
+            let clearBacking = backing()
+            let workspace = NSWorkspace.shared
+            if workspace.accessibilityDisplayShouldReduceTransparency || workspace.accessibilityDisplayShouldIncreaseContrast {
+                nativeThemeGlassOK = defaultBacking == 1 && opaqueBacking == 1 && clearBacking == 1
+            } else {
+                nativeThemeGlassOK = abs(defaultBacking - 0.4) < 0.01 && opaqueBacking == 1 && abs(clearBacking - 0.12) < 0.01
+            }
+            toolbar.update(theme: "front-row", plexConnected: false)
+            toolbar.setThemeTransparency(0)
+            nativeThemeGlassOK = nativeThemeGlassOK && abs(backing() - 0.28) < 0.01
             let sample = ClearGlassFields(frame: NSRect(x: 0, y: 0, width: 600, height: 160))
             var received = [String]()
             sample.change = { received.append($0 + ":" + $1) }
@@ -1307,6 +1326,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           window.syncIToolAppIcon(selectedIcon);
           assert(iconTile(selectedIcon).checked, 'Settings reconciles the Dock icon with native state');
           window.toolMac.setAppIcon=iconBridge;
+          (() => {
+            const root = document.documentElement;
+            const startupTheme = root.dataset.theme;
+            const startupEnabled = $('liquid-glass-choice').checked;
+            const startupPanel = root.dataset.panelStyle;
+            const startupLevel = window.fieldGlassTransparency('theme');
+            const amount = $('theme-glass-transparency');
+            const footer = document.querySelector('.footer');
+            const chrome = window.toolMac.previewGlassThemeTransparency;
+            const fields = window.toolMac.fieldAppearance;
+            const preview = [], changes = [];
+            window.toolMac.previewGlassThemeTransparency = level => preview.push(level);
+            window.toolMac.fieldAppearance = event => changes.push(event);
+            window.setFieldAppearance('panel','theme');
+            const panelAmount = window.fieldGlassTransparency('panel');
+            window.macLiquidGlassEnabled(true,'liquid-glass');
+            assert(amount?.type==='range' && !amount.closest('[hidden]'), 'Liquid Glass theme shows a separate transparency slider');
+            const move = value => {
+              amount.value = String(value);
+              amount.dispatchEvent(new Event('input',{bubbles:true}));
+              return getComputedStyle(footer).backgroundColor;
+            };
+            const oldTransparency = root.dataset.glassReduceTransparency;
+            const opaqueFill = move(0);
+            const clearFill = move(100);
+            assert(preview[preview.length-1]===100 && changes.every(event=>event.action!=='transparency') &&
+              window.fieldGlassTransparency('panel')===panelAmount, 'Theme slider previews separately from the panel setting');
+            const accessible = root.dataset.glassReduceTransparency==='true' || root.dataset.glassIncreaseContrast==='true' ||
+              ['(prefers-reduced-transparency: reduce)','(prefers-contrast: more)','(forced-colors: active)'].some(query=>matchMedia(query).matches);
+            assert(accessible ? opaqueFill===clearFill : opaqueFill!==clearFill, 'Theme surface fill follows transparency and accessibility');
+            root.dataset.glassReduceTransparency = 'true';
+            assert(move(0)===move(100), 'Reduce Transparency keeps theme surfaces solid');
+            if(oldTransparency===undefined)delete root.dataset.glassReduceTransparency;
+            else root.dataset.glassReduceTransparency=oldTransparency;
+            amount.dispatchEvent(new Event('change',{bubbles:true}));
+            assert(changes.some(event=>event.action==='transparency' && event.kind==='theme' && event.value===100), 'Theme slider saves its own preference');
+            window.macLiquidGlassEnabled(true,'front-row');
+            assert(amount.closest('[hidden]'), 'Standard themes hide the theme transparency slider');
+            const standardFill = getComputedStyle(footer).backgroundColor;
+            window.setFieldGlassTransparency('theme',0);
+            assert(getComputedStyle(footer).backgroundColor===standardFill, 'Theme slider leaves standard themes alone');
+            window.macLiquidGlassEnabled(false,'front-row');
+            assert(amount.closest('[hidden]'), 'Disabling Liquid Glass hides its slider');
+            window.setFieldGlassTransparency('theme',startupLevel);
+            window.setFieldAppearance('panel',startupPanel);
+            window.macLiquidGlassEnabled(startupEnabled,startupTheme);
+            window.toolMac.previewGlassThemeTransparency=chrome;
+            window.toolMac.fieldAppearance=fields;
+          })();
           $('archive-tab').click();
           const fieldBridge=window.toolMac.fieldAppearance;
           const glassWrites=[];
@@ -1500,8 +1568,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                     }
                     self.web.evaluateJavaScript("window.setFieldAppearance('search',window.__fieldTestRestore.style); window.toolMac.fieldAppearance=window.__fieldTestRestore.bridge;", completionHandler: nil)
                     let persisted = (try? Data(contentsOf: self.savedURL)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String] }
-                    let success = nativeSettingsOK && nativeFieldsOK && overlayOK && persisted?.isEmpty == false
-                    self.finish(success, !nativeSettingsOK ? "Native Settings menu shortcut missing" : !nativeFieldsOK ? "Native clear control fixture failed" : !overlayOK ? "Native clear search overlay missing" : persisted?.isEmpty != false ? "Saved show fixture was not persisted" : String(describing: result))
+                    let success = nativeSettingsOK && nativeThemeGlassOK && nativeFieldsOK && overlayOK && persisted?.isEmpty == false
+                    self.finish(success, !nativeSettingsOK ? "Native Settings menu shortcut missing" : !nativeThemeGlassOK ? "Native theme transparency fixture failed" : !nativeFieldsOK ? "Native clear control fixture failed" : !overlayOK ? "Native clear search overlay missing" : persisted?.isEmpty != false ? "Saved show fixture was not persisted" : String(describing: result))
                 }
             }
         }

@@ -118,12 +118,27 @@ function(phase) {
     expect(id('settings-panel').querySelectorAll('input[name="setting-theme-choice"]').length === 5, 'Five desktop themes');
     expect(!tile('table-appearance','clear-glass'), 'Table colors on Windows');
     expect(!tile('panel-appearance','clear-glass') && !tile('border-appearance','clear-glass') &&
-      !tile('option-appearance','clear-glass') && !id('settings-panel').querySelector('.settings-glass-transparency'),
-      'Desktop clear glass and its sliders remain Mac-only');
+      !tile('option-appearance','clear-glass'), 'Desktop clear glass colors remain Mac-only');
+    const themeAmount = id('theme-glass-transparency');
+    const transparencySliders = id('settings-panel').querySelectorAll('.settings-glass-transparency input');
+    expect(themeAmount?.type === 'range' && transparencySliders.length === 1 && transparencySliders[0] === themeAmount,
+      'Windows offers theme transparency separately from Clear Liquid Glass colors');
     expect(tile('app-icon-choice','2006')?.labels[0]?.querySelector('img')?.getAttribute('src') === 'icons/2006.ico', 'App icon artwork preview');
     const appIcons = id('settings-panel').querySelectorAll('input[name="setting-app-icon-choice"]');
     expect(appIcons.length === window.IToolLogoChoices.length && [...appIcons].every(radio => radio.labels[0]?.querySelector('img')), 'App icon artwork for every logo');
     if (phase === 'first') {
+      expect(!themeAmount.closest('[hidden]') && themeAmount.value === '50', 'Theme transparency defaults to 50 percent');
+      const footer = document.querySelector('.footer');
+      const defaultThemeFill = getComputedStyle(footer).backgroundColor;
+      themeAmount.value = '80';
+      themeAmount.dispatchEvent(new Event('input',{bubbles:true}));
+      expect(window.fieldGlassTransparency('theme') === 80 && root.style.getPropertyValue('--theme-glass-transparency') === '0.8',
+        'Theme transparency previews live on Windows');
+      const accessible = root.dataset.glassReduceTransparency === 'true' || root.dataset.glassIncreaseContrast === 'true' ||
+        ['(prefers-reduced-transparency: reduce)','(prefers-contrast: more)','(forced-colors: active)'].some(query=>matchMedia(query).matches);
+      expect(accessible ? getComputedStyle(footer).backgroundColor === defaultThemeFill :
+        getComputedStyle(footer).backgroundColor !== defaultThemeFill, 'Theme preview respects accessibility');
+      themeAmount.dispatchEvent(new Event('change',{bubbles:true}));
       expect(root.dataset.tableStyle === 'theme', 'Default table background');
       select('table-appearance','ocean');
       expect(root.dataset.tableStyle === 'ocean', 'Custom table background');
@@ -142,9 +157,11 @@ function(phase) {
         getComputedStyle(optionCard).backgroundColor === 'rgb(24, 67, 51)' &&
         getComputedStyle(optionCard).borderTopColor === violetBorder, 'Option background preserves the chosen border and panel');
       select('theme-choice','front-row');
+      expect(themeAmount.closest('[hidden]'), 'Theme transparency hides on a standard theme');
       select('glass-wallpaper-picker','emerald-lasers');
       expect(root.dataset.theme === 'front-row' && !root.dataset.glassWallpaper, 'Wallpaper can be saved from another theme');
       select('theme-choice','liquid-glass');
+      expect(!themeAmount.closest('[hidden]') && themeAmount.value === '80', 'Liquid Glass remembers its transparency after switching themes');
       expect(root.dataset.glassWallpaper === 'emerald-lasers', 'Use the preselected wallpaper in Liquid Glass');
       select('glass-wallpaper-picker','shuffle');
       expect(root.dataset.glassWallpaper !== 'emerald-lasers' && window.toolMac.wallpaperChoice === 'shuffle', 'Shuffle chooses a different photo');
@@ -164,6 +181,8 @@ function(phase) {
       expect(tile('windows-zoom','100%').checked, 'Zoom shortcut refreshes tile');
       select('windows-zoom','115%');
     } else {
+      expect(themeAmount.closest('[hidden]') && themeAmount.value === '80' && window.fieldGlassTransparency('theme') === 80,
+        'Theme transparency is restored on relaunch and hidden on the standard theme');
       expect(tile('table-appearance','ocean').checked && root.dataset.tableStyle === 'ocean', 'Restored table background');
       expect(tile('panel-appearance','violet').checked && root.dataset.panelStyle === 'violet', 'Restored panel color');
       expect(tile('border-appearance','violet').checked && root.dataset.borderStyle === 'violet', 'Restored option border color');

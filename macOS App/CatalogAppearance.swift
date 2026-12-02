@@ -101,6 +101,7 @@ extension AppDelegate {
         let toolbar = LiquidGlassToolbar { [weak self] action in
             self?.handleGlassAction(action)
         }
+        toolbar.setThemeTransparency(CatalogGlassTransparency.saved["theme"] ?? 50)
         toolbar.translatesAutoresizingMaskIntoConstraints = false
         toolbar.isHidden = true
         content.addSubview(toolbar, positioned: .above, relativeTo: web)
@@ -147,10 +148,15 @@ extension AppDelegate {
 
     private func syncGlassAccessibility() {
         let workspace = NSWorkspace.shared
+        if #available(macOS 26.0, *) { (glassView as? LiquidGlassToolbar)?.refreshThemeTransparency() }
         web?.evaluateJavaScript("""
             document.documentElement.dataset.glassReduceTransparency = '\(workspace.accessibilityDisplayShouldReduceTransparency)';
             document.documentElement.dataset.glassIncreaseContrast = '\(workspace.accessibilityDisplayShouldIncreaseContrast)';
             """, completionHandler: nil)
+    }
+
+    func previewCatalogGlassThemeTransparency(_ value: Int) {
+        if #available(macOS 26.0, *) { (glassView as? LiquidGlassToolbar)?.setThemeTransparency(value) }
     }
 
     func syncLiquidGlassPage() {
