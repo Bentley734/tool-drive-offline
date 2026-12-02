@@ -52,9 +52,18 @@ const selection={...search,tagName:'SELECT',value:'oldest',dataset:{},options:[{
  getBoundingClientRect:()=>rect(10,72,130,35),classList:{contains:name=>selectClasses.has(name),toggle:(name,active)=>active?selectClasses.add(name):selectClasses.delete(name)}};
 let modal;
 native.document.querySelectorAll=selector=>selector.startsWith('input')?[search,selection]:selector==='dialog[open]'&&modal?[modal]:[];
-native.window.setFieldAppearance('search','clear-glass');native.frames.shift()();
+native.window.setFieldAppearance('search','clear-glass');
+assert.equal(native.messages.at(-1).action,'style','The normal layout waits for an animation frame');
+native.window.refreshFieldAppearance(true);
 assert.ok(classes.has('native-clear-field'));assert.equal(attrs['aria-hidden'],'true');
 assert.equal(native.messages.at(-1).fields[0].value,'Sober');
+const lastLayout=native.messages.at(-1);
+native.window.refreshFieldAppearance(true);
+assert.notEqual(native.messages.at(-1),lastLayout,'An explicit refresh resends the layout without an animation frame');
+assert.deepEqual(native.messages.at(-1),lastLayout);
+const layoutCount=native.messages.length;
+native.frames.shift()();
+assert.equal(native.messages.length,layoutCount,'The pending animation frame does not resend the same layout');
 native.window.applyNativeFieldValue(search.dataset.nativeField,'Lateralus');assert.equal(search.value,'Lateralus');assert.ok(search.changed);
 player.frame=rect(0,55,1200,845);native.resizes[0]();native.frames.shift()();
 assert.ok(!classes.has('native-clear-field')&&!selectClasses.has('native-clear-field'),'Partially covered archive fields use WebKit underneath Now Playing');
@@ -85,3 +94,4 @@ for(const rgb of ['25313d','123e59','184333','413259','503a17','522c3d']){
 }
 console.log('PASS appearance: saved values, independent field and table colors, validation, Apple-only clear option and palette contrast');
 console.log('PASS native field visibility: player and sticky header overlap, dialog/overlay ownership, and animated drawer geometry');
+console.log('PASS explicit native layout refresh without animation frames');
