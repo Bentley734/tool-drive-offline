@@ -289,6 +289,7 @@
 :is(.settings-choices--color, .settings-choices--border) [data-value="rose"] { --sample-fill: var(--settings-fill-rose); --sample-edge: var(--settings-edge-rose); }
 .settings-group[data-setting="search-appearance"] { --sample-opacity: calc(1 - .76 * var(--search-glass-transparency, 1)); }
 .settings-group[data-setting="selection-appearance"] { --sample-opacity: calc(1 - .76 * var(--selection-glass-transparency, 1)); }
+.settings-group[data-setting="rating-appearance"] { --sample-opacity: var(--rating-glass-opacity, .24); }
 .settings-group[data-setting="table-appearance"] { --sample-opacity: var(--table-glass-opacity, .58); }
 .settings-group[data-setting="panel-appearance"] { --sample-opacity: var(--panel-glass-opacity, .26); }
 .settings-group[data-setting="option-appearance"] { --sample-opacity: var(--option-glass-opacity, .24); }

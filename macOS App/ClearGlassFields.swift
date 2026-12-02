@@ -3,7 +3,7 @@ import CoreFoundation
 import WebKit
 
 enum CatalogGlassTransparency {
-    static let kinds = ["search", "selection", "table", "panel", "border", "option", "theme"]
+    static let kinds = ["search", "selection", "rating", "table", "panel", "border", "option", "theme"]
 
     static func percent(_ raw: Any?) -> Int? {
         guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
@@ -22,6 +22,33 @@ enum CatalogGlassTransparency {
 
 @available(macOS 26.0, *)
 final class ClearGlassFields: NSView, NSSearchFieldDelegate {
+    private final class SearchField: NSSearchField {
+        private weak var insetEditor: NSTextView?
+        private var originalInset: CGFloat = 0
+
+        override func becomeFirstResponder() -> Bool {
+            guard super.becomeFirstResponder() else { return false }
+            if let editor = currentEditor() as? NSTextView, let searchCell = cell as? NSSearchFieldCell {
+                // An unbordered search field can get a full-width editor that starts under its glyph.
+                let editorRect = convert(editor.bounds, from: editor)
+                let minimumTextX = searchCell.searchButtonRect(forBounds: bounds).maxX + 8
+                let inset = min(minimumTextX - editorRect.minX, max(0, (editorRect.width - 24) / 2))
+                if editor.textContainerInset.width < inset {
+                    insetEditor = editor
+                    originalInset = editor.textContainerInset.width
+                    editor.textContainerInset.width = inset
+                }
+            }
+            return true
+        }
+
+        override func textDidEndEditing(_ notification: Notification) {
+            if let editor = insetEditor { editor.textContainerInset.width = originalInset }
+            insetEditor = nil
+            super.textDidEndEditing(notification)
+        }
+    }
+
     private final class SearchContent: NSView {
         let field: NSSearchField
 
@@ -76,7 +103,7 @@ final class ClearGlassFields: NSView, NSSearchFieldDelegate {
                     box.setValue(true, forKey: "effectIsInteractive")
                 }
                 if kind == "search" {
-                    let field = NSSearchField()
+                    let field = SearchField()
                     field.isBordered = false; field.drawsBackground = false; field.focusRingType = .exterior
                     field.delegate = self; field.sendsSearchStringImmediately = true
                     field.target = self; field.action = #selector(searchValue(_:))
@@ -169,7 +196,7 @@ extension AppDelegate {
             return
         }
         if payload["action"] as? String == "style", let kind = payload["kind"] as? String,
-           ["search", "selection", "table", "border", "option"].contains(kind), let value = payload["value"] as? String,
+           ["search", "selection", "rating", "table", "border", "option"].contains(kind), let value = payload["value"] as? String,
            CatalogPanelColor.supports(value) {
             UserDefaults.standard.set(value, forKey: "iTool.fields." + kind)
             return

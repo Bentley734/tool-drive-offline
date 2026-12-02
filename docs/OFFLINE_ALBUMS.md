@@ -22,7 +22,7 @@ limited to 250 tracks, 2 GiB per track and 20 GiB total. Unsupported or incomple
 fails the whole save; no partial album becomes playable. Saving an existing copy does
 not overwrite it. Redownloadable copies are excluded from device backup.
 
-Playback verifies every saved file before starting. Missing or changed files show as
+**Play offline** verifies every saved file and starts playback in album order. Missing or changed files show as
 unavailable. **Remove saved copy** asks for confirmation and removes only that local
 album; playback stops if it uses those files. Plex originals, live recordings,
 bookmarks, credentials, icons and other user data remain intact. Unknown future store
@@ -30,12 +30,6 @@ versions are preserved. Tokens and remote audio URLs are never stored in manifes
 
 Native fixture transfers, local playback and removal are tested. Authenticated transfers
 against a real Plex server and physical-device upgrades still need integration testing.
-
-
-**Shuffle offline tracks** starts the saved edition in random track order after the
-same whole-album verification as Play offline. Each track appears once; saved files,
-manifest track order and original metadata remain unchanged. Use Play offline to
-start again in the original album sequence.
 
 
 ## Studio storage budget

@@ -246,3 +246,6 @@ body[data-tracklist-side="right"]:not(.mac-tracklist-closing) #mac-visualizer { 
 #mac-queue-editor{padding:8px 16px;font-size:12px}#mac-queue-editor-content{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0}#mac-queue-editor-content p{flex-basis:100%;margin:0}
 
 .queue-edit-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex-basis:100%}
+
+.search-wrap > input[type="search"] { appearance: none; }
+.search-wrap > svg { pointer-events: none; }

@@ -209,6 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             setWallpaper: id => window.webkit.messageHandlers.wallpaper.postMessage(id),
             searchStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.search") ?? "theme"])))[0],
             selectionStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.selection") ?? "theme"])))[0],
+            ratingStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.rating") ?? "theme"])))[0],
             tableStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.table") ?? "theme"])))[0],
             panelStyle: (\(javascriptJSON([CatalogPanelColor.selection])))[0],
             borderStyle: (\(javascriptJSON([UserDefaults.standard.string(forKey: "iTool.fields.border") ?? "theme"])))[0],
@@ -1275,6 +1276,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                 }
                 if let item = select.item(at: 0), let action = item.action { NSApp.sendAction(action, to: item.target, from: item) }
                 nativeFieldsOK = nativeFieldsOK && select.numberOfItems == 2 && received == ["field-1:Lateralus", "field-1:", "field-2:a"]
+                let focusWindow = NSWindow(contentRect: sample.bounds, styleMask: [.titled], backing: .buffered, defer: true)
+                focusWindow.contentView = sample
+                for value in ["", "Lateralus"] {
+                    search.stringValue = value
+                    if focusWindow.makeFirstResponder(search), let editor = search.currentEditor() as? NSTextView,
+                       let cell = search.cell as? NSSearchFieldCell {
+                        let textStart = search.convert(editor.textContainerOrigin, from: editor).x
+                        let glyphEnd = cell.searchButtonRect(forBounds: search.bounds).maxX
+                        nativeFieldsOK = nativeFieldsOK && textStart >= glyphEnd + 7.5
+                    } else { nativeFieldsOK = false }
+                    focusWindow.makeFirstResponder(nil)
+                }
             } else { nativeFieldsOK = false }
             sample.update([], scale: 1)
             nativeFieldsOK = nativeFieldsOK && sample.subviews.isEmpty
@@ -1486,8 +1499,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           window.toolMac.fieldAppearance=payload=>{if(payload.action==='transparency')glassWrites.push(payload);};
           const appearance = document.documentElement.dataset;
           const {searchStyle:oldSearch,selectionStyle:oldSelection,tableStyle:oldTable,panelStyle:oldPanel,borderStyle:oldBorder,
-            optionStyle:oldOption,glassReduceTransparency:oldTransparency,glassIncreaseContrast:oldContrast}=appearance;
+            optionStyle:oldOption,ratingStyle:oldRating,glassReduceTransparency:oldTransparency,glassIncreaseContrast:oldContrast}=appearance;
+          const checkSearchSpacing = () => {
+            const search = $('search');
+            const bounds = search.getBoundingClientRect();
+            const glyph = search.parentElement.querySelector('svg').getBoundingClientRect();
+            const inset = parseFloat(getComputedStyle(search).paddingInlineStart);
+            assert(glyph.width > 0 && bounds.left + inset >= glyph.right + 8, 'Catalog search text starts after its magnifying glass');
+          };
           window.setFieldAppearance('search','ocean'); window.setFieldAppearance('selection','rose');
+          checkSearchSpacing();
+          window.setFieldAppearance('search','clear-glass');
+          appearance.glassReduceTransparency = 'true';
+          window.refreshFieldAppearance(true);
+          assert(!$('search').classList.contains('native-clear-field'), 'Reduced transparency uses the web search field');
+          checkSearchSpacing();
+          if (oldTransparency===undefined) delete appearance.glassReduceTransparency;
+          else appearance.glassReduceTransparency=oldTransparency;
+          window.setFieldAppearance('search','ocean');
           assert(document.documentElement.dataset.searchStyle==='ocean' && document.documentElement.dataset.selectionStyle==='rose', 'Independent field colors');
           assert([...$('selection-appearance').options].some(o=>o.value==='clear-glass'), 'Apple clear field choice');
           window.setFieldAppearance('table','clear-glass');
@@ -1504,8 +1533,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           const panelClear = colorTile('panel','clear-glass');
           const borderClear = colorTile('border','clear-glass');
           const optionClear = colorTile('option','clear-glass');
-          assert(panelClear && borderClear && optionClear, 'Mac offers clear panels, borders, and option backgrounds');
-          const glassKinds=['search','selection','table','panel','border','option'];
+          const ratingClear = colorTile('rating','clear-glass');
+          assert(panelClear && borderClear && optionClear && ratingClear, 'Mac offers clear panels, borders, option backgrounds, and minimum rating');
+          const glassKinds=['search','selection','table','panel','border','option','rating'];
           const oldGlass=Object.fromEntries(glassKinds.map(kind=>[kind,window.fieldGlassTransparency(kind)]));
           window.setFieldGlassTransparency('border',57);
           window.setFieldGlassTransparency('option',76);
@@ -1513,6 +1543,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           panelClear.click();
           assert(panelClear.checked && appearance.panelStyle==='clear-glass' && appearance.tableStyle==='clear-glass' &&
             appearance.searchStyle==='ocean' && appearance.selectionStyle==='rose', 'Clear panels are independent of fields and table');
+          const rating = $('minimum-rating');
+          colorTile('rating','forest').click();
+          assert(appearance.ratingStyle==='forest' && appearance.panelStyle==='clear-glass' &&
+            getComputedStyle(rating).backgroundColor==='rgb(24, 67, 51)' && rating.type==='number' &&
+            rating.min==='0' && rating.max==='10' && rating.step==='0.5', 'The minimum rating box has its own color and remains numeric');
+          assert($('rating-glass-transparency').closest('[hidden]'), 'The rating slider is shown only with Clear Liquid Glass');
           const optionCard = $('settings-panel').querySelector('.settings-choices--photo input:not(:checked)').nextElementSibling;
           window.setFieldAppearance('border','violet');
           assert(getComputedStyle(optionCard).borderTopColor==='rgb(210, 182, 255)', 'Option border color reaches artwork tiles');
@@ -1536,7 +1572,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             assert(getComputedStyle(optionCard).backgroundColor.startsWith('rgba(0, 0, 0,'), 'Clear options have a neutral translucent fill');
           }
           for(const kind of glassKinds) colorTile(kind,'clear-glass').click();
-          const variedLevels=[0,25,35,45,55,65];
+          const variedLevels=[0,25,35,45,55,65,75];
           for(const [index,kind] of glassKinds.entries()){
             const slider=$(kind+'-glass-transparency');
             assert(slider && slider.type==='range' && !slider.closest('[hidden]'), 'Visible transparency slider for '+kind);
@@ -1545,19 +1581,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           }
           assert(glassWrites.length===0 && glassKinds.every((kind,index)=>window.fieldGlassTransparency(kind)===variedLevels[index]),
             'Each transparency slider previews independently');
-          $('option-glass-transparency').dispatchEvent(new Event('change',{bubbles:true}));
-          assert(glassWrites.length===1 && glassWrites[0].kind==='option' && glassWrites[0].value===65,
+          $('rating-glass-transparency').dispatchEvent(new Event('change',{bubbles:true}));
+          assert(glassWrites.length===1 && glassWrites[0].kind==='rating' && glassWrites[0].value===75,
             'Released transparency slider saves its own value');
+          $('archive-tab').click();
+          if (!accessibilityMedia.some(query => matchMedia(query).matches)) {
+            const ratingStyle = getComputedStyle(rating);
+            const clearRating = ratingStyle.backgroundColor;
+            assert(clearRating.startsWith('rgba(0, 0, 0,') && ratingStyle.backdropFilter.includes('blur('),
+              'The rating box has a neutral translucent fill: '+clearRating+' / '+ratingStyle.backdropFilter);
+            window.setFieldGlassTransparency('rating',0);
+            assert(getComputedStyle(rating).backgroundColor!==clearRating, 'The rating slider changes the actual fill');
+          }
           appearance.glassReduceTransparency = 'true';
           assert(getComputedStyle(tabs).backdropFilter==='none' && getComputedStyle(tabs).backgroundColor==='rgb(26, 26, 26)' &&
             getComputedStyle(optionCard).borderLeftColor==='rgb(165, 165, 165)', 'Clear panels and borders use accessible solid colors');
           assert(getComputedStyle(optionCard).backgroundColor.startsWith('rgb('), 'Clear options use a solid fill when reducing transparency');
+          assert(getComputedStyle(rating).backgroundColor==='rgb(38, 38, 38)' && getComputedStyle(rating).backdropFilter==='none',
+            'The rating box uses an accessible solid fill when reducing transparency');
           if (oldTransparency===undefined) delete appearance.glassReduceTransparency;
           else appearance.glassReduceTransparency=oldTransparency;
           if (oldContrast===undefined) delete appearance.glassIncreaseContrast;
           else appearance.glassIncreaseContrast=oldContrast;
           for(const kind of glassKinds)window.setFieldGlassTransparency(kind,oldGlass[kind]);
           window.setFieldAppearance('option',oldOption);
+          window.setFieldAppearance('rating',oldRating);
           window.setFieldAppearance('border',oldBorder);
           window.setFieldAppearance('panel',oldPanel);
           window.setFieldAppearance('search',oldSearch);window.setFieldAppearance('selection',oldSelection);window.setFieldAppearance('table',oldTable);window.toolMac.fieldAppearance=fieldBridge;

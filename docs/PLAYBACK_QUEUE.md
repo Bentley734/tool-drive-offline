@@ -16,7 +16,7 @@ you tap Remove, the native player protects whichever entry is now current. A que
 command from an older queue or earlier edit is ignored rather than applied to another
 song. Empty clears and invalid positions have no effect.
 
-This applies to normal, shuffled, studio, live and saved queues on Mac/iPhone/iPad.
+This applies to studio, live and saved queues on Mac and iPhone/iPad.
 These controls do not establish gapless playback; decoder transitions and physical
 remote-control/accessibility behavior still need platform-specific validation.
 

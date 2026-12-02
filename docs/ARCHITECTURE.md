@@ -273,10 +273,10 @@ reconciliation. Its only new persisted value is the independent boolean preferen
 remain untouched. Artwork and album shuffle remain separate roadmap items.
 
 
-## Studio shuffle queues
+## Legacy Studio shuffle requests
 
-Studio shuffle is an explicit per-play request (`studioPlay` / `studioPlayOffline`
-with `shuffle: true`), not a saved setting. Native hosts fetch/validate the complete
+Studio Albums and saved album controls play in album order. The desktop hosts
+still accept legacy per-play studio requests with `shuffle: true`. They validate the complete
 edition or verify the complete saved album first. Apple creates a shuffled copy of
 native LiveTrack values and renumbers queue positions while keeping each URL/title/
 duration together. Plex result summaries follow that queue; original StudioTrackMetadata

@@ -1,4 +1,4 @@
-# iTool 3.0.14 roadmap
+# iTool 3.0.15 roadmap
 
 The checklist includes released and in-development work. Preserve existing
 icons, alternate icon choices, selected icon, identities, credentials and user files.
@@ -27,6 +27,8 @@ See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility r
   independent header and hero logo choices, wallpapers, and archive table colors.
 - [x] Vertically centered native Mac search text and correct field layering while
   scrolling behind Now Playing, the tracklist, and sticky headers.
+- [x] Independent minimum rating box color on desktop and space beside the
+  search icon for the placeholder and typed text.
 - [x] Dedicated Studio Albums tab for Mac and Windows with edition search, separate
   Plex library choices, and optional reporting of releases absent from a completed scan.
 
@@ -49,8 +51,8 @@ See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility r
   Framework 4.8 reference assemblies; native runtime checks remain pending.
 - [x] Mobile edition track lists with original disc/track positions, available audio
   quality, verified Play from here and optional releases absent from a completed scan.
-- [x] Explicit shuffle-tracks playback for studio editions on Mac, Windows and
-  iPhone/iPad, plus saved studio albums on Mac/iPhone/iPad.
+- [x] Original-order studio playback on Mac, Windows and iPhone/iPad, plus
+  playback of saved studio albums on Mac and iPhone/iPad.
 - [x] Mac and iPhone/iPad local canonical cover choices, shared across editions and saved
   albums within the same studio server/library, with provenance and explicit removal.
 - [x] Display bounded Plex album artwork on Studio Albums cards on Mac and Windows.

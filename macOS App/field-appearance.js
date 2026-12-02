@@ -9,6 +9,7 @@
   const group=document.getElementById('settings-source-controls');
   const controls=[
     ['search','Search fields',100], ['selection','Drop-down boxes',100],
+    ['rating','Minimum rating box',76],
     ['table','Table background',42], ['panel','Panel color',74],
     ['border','Option border color',57], ['option','Option background color',76]
   ];

@@ -64,15 +64,6 @@ edition names. A failed refresh retains the previous completed scan; changing th
 server/library or disconnecting clears the scan and in-memory details.
 
 
-### Shuffle studio tracks
-
-Expand a release and choose **Shuffle tracks** on an edition, or **Shuffle offline
-tracks** on a saved album. This replaces the current queue with every edition track
-once in random order. Standard Play uses the original sequence. Shuffle does not
-change Plex, saved files, disc/track metadata or preferred editions, and is not a
-persistent playback mode. Short albums can shuffle into their original order.
-
-
 Saved studio albums also show local storage usage and a remembered **Studio storage
 budget**. Choose No limit or a size from 1–100 GiB for future saves. Reducing it keeps
 existing albums and playback intact; copies are removed only when you explicitly
