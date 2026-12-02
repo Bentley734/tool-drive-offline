@@ -138,7 +138,8 @@ LOCAL DATA
   Library/Sources/       Complete downloaded/imported recordings and manifests
   Library/.staging/      Hidden temporary work; incomplete saves are discarded
   AppUpdates/            Staged app packages and install.log
-Plex credentials are stored in the macOS Keychain, not in this folder.
+Plex credentials are stored in the macOS Keychain. If a new build needs
+Keychain approval, use Unlock Plex in the Plex panel.
 Window size is remembered through the normal macOS window preferences.
 If saved shows cannot be written, the app displays a notice and keeps
 changes for the session. A damaged catalog cache falls back to the bundle.

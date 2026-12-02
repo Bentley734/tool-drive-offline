@@ -417,6 +417,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         let status = plexService.status
         let uiStatus: String
         if let statusOverride = statusOverride { uiStatus = statusOverride }
+        else if status.phase == "keychainLocked" { uiStatus = "locked" }
         else if status.phase == "authorizing" || status.phase == "loadingServers" { uiStatus = "connecting" }
         else if status.phase == "failed" { uiStatus = status.connected ? "connected" : "error" }
         else { uiStatus = status.connected ? "connected" : "disconnected" }
@@ -497,16 +498,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             }
         }
     }
-    func refreshPlexServers() {
+    func refreshPlexServers(allowingKeychainInteraction: Bool = false) {
         cancelPlexSearch()
         clearPlexLibraries()
-        plexService.refreshServers { [weak self] result in
+        plexService.refreshServers(allowingKeychainInteraction: allowingKeychainInteraction) { [weak self] result in
             guard let self = self else { return }
             switch result {
             case .success(let servers):
                 self.plexServers = servers
                 self.refreshPlexLibraries()
             case .failure(let error):
+                if self.plexService.status.phase == "keychainLocked" { self.publishPlexState(); return }
                 guard (error as? PlexServiceError)?.isCancellation != true else { return }
                 let state = self.plexService.status.connected ? "connected" : "error"
                 self.publishPlexState(statusOverride: state, messageOverride: error.localizedDescription)
@@ -726,7 +728,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         switch action {
         case "status":
             let status = plexService.status
-            if status.connected && status.phase != "loadingServers" && status.phase != "authorizing" {
+            if status.connected && !["keychainLocked", "loadingServers", "authorizing"].contains(status.phase) {
                 if plexServers.isEmpty { refreshPlexServers(); return }
                 if status.selectedServerID != nil && plexLibraries.isEmpty && !plexLoadingLibraries && plexLibraryMessage.isEmpty {
                     refreshPlexLibraries()
@@ -734,6 +736,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                 }
             }
             publishPlexState()
+        case "unlock":
+            guard plexService.status.phase == "keychainLocked" else { return }
+            refreshPlexServers(allowingKeychainInteraction: true)
         case "connect":
             studioController.handle(["action": "studioReset"])
             beginPlexConnection()
@@ -1422,6 +1427,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           window.macLibraryState({coverage:{status:'unavailable',issues:[]},items:libraryItems});
           assert(!$('coverage-results').querySelector('[data-open]'), 'Inaccessible Library suppresses stale saved copies');
           window.macLibraryState({coverage:{status:'unavailable',issues:[]},items:[]});
+          const plexBridge = window.toolMac.plex;
+          const capturedPlex = [];
+          window.toolMac.plex = request => capturedPlex.push(request.action);
+          const lockedPlex = {status:'locked',message:'Unlock Plex to use your saved account.'};
+          window.macPlexState(lockedPlex);
+          $('show-plex').click();
+          assert($('plex-dialog').open && capturedPlex.join(',') === 'status', 'Opening the Plex panel sends a status request only');
+          assert($('plex-status-title').textContent === 'Plex is locked' &&
+            $('connect-plex').textContent === 'Unlock Plex' && $('plex-browser').hidden && $('disconnect-plex').hidden,
+            'Saved Plex account is shown as locked');
+          $('connect-plex').click();
+          assert(capturedPlex.join(',') === 'status,unlock' && $('connect-plex').disabled, 'Unlock Plex expressly requests Keychain access');
+          window.macPlexState(lockedPlex);
+          assert(!$('connect-plex').disabled && $('connect-plex').textContent === 'Unlock Plex', 'Plex unlock can be retried');
+          $('close-plex').click();
+          window.toolMac.plex = plexBridge;
           const originalPlexScan = window.itoolScanPlexCoverage;
           const originalPlexCancel = window.itoolCancelPlexCoverage;
           const plexFixture = {status:'connected',serverId:'coverage-server',serverName:'Fixture Plex',

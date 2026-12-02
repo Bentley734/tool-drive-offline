@@ -1,4 +1,4 @@
-# iTool 3.0.17
+# iTool 3.0.18
 
 **OLED Black** is available as a theme and in the color pickers. Turn off
 **Show hero** in Appearance for a compact archive with the counts and filters
