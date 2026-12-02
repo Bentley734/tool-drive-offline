@@ -109,9 +109,18 @@ struct PlexStatus: Equatable {
     }
 }
 
+enum PlexCredentialAccessError: LocalizedError {
+    case authorizationRequired
+
+    var errorDescription: String? {
+        "Your Plex sign-in is saved. Choose Unlock Plex to give this version access."
+    }
+}
+
 protocol PlexCredentialStore: AnyObject {
     func contains(_ account: String) throws -> Bool
     func value(for account: String) throws -> String?
+    func value(for account: String, allowingInteraction: Bool) throws -> String?
     func setValue(_ value: String, for account: String) throws
     func removeValue(for account: String) throws
     func removeValues(withPrefix prefix: String) throws
@@ -119,27 +128,39 @@ protocol PlexCredentialStore: AnyObject {
 
 extension PlexCredentialStore {
     func contains(_ account: String) throws -> Bool { try value(for: account) != nil }
+    func value(for account: String, allowingInteraction: Bool) throws -> String? { try value(for: account) }
 }
 
 final class PlexKeychainStore: PlexCredentialStore {
     private let service = "net.bentley734.tooldriveoffline.plex"
+    #if os(macOS)
+    private static let keychainAccess = NSLock()
+    #endif
 
     func contains(_ account: String) throws -> Bool {
         var query = baseQuery(account: account)
         query[kSecMatchLimit as String] = kSecMatchLimitOne
-        let status = SecItemCopyMatching(query as CFDictionary, nil)
+        let status = withKeychainAccess(allowingInteraction: false) { SecItemCopyMatching(query as CFDictionary, nil) }
         if status == errSecItemNotFound { return false }
+        try checkAuthorization(status)
         guard status == errSecSuccess else { throw PlexServiceError("Keychain could not check the Plex account.") }
         return true
     }
 
     func value(for account: String) throws -> String? {
+        try value(for: account, allowingInteraction: true)
+    }
+
+    func value(for account: String, allowingInteraction: Bool) throws -> String? {
         var query = baseQuery(account: account)
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         query[kSecReturnData as String] = true
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = withKeychainAccess(allowingInteraction: allowingInteraction) {
+            SecItemCopyMatching(query as CFDictionary, &result)
+        }
         if status == errSecItemNotFound { return nil }
+        try checkAuthorization(status)
         guard status == errSecSuccess,
               let data = result as? Data,
               let value = String(data: data, encoding: .utf8) else {
@@ -148,27 +169,54 @@ final class PlexKeychainStore: PlexCredentialStore {
         return value
     }
 
+    private func withKeychainAccess(allowingInteraction: Bool = true, _ operation: () -> OSStatus) -> OSStatus {
+        #if os(macOS)
+        Self.keychainAccess.lock()
+        defer { Self.keychainAccess.unlock() }
+        if !allowingInteraction {
+            // The file-based login Keychain does not honor LAContext.
+            // Serialize iTool's Keychain access around this process-local flag.
+            var previous = DarwinBoolean(true)
+            let readStatus = SecKeychainGetUserInteractionAllowed(&previous)
+            guard readStatus == errSecSuccess else { return readStatus }
+            let setStatus = SecKeychainSetUserInteractionAllowed(false)
+            guard setStatus == errSecSuccess else { return setStatus }
+            defer { _ = SecKeychainSetUserInteractionAllowed(previous.boolValue) }
+            return operation()
+        }
+        #endif
+        return operation()
+    }
+
+    private func checkAuthorization(_ status: OSStatus) throws {
+        #if os(macOS)
+        if status == errSecInteractionNotAllowed || status == errSecAuthFailed || status == errSecUserCanceled {
+            throw PlexCredentialAccessError.authorizationRequired
+        }
+        #endif
+    }
+
     func setValue(_ value: String, for account: String) throws {
         guard let data = value.data(using: .utf8) else {
             throw PlexServiceError("The Plex credential is invalid.")
         }
         let query = baseQuery(account: account)
         let attributes = [kSecValueData as String: data]
-        let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-        if updateStatus == errSecSuccess { return }
-        guard updateStatus == errSecItemNotFound else {
-            throw PlexServiceError("The Plex credential could not be updated in Keychain.")
+        let status = withKeychainAccess {
+            let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+            guard updateStatus == errSecItemNotFound else { return updateStatus }
+            var item = query
+            item[kSecValueData as String] = data
+            item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            return SecItemAdd(item as CFDictionary, nil)
         }
-        var item = query
-        item[kSecValueData as String] = data
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else {
+        guard status == errSecSuccess else {
             throw PlexServiceError("The Plex credential could not be saved in Keychain.")
         }
     }
 
     func removeValue(for account: String) throws {
-        let status = SecItemDelete(baseQuery(account: account) as CFDictionary)
+        let status = withKeychainAccess { SecItemDelete(baseQuery(account: account) as CFDictionary) }
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw PlexServiceError("The Plex credential could not be removed from Keychain.")
         }
@@ -179,7 +227,7 @@ final class PlexKeychainStore: PlexCredentialStore {
         query[kSecMatchLimit as String] = kSecMatchLimitAll
         query[kSecReturnAttributes as String] = true
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = withKeychainAccess { SecItemCopyMatching(query as CFDictionary, &result) }
         if status == errSecItemNotFound { return }
         guard status == errSecSuccess else {
             throw PlexServiceError("The Plex credentials could not be listed in Keychain.")
@@ -854,8 +902,16 @@ final class PlexService {
         self.version = version
         self.libraryPreferencePrefix = libraryPreferencePrefix
         self.credentials = credentials
-        hasAccount = (try? credentials.contains(Self.accountKey)) == true
-        phase = hasAccount ? "connected" : "disconnected"
+        do {
+            hasAccount = try credentials.contains(Self.accountKey)
+            phase = hasAccount ? "connected" : "disconnected"
+        } catch PlexCredentialAccessError.authorizationRequired {
+            hasAccount = true
+            phase = "keychainLocked"
+            message = PlexCredentialAccessError.authorizationRequired.localizedDescription
+        } catch {
+            hasAccount = false
+        }
     }
 
     deinit {
@@ -931,6 +987,14 @@ final class PlexService {
     }
 
     func refreshServers(_ completion: @escaping (Result<[PlexServer], Error>) -> Void) {
+        #if os(macOS)
+        refreshServers(allowingKeychainInteraction: false, completion)
+        #else
+        refreshServers(allowingKeychainInteraction: true, completion)
+        #endif
+    }
+
+    func refreshServers(allowingKeychainInteraction: Bool, _ completion: @escaping (Result<[PlexServer], Error>) -> Void) {
         cancelCurrentRequest()
         lock.lock()
         records.removeAll()
@@ -940,10 +1004,17 @@ final class PlexService {
         lock.unlock()
         let token: String
         do {
-            guard let stored = try credentials.value(for: Self.accountKey) else {
+            guard let stored = try credentials.value(for: Self.accountKey, allowingInteraction: allowingKeychainInteraction) else {
                 throw PlexServiceError("Connect a Plex account first.")
             }
             token = stored
+        } catch PlexCredentialAccessError.authorizationRequired {
+            lock.lock()
+            hasAccount = true
+            lock.unlock()
+            let error = PlexCredentialAccessError.authorizationRequired
+            setPhase("keychainLocked", message: error.localizedDescription)
+            completion(.failure(error)); return
         } catch {
             lock.lock()
             hasAccount = false

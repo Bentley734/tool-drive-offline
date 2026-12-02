@@ -757,17 +757,18 @@
   function renderPlex() {
     const status = plexState.status || 'disconnected';
     const connected = status === 'connected';
-    const connecting = status === 'connecting';
+    const pending = status === 'connecting' || status === 'unlocking';
     const statusTitles = {
-      disconnected: 'Not connected', connecting: 'Connecting…', connected: plexState.serverName || 'Connected', error: 'Connection needs attention'
+      disconnected: 'Not connected', connecting: 'Connecting…', connected: plexState.serverName || 'Connected',
+      locked: 'Plex is locked', unlocking: 'Unlocking Plex…', error: 'Connection needs attention'
     };
     byID('show-plex').dataset.connected = String(connected);
     plexDialog.dataset.state = status;
     plexStatusTitle.textContent = statusTitles[status] || 'Not connected';
     plexStatusMessage.textContent = plexState.message || (connected ? '' : 'Connect when you are ready.');
     byID('connect-plex').hidden = connected;
-    byID('connect-plex').disabled = connecting;
-    byID('connect-plex').textContent = connecting ? 'Connecting…' : 'Connect Plex';
+    byID('connect-plex').disabled = pending;
+    byID('connect-plex').textContent = status === 'locked' ? 'Unlock Plex' : pending ? statusTitles[status] : 'Connect Plex';
     byID('disconnect-plex').hidden = !connected;
     plexBrowser.hidden = !connected;
     const servers = Array.isArray(plexState.servers) ? plexState.servers : [];
@@ -801,10 +802,12 @@
   });
   byID('close-plex').addEventListener('click', () => plexDialog.close());
   byID('connect-plex').addEventListener('click', () => {
-    plexState = {...plexState, status: 'connecting', message: 'Complete sign-in in the secure Plex window.'};
+    const unlock = plexState.status === 'locked';
+    plexState = {...plexState, status: unlock ? 'unlocking' : 'connecting',
+      message: unlock ? 'Approve Keychain access if macOS asks.' : 'Complete sign-in in the secure Plex window.'};
     renderPlex();
-    if (!bridge('plex', {action: 'connect'})) {
-      plexState = {...plexState, status: 'error', message: 'Plex services are unavailable.'};
+    if (!bridge('plex', {action: unlock ? 'unlock' : 'connect'})) {
+      plexState = {...plexState, status: unlock ? 'locked' : 'error', message: 'Plex services are unavailable.'};
       renderPlex();
     }
   });

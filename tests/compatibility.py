@@ -64,7 +64,7 @@ for platform in ['iOS App', 'tvOS App']:
         current_project = current_project.replace(file_id + ', ', '').replace(build_id + ', ', '')
     current_project = re.sub(r'objects = \{\n+', 'objects = {\n', current_project, count=1)
     assert scrub(current_project) == scrub(baseline(str(project.relative_to(root))).decode()), project
-# Existing credential stores, download manifests and release verification are untouched.
+# Keep download manifests and release verification compatible with existing installs.
 for path in ['macOS App/Updates.swift', 'iOS App/App/MobileLibrary.swift']:
     assert (root / path).read_bytes() == baseline(path), path
 
@@ -137,7 +137,17 @@ current = current.replace('                    foreach (var kv in studioPreferen
 current = current.replace('                StudioState();\n', '')
 assert current == old_plex, 'Live Windows Plex and credential implementation'
 plex_path = 'macOS App/PlexService.swift'
-assert baseline(plex_path).split(b'final class PlexService')[0] == (root / plex_path).read_bytes().split(b'final class PlexService')[0], 'Apple credential store and live parser'
+old_plex = baseline(plex_path).decode()
+new_plex = (root / plex_path).read_text()
+# The Keychain access policy can change while preserving the existing items and parser.
+assert old_plex.split('protocol PlexCredentialStore', 1)[0] == new_plex.split('enum PlexCredentialAccessError', 1)[0]
+assert old_plex.split('private func baseQuery', 1)[1].split('final class PlexService', 1)[0] == (
+    new_plex.split('private func baseQuery', 1)[1].split('final class PlexService', 1)[0]
+), 'Apple Keychain query and live parser'
+for key in ('service', 'accountKey', 'serverKeyPrefix'):
+    pattern = rf'let {key} = "([^"]+)"'
+    old_key = re.findall(pattern, old_plex)
+    assert len(old_key) == 1 and re.findall(pattern, new_plex) == old_key, f'Apple Keychain {key}'
 assembly = (root / 'Windows App/AssemblyInfo.cs').read_text()
 assert 'AssemblyTitle("Tool Drive Offline")' in assembly
 assert 'AssemblyProduct("Tool Drive Offline")' in assembly

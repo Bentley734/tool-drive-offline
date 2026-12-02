@@ -11,6 +11,30 @@ final class TestPlexCredentialStore: PlexCredentialStore {
     }
 }
 
+private final class LockedPlexCredentialStore: PlexCredentialStore {
+    var denyPresenceCheck = false
+    private(set) var reads: [Bool] = []
+
+    func contains(_ account: String) throws -> Bool {
+        if denyPresenceCheck { throw PlexCredentialAccessError.authorizationRequired }
+        return true
+    }
+
+    func value(for account: String) throws -> String? {
+        try value(for: account, allowingInteraction: true)
+    }
+
+    func value(for account: String, allowingInteraction: Bool) throws -> String? {
+        reads.append(allowingInteraction)
+        // Simulate a new build blocked silently and a subsequent canceled unlock.
+        throw PlexCredentialAccessError.authorizationRequired
+    }
+
+    func setValue(_ value: String, for account: String) throws { preconditionFailure("Unlock does not replace credentials") }
+    func removeValue(for account: String) throws { preconditionFailure("Unlock does not remove credentials") }
+    func removeValues(withPrefix prefix: String) throws { preconditionFailure("Unlock does not remove credentials") }
+}
+
 @main
 struct PlexTests {
     static func require(_ condition: @autoclosure () -> Bool, _ message: String) throws {
@@ -28,6 +52,27 @@ struct PlexTests {
             _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
         }
         return condition()
+    }
+
+    static func testKeychainLock() throws {
+        let credentials = LockedPlexCredentialStore()
+        let service = PlexService(clientIdentifier: "test-client-identifier", credentials: credentials)
+        try require(credentials.reads.isEmpty && service.status.connected, "Initialization checks that a credential exists without reading the token")
+        var authorizationRequired = false
+        service.refreshServers { result in
+            if case .failure(let error) = result { authorizationRequired = error is PlexCredentialAccessError }
+        }
+        try require(credentials.reads == [false] && authorizationRequired &&
+                    service.status.connected && service.status.phase == "keychainLocked",
+                    "A background refresh refuses approval UI and keeps the saved account locked")
+        service.refreshServers(allowingKeychainInteraction: true) { _ in }
+        try require(credentials.reads == [false, true] && service.status.phase == "keychainLocked",
+                    "Only explicit approval allows Keychain UI and canceling leaves the account locked")
+        credentials.denyPresenceCheck = true
+        let reopened = PlexService(clientIdentifier: "test-client-identifier", credentials: credentials)
+        try require(reopened.status.connected && reopened.status.phase == "keychainLocked" && credentials.reads == [false, true],
+                    "A locked Keychain at startup retains the saved-account status")
+        print("PASS Plex Keychain: silent refresh, explicit unlock, retry, and existing account retention")
     }
 
     static func testMusicSections() throws {
@@ -247,6 +292,7 @@ struct PlexTests {
     }
 
     static func main() throws {
+        try testKeychainLock()
         try testMusicSections()
         try testScopedTracks()
         try testRecordingCoverage()
