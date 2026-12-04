@@ -212,6 +212,7 @@
   const downloadStates = new Map();
   let playerState = {visible: false, status: 'idle', tracks: [], trackIndex: -1};
   let libraryState = {loading: false, error: '', items: []};
+  let posterLibraryRequested = false;
   let plexState = {status: 'disconnected', servers: [], libraries: [], matches: []};
   let trackSignature = '';
 
@@ -699,6 +700,8 @@
       items: Array.isArray(state.items) ? state.items : [],
       coverage: state.coverage
     };
+    posterLibraryRequested = !libraryState.error;
+    if (!byID('posters-panel').hidden) document.dispatchEvent(new Event('itool-posters-sources'));
     savedSourceIDs.clear();
     for (const item of libraryState.items) {
       if (item && item.sourceId != null) savedSourceIDs.add(String(item.sourceId));
@@ -713,7 +716,8 @@
     downloadStates.set(sourceID, {...state, sourceId: state.sourceId});
     if (state.status === 'complete') {
       savedSourceIDs.add(sourceID);
-      if (libraryDialog.open) bridge('library', {action: 'list'});
+      posterLibraryRequested = false;
+      if (libraryDialog.open || !byID('posters-panel').hidden) bridge('library', {action: 'list'});
     }
     renderDownloads();
     renderSourceActions();
@@ -723,6 +727,55 @@
     return plexState.status === 'connected' && Boolean(plexState.serverId) && !plexState.loadingLibraries
       && plexState.libraries.some(library => String(library.id) === String(plexState.libraryId));
   }
+
+  const posterShows = () => window.CATALOG?.shows || [];
+  const posterShow = showId => posterShows().find(show => Number(show.id) === Number(showId));
+
+  function posterRecordings(show) {
+    const localItems = new Map(libraryState.items
+      .filter(item => Number(item.showId) === Number(show.id) && item.folderAvailable !== false)
+      .map(item => [Number(item.sourceId), item.id]));
+    return (show.sources || [])
+      .filter(source => source.status === 'OTD' || localItems.has(Number(source.id)))
+      .map(source => ({source, itemId: localItems.get(Number(source.id))}))
+      .sort((a, b) => Number(b.itemId != null) - Number(a.itemId != null)
+        || (b.source.rating ?? -1) - (a.source.rating ?? -1) || a.source.id - b.source.id);
+  }
+
+  window.itoolPosters = {
+    shows: posterShows,
+    match: (filename, shows) => window.itoolPosterMatch(filename, shows),
+    open: showId => { if (posterShow(showId)) window.itoolOpenPosterShow(showId); },
+    plexReady: plexLibraryReady,
+    sources(showId) {
+      const show = posterShow(showId);
+      if (!show) return [];
+      return posterRecordings(show).map(({source, itemId}) => ({
+        id: Number(source.id),
+        label: [source.version, source.taper && source.taper !== 'unknown' ? source.taper : '',
+          source.rating != null ? source.rating + '/10' : '', itemId != null ? 'Offline' : ''].filter(Boolean).join(' · ')
+      }));
+    },
+    play(showId, sourceId, route) {
+      const show = posterShow(showId);
+      if (!show) return false;
+      const recordings = posterRecordings(show);
+      const recording = sourceId ? recordings.find(({source}) => Number(source.id) === Number(sourceId)) : recordings[0];
+      if (!recording) return false;
+      const {source, itemId} = recording;
+      const payload = {showId: show.id, sourceId: source.id, date: show.date, venue: show.venue, version: source.version};
+      if (route === 'plex') return plexLibraryReady() && bridge('plex', {action: 'play', ...payload});
+      if (itemId != null) return bridge('player', {action: 'playLibrary', itemId});
+      return bridge('player', {action: 'load', ...payload});
+    }
+  };
+
+  document.addEventListener('catalogtabchange', () => {
+    if (!byID('posters-panel').hidden) {
+      if (!posterLibraryRequested) posterLibraryRequested = bridge('library', {action: 'list'});
+      document.dispatchEvent(new Event('itool-posters-open'));
+    }
+  });
 
   window.itoolPlexCoverageContext = () => {
     if (!plexLibraryReady()) return null;

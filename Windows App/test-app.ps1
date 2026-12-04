@@ -38,6 +38,7 @@ try {
     # The media service fixture injects local HTTP responses and owns its profile.
     $mediaSources = @((Join-Path $projectDir 'tests/MediaChecks.cs'))
     $mediaSources += @(Get-ChildItem -LiteralPath $projectDir -Filter 'WindowsMedia*.cs' | ForEach-Object { $_.FullName })
+    $mediaSources += @(Get-ChildItem -LiteralPath $projectDir -Filter 'ConcertPoster*.cs' | ForEach-Object { $_.FullName })
     $codec = Join-Path $projectDir 'WindowsLosslessAudio.cs'
     if (Test-Path -LiteralPath $codec) { $mediaSources += $codec }
     $media = Build-Check 'MediaChecks' $mediaSources

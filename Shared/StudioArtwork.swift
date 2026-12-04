@@ -65,7 +65,8 @@ final class StudioArtworkStore {
         guard values.isRegularFile == true, values.isSymbolicLink != true, let count = values.fileSize, count >= 0 else { throw StudioArtworkError.unsafe }
         return count
     }
-    static func thumbnail(_ data: Data, remote: Bool = false) throws -> Data {
+    static func thumbnail(_ data: Data, remote: Bool = false, maxPixelSize: Int = 512,
+                          maxBytes: Int = imageLimit) throws -> Data {
         let maxDimension = remote ? 4096 : 30000
         let maxPixels: Int64 = remote ? 12 * 1024 * 1024 : 100_000_000
         guard !data.isEmpty, data.count <= 20 * 1024 * 1024,
@@ -78,13 +79,13 @@ final class StudioArtworkStore {
               width > 0, height > 0, width <= maxDimension, height <= maxDimension,
               Int64(width) * Int64(height) <= maxPixels,
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 512,
+                kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
                 kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { throw StudioArtworkError.unsupported }
         let output = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { throw StudioArtworkError.unsupported }
         // Re-encode pixels without source metadata, filenames, GPS or EXIF fields.
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
-        guard CGImageDestinationFinalize(destination), output.length <= imageLimit else { throw StudioArtworkError.unsupported }
+        guard CGImageDestinationFinalize(destination), output.length <= maxBytes else { throw StudioArtworkError.unsupported }
         return output as Data
     }
     func read(_ key: StudioArtworkKey) throws -> StudioArtworkRecord? {

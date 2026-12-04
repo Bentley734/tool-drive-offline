@@ -35,7 +35,10 @@ for before, after in replacements.items():
     html = html.replace(before, after)
 find_shortcut = """window.findCatalog = () => {
   if(document.querySelector('dialog[open]') || !$('settings-panel').hidden)return false;
-  if(!$('live-albums-panel').hidden){
+  if(!$('posters-panel').hidden){
+    const input = !$('poster-review-body').hidden ? $('poster-show-search') : $('poster-filter');
+    (input.offsetWidth ? input : $('poster-pick-folder')).focus();
+  }else if(!$('live-albums-panel').hidden){
     $('live-albums-choices').querySelector('[aria-pressed="true"]')?.focus();
   }else if(!$('studio-panel').hidden){
     $('studio-query').focus();
@@ -63,6 +66,7 @@ end = html.index('let explorerLimit = ', start)
 initialization = html[start:end]
 html = html[:start] + 'function initializeCatalog(){' + initialization + '}\ninitializeCatalog();\n' + html[end:]
 apply = """
+window.itoolOpenPosterShow = id => openShow(id, document.activeElement);
 window.applyMacCatalog = candidate => {
   const ids=['search','minimum-rating','rating-mode','year-from','year-to','source-status','recording-type','sort'];
   const values=Object.fromEntries(ids.map(id=>[id,$(id).value]));
@@ -72,6 +76,7 @@ window.applyMacCatalog = candidate => {
   render(false); if(currentShowId!==null)renderDetail(currentShowId);
   window.itoolCoverageCatalogChanged?.();
   window.itoolLiveAlbumsCatalogChanged?.();
+  document.dispatchEvent(new Event('itool-posters-catalog'));
 };
 """
 html = html.replace('function readFilters()', apply + 'function readFilters()', 1)
@@ -185,11 +190,12 @@ html = html.replace(badge, picker)
 desktop_tabs = (
     '<button id="live-albums-tab" type="button" role="tab" aria-controls="live-albums-panel" aria-selected="false" tabindex="-1">Live Albums</button>'
     '<button id="studio-tab" type="button" role="tab" aria-controls="studio-panel" aria-selected="false" tabindex="-1">Studio Albums</button>'
+    '<button id="posters-tab" type="button" role="tab" aria-controls="posters-panel" aria-selected="false" tabindex="-1">Poster Wall</button>'
     '<button id="history-tab" type="button" role="tab" aria-controls="history-panel" aria-selected="false" tabindex="-1">History</button>'
     '<button id="settings-tab" type="button" role="tab" aria-controls="settings-panel" aria-selected="false" tabindex="-1">Settings</button>'
 )
 html = html.replace('<!--desktop-settings-tab-->', desktop_tabs, 1)
-desktop_panels = ''.join((mac / name).read_text(encoding='utf-8') for name in ('live-albums.html', 'studio.html', 'listening-history.html'))
+desktop_panels = ''.join((mac / name).read_text(encoding='utf-8') for name in ('live-albums.html', 'studio.html', 'poster-wall.html', 'listening-history.html'))
 html = html.replace('<!--desktop-settings-panel-->', desktop_panels + settings, 1)
 explorer = '<details id="song-explorer">'
 assert html.count(explorer) == 1, 'Expected the Discover song explorer'
@@ -348,12 +354,12 @@ html = html.replace('</body>', '<script>window.IToolLogoChoices='+json.dumps(log
 scripts = [mac / 'visualizer-geometry.js', mac / 'Themes/night-shift.js', mac / 'visualizer-art.js', mac / 'visualizer-tunnel.js',
            mac / 'visualizer-tunnel-fallback.js', mac / 'visualizer.js', mac / 'equalizer.js', mac / 'mac.js', mac / 'studio.js', mac / 'field-appearance.js',
            mac / 'recording-coverage-data.js', mac / 'recording-coverage.js', mac / 'live-albums-data.js', mac / 'live-albums.js',
-           mac / 'listening-history-recorder.js', mac / 'listening-history.js']
+           mac / 'poster-match.js', mac / 'poster-wall.js', mac / 'listening-history-recorder.js', mac / 'listening-history.js']
 html = html.replace('</head>', '<style>' + (mac / 'field-appearance.css').read_text(encoding='utf-8') + '\n' +
                     (mac / 'Themes/oled-black.css').read_text(encoding='utf-8') + '</style></head>')
 html = html.replace('</body>', ''.join('<script>' + path.read_text(encoding='utf-8') + '</script>' for path in scripts) + '</body>', 1)
 desktop_styles = '\n'.join((mac / path).read_text(encoding='utf-8') for path in [
-    'settings.css', 'studio.css', 'recording-coverage.css', 'live-albums.css', 'listening-history.css',
+    'settings.css', 'studio.css', 'recording-coverage.css', 'live-albums.css', 'poster-wall.css', 'listening-history.css',
 ])
 html = html.replace('</head>', '<style>' + desktop_styles + '</style></head>', 1)
 html = html.replace('</body>', '<!--platform-settings-init--><script>' + (mac / 'settings.js').read_text(encoding='utf-8') + '</script></body>', 1)
