@@ -69,6 +69,7 @@ def main():
         flags = ["/nologo", "/target:winexe", "/platform:anycpu", "/optimize+", "/langversion:5",
                  "/warn:4", "/codepage:65001", "/out:" + str(exe), "/win32icon:" + str(HERE / "Icons/multicolor.ico"),
                  "/win32manifest:" + str(HERE / "app.manifest"), "/resource:" + str(ROOT / "catalog.json") + ",ToolDriveOffline.catalog.json"]
+        flags.append("/resource:" + str(ROOT / "Shared/tool-drive-review.js") + ",Desktop.tool-drive-review.js")
         with zipfile.ZipFile(sdk_package(args.sdk)) as sdk:
             for name in DLLS:
                 dll = stage / (name + ".dll")

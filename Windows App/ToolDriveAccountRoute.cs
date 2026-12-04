@@ -11,22 +11,24 @@ namespace ToolDriveOffline
     {
         internal static readonly Uri Home = new Uri("https://tooldriveproject.net/");
 
-        internal static readonly ToolDriveAccountRoute Account = new ToolDriveAccountRoute(0, 0);
-        private readonly long showId, sourceId;
+        internal static readonly ToolDriveAccountRoute Account = new ToolDriveAccountRoute(0, 0, "");
+        internal readonly long ShowId, SourceId;
+        internal readonly string Description;
 
-        private ToolDriveAccountRoute(long showId, long sourceId)
+        private ToolDriveAccountRoute(long showId, long sourceId, string description)
         {
-            this.showId = showId;
-            this.sourceId = sourceId;
+            ShowId = showId;
+            SourceId = sourceId;
+            Description = description;
         }
 
         internal async Task<Uri> AddressAsync(CancellationToken token)
         {
             if (this == Account) return Home;
             // The public site's ordinal can change while a stable recording ID remains in the cached catalog.
-            int position = await CatalogUpdater.CurrentRatingPositionAsync(showId, sourceId, token).ConfigureAwait(false);
+            int position = await CatalogUpdater.CurrentRatingPositionAsync(ShowId, SourceId, token).ConfigureAwait(false);
             if (position < 0) return null;
-            return new Uri(Home, String.Format(CultureInfo.InvariantCulture, "?show={0}&src={1}&view=full", showId, position));
+            return new Uri(Home, String.Format(CultureInfo.InvariantCulture, "?show={0}&src={1}&view=full", ShowId, position));
         }
 
         internal static bool Allowed(string value)
@@ -55,8 +57,11 @@ namespace ToolDriveOffline
             if (showId == 0 || sourceId == 0) return null;
             Show show = catalog.shows.FirstOrDefault(item => item.id == showId);
             if (show == null || show.sources == null) return null;
-            if (!show.sources.Any(source => source.id == sourceId && source.status == "OTD")) return null;
-            return new ToolDriveAccountRoute(showId, sourceId);
+            Source source = show.sources.FirstOrDefault(item => item.id == sourceId && item.status == "OTD");
+            if (source == null) return null;
+            string description = String.Join(" · ", new[] { show.date, show.venue, source.version, source.taper }
+                .Where(value => !String.IsNullOrWhiteSpace(value)));
+            return new ToolDriveAccountRoute(showId, sourceId, description);
         }
     }
 }

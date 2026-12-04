@@ -1,10 +1,12 @@
-# iTool 3.0.23 roadmap
+# iTool 3.0.24 roadmap
 
 The checklist includes released and in-development work. Preserve existing
 icons, alternate icon choices, selected icon, identities, credentials and user files.
 See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility rules.
 
 ## Implemented in this checkout
+
+- [x] Publish and edit a signed-in Tool Drive recording review in the desktop and Apple device apps.
 
 - [x] Visible iTool branding and 3.0.0 development version; legacy executable,
   package, assembly and update identities remain intact.

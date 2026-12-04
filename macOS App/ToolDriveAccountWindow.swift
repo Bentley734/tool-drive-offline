@@ -1,106 +1,153 @@
 import AppKit
+import SwiftUI
 import WebKit
 
-/// The official site owns authentication and votes. Its browser has no native message handlers.
-final class ToolDriveAccountWindow: NSObject, WKNavigationDelegate, NSWindowDelegate {
-    private let web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
-    private let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 650),
+@MainActor
+private final class MacRecordingReview: ObservableObject {
+    let session = ToolDriveReviewSession()
+    lazy var editor = ToolDriveReviewEditor(session: session)
+    @Published var target: CatalogSourceContext?
+    @Published var showsAccount = false
+    private(set) var signingIn = false
+    private var loginCheck: Task<Void, Never>?
+
+    func show(_ recording: CatalogSourceContext?) {
+        guard !editor.isPosting else { return }
+        if let recording {
+            target = recording
+            showEditor()
+        } else {
+            showAccount()
+        }
+    }
+
+    func showAccount(signIn: Bool = false) {
+        guard !editor.isPosting else { return }
+        loginCheck?.cancel()
+        editor.suspend()
+        showsAccount = true
+        signingIn = signIn
+        session.openAccount(signIn: signIn)
+        if signIn && target != nil {
+            loginCheck = Task { [weak self] in
+                while !Task.isCancelled {
+                    do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
+                    guard let self else { return }
+                    if await self.session.hasSignedInAccount(), !Task.isCancelled {
+                        self.showEditor()
+                        return
+                    }
+                }
+            }
+        }
+    }
+
+    func showEditor() {
+        guard let target else { return }
+        loginCheck?.cancel()
+        showsAccount = false
+        editor.open(showID: target.showID, sourceID: target.sourceID)
+    }
+
+    func close() {
+        loginCheck?.cancel()
+        editor.suspend()
+        target = nil
+    }
+}
+
+@MainActor
+final class ToolDriveAccountWindow: NSObject, NSWindowDelegate {
+    private let model = MacRecordingReview()
+    private let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 490),
                                  styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-    private let status = NSTextField(wrappingLabelWithString: "")
-    private var target: CatalogSourceContext?
-    private var lookup: Task<Void, Never>?
-    private var navigation: WKNavigation?
 
     override init() {
         super.init()
         panel.isReleasedWhenClosed = false
         panel.delegate = self
-        panel.title = "Tool Drive Project · tooldriveproject.net"
-        panel.minSize = NSSize(width: 480, height: 400)
+        panel.title = "Tool Drive Project"
+        panel.minSize = NSSize(width: 480, height: 360)
+        panel.contentView = NSHostingView(rootView: MacReviewPanel(model: model, editor: model.editor, session: model.session))
         panel.center()
-        web.navigationDelegate = self
-        web.allowsMagnification = true
-        let retry = NSButton(title: "Reopen page", target: self, action: #selector(reopen))
-        let account = NSButton(title: "Account", target: self, action: #selector(openAccount))
-        let controls = NSStackView(views: [status, retry, account])
-        controls.orientation = .horizontal
-        controls.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
-        status.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let content = NSView()
-        for subview in [controls, web] as [NSView] {
-            subview.translatesAutoresizingMaskIntoConstraints = false
-            content.addSubview(subview)
-        }
-        panel.contentView = content
-        NSLayoutConstraint.activate([
-            controls.topAnchor.constraint(equalTo: content.topAnchor),
-            controls.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            controls.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            web.topAnchor.constraint(equalTo: controls.bottomAnchor),
-            web.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            web.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            web.bottomAnchor.constraint(equalTo: content.bottomAnchor)
-        ])
     }
 
     func show(recording: CatalogSourceContext?) {
-        target = recording
+        model.show(recording)
         panel.makeKeyAndOrderFront(nil)
-        reopen()
     }
 
-    @objc private func openAccount() {
-        // Retain the selected tape so Reopen page can return to it after login.
-        lookup?.cancel()
-        lookup = nil
-        web.stopLoading()
-        web.isHidden = false
-        status.stringValue = "Tool Drive Project account"
-        navigation = web.load(URLRequest(url: ToolDriveRatingPage.accountURL))
-    }
+    func windowShouldClose(_ sender: NSWindow) -> Bool { !model.editor.isPosting }
 
-    @objc private func reopen() {
-        guard let source = target else { openAccount(); return }
-        lookup?.cancel()
-        navigation = nil
-        web.stopLoading()
-        web.isHidden = true
-        status.stringValue = "Finding " + source.displayContext + "…"
-        lookup = Task { @MainActor [weak self] in
-            do {
-                let url = try await ToolDriveRatingPage.resolve(showID: source.showID, sourceID: source.sourceID)
-                guard !Task.isCancelled, let self = self else { return }
-                self.status.stringValue = source.displayContext
-                self.web.isHidden = false
-                self.navigation = self.web.load(URLRequest(url: url))
-            } catch {
-                guard !Task.isCancelled, let self = self else { return }
-                self.status.stringValue = "Couldn’t open this recording. " + error.localizedDescription
+    func windowWillClose(_ notification: Notification) { model.close() }
+}
+
+private struct MacAccountBrowser: NSViewRepresentable {
+    let webView: WKWebView
+    func makeNSView(context: Context) -> WKWebView { webView }
+    func updateNSView(_ view: WKWebView, context: Context) {}
+}
+
+private struct MacReviewPanel: View {
+    @ObservedObject var model: MacRecordingReview
+    @ObservedObject var editor: ToolDriveReviewEditor
+    @ObservedObject var session: ToolDriveReviewSession
+
+    var body: some View {
+        if model.showsAccount {
+            VStack(spacing: 0) {
+                HStack {
+                    Text(session.navigationError ?? "tooldriveproject.net")
+                        .font(.callout).foregroundColor(.secondary)
+                    Spacer()
+                    if session.navigationError != nil {
+                        Button("Retry") { model.showAccount(signIn: model.signingIn) }
+                    }
+                    if model.target != nil {
+                        Button("Return to review") { model.showEditor() }
+                    }
+                }.padding(12)
+                Divider()
+                MacAccountBrowser(webView: session.webView)
             }
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Rate and review").font(.title2.weight(.semibold))
+                if let source = model.target {
+                    Text(source.displayContext).font(.headline)
+                    let taper = source.taper.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let details = [taper.isEmpty || taper.lowercased() == "unknown" ? nil : taper, "Recording #\(source.sourceID)"]
+                    Text(details.compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundColor(.secondary)
+                }
+                Picker("Your rating", selection: $editor.rating) {
+                    Text("Choose…").tag(0)
+                    ForEach(1...10, id: \.self) { score in Text("\(score) / 10").tag(score) }
+                }.frame(maxWidth: 200).disabled(editor.isPosting)
+                Text("Your review").font(.headline)
+                TextEditor(text: $editor.text)
+                    .font(.body)
+                    .accessibilityLabel("Your review")
+                    .frame(minHeight: 70)
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(0.35)))
+                    .disabled(editor.isPosting)
+                if !editor.message.isEmpty {
+                    Text(editor.message).font(.callout).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack {
+                    if editor.phase == .signedOut {
+                        Button("Sign in to Tool Drive") { model.showAccount(signIn: true) }
+                    } else {
+                        Button("Account") { model.showAccount() }.disabled(editor.isPosting)
+                    }
+                    if editor.phase == .error || editor.phase == .unknown {
+                        Button("Check review") { editor.reload() }
+                    }
+                    Spacer()
+                    Button("Publish review") { editor.publish() }
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .disabled(!editor.canPublish)
+                }
+            }.padding(20)
         }
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        lookup?.cancel()
-        lookup = nil
-        navigation = nil
-        web.stopLoading()
-    }
-
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let url = action.request.url, url.scheme?.lowercased() == "https",
-              url.host?.lowercased() == "tooldriveproject.net", url.user == nil, url.password == nil,
-              url.port == nil || url.port == 443 else { decisionHandler(.cancel); return }
-        if action.targetFrame == nil {
-            decisionHandler(.cancel)
-            navigation = webView.load(action.request)
-        } else { decisionHandler(.allow) }
-    }
-
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation failed: WKNavigation!, withError error: Error) {
-        guard failed === navigation, (error as NSError).code != NSURLErrorCancelled else { return }
-        web.isHidden = true
-        status.stringValue = "Couldn’t reach tooldriveproject.net. Choose Reopen page to try again."
     }
 }

@@ -8,6 +8,7 @@ struct CatalogSourceContext {
     let venue: String
     let city: String
     let versionLabel: String
+    let taper: String
     let version: Int
     let isOnDrive: Bool
 
@@ -358,7 +359,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                     venue: show["venue"] as? String ?? "",
                     city: [show["city"] as? String, show["state"] as? String, show["country"] as? String]
                         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "),
-                    versionLabel: label, version: version,
+                    versionLabel: label, taper: source["taper"] as? String ?? "", version: version,
                     isOnDrive: (source["status"] as? String)?.caseInsensitiveCompare("OTD") == .orderedSame
                 )
             }

@@ -7,7 +7,9 @@ struct ShowDetailView: View {
     @EnvironmentObject private var archive: ArchiveStore
     @EnvironmentObject private var player: AudioPlayer
     @EnvironmentObject private var library: MobileLibrary
+    @EnvironmentObject private var reviews: MobileReviewWorkspace
     @StateObject private var actions = RecordingActions()
+    @State private var review: ReviewRecording?
     @State private var plexRequest: PlexRequest?
     @State private var copiedSource: Int?
     @State private var showingSetlist = true
@@ -63,11 +65,11 @@ struct ShowDetailView: View {
         .archivePage(wallpaperID: archive.wallpaperID, sharesWindow: true)
         .navigationTitle("Show details").navigationBarTitleDisplayMode(.inline)
         .onChange(of: show.id) { _, _ in
+            review = nil
             actions.reset()
             plexRequest = nil
             copiedSource = nil
         }
-        .onDisappear { actions.cancelRating() }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { archive.toggleSaved(show.id) } label: { Image(systemName: saved ? "bookmark.fill" : "bookmark") }
@@ -76,7 +78,10 @@ struct ShowDetailView: View {
             }
         }
         .sheet(item: $actions.originalFolder) { folder in SourceBrowser(url: folder.url).ignoresSafeArea() }
-        .sheet(item: $actions.ratingPage) { page in SourceBrowser(url: page.url).ignoresSafeArea() }
+        .sheet(item: $review) { target in
+            RecordingReviewView(target: target, editor: reviews.editor, session: reviews.session)
+                .id(target.id)
+        }
         .sheet(item: $plexRequest) { request in PlexView(initialDate: show.date, version: request.version) }
     }
 
@@ -120,8 +125,9 @@ struct ShowDetailView: View {
                     }
                     Button("Open original files", systemImage: "folder") { actions.openOriginal(showID: show.id, sourceID: source.id) }
                     if source.status == "OTD" {
-                        Button("Rate on Tool Drive", systemImage: "star") {
-                            actions.openRating(showID: show.id, sourceID: source.id)
+                        Button("Rate & review", systemImage: "square.and.pencil") {
+                            let tape = [source.version, kind, source.taper].filter(informative).joined(separator: " · ")
+                            review = ReviewRecording(showID: show.id, sourceID: source.id, show: shareText, recording: tape)
                         }
                     }
                     Button("Find on Plex", systemImage: "server.rack") { plexRequest = PlexRequest(id: source.id, version: version) }
@@ -136,15 +142,6 @@ struct ShowDetailView: View {
             }
             if actions.preparingSource == source.id || actions.findingSource == source.id {
                 ProgressView(actions.preparingSource == source.id ? "Preparing offline tracks…" : "Finding original files…").font(.caption)
-            }
-            if actions.ratingSource == source.id {
-                HStack {
-                    ProgressView("Finding rating page…").font(.caption)
-                    Button("Cancel") { actions.cancelRating() }
-                }
-            } else if let failure = actions.ratingFailure, failure.sourceID == source.id {
-                Text(failure.message).font(.caption).foregroundStyle(.secondary)
-                Button("Retry rating page") { actions.openRating(showID: show.id, sourceID: source.id) }
             }
             if let message = actions.messages[source.id] {
                 Text(message).font(.caption).foregroundStyle(.secondary)
@@ -177,10 +174,6 @@ private struct BrowserPage: Identifiable { let url: URL; var id: URL { url } }
 @MainActor
 private final class RecordingActions: ObservableObject {
     private let media = LiveMediaService()
-    private var ratingTask: Task<Void, Never>?
-    @Published var ratingPage: BrowserPage?
-    @Published var ratingSource: Int?
-    @Published var ratingFailure: (sourceID: Int, message: String)?
     @Published var originalFolder: BrowserPage?
     @Published var findingSource: Int?
     @Published var preparingSource: Int?
@@ -188,42 +181,14 @@ private final class RecordingActions: ObservableObject {
 
     deinit {
         media.cancelAll()
-        ratingTask?.cancel()
     }
 
     func reset() {
         media.cancelAll()
-        cancelRating()
-        ratingPage = nil
-        ratingFailure = nil
         findingSource = nil
         preparingSource = nil
         originalFolder = nil
         messages.removeAll()
-    }
-
-    func cancelRating() {
-        ratingTask?.cancel()
-        ratingTask = nil
-        ratingSource = nil
-    }
-
-    func openRating(showID: Int, sourceID: Int) {
-        cancelRating()
-        ratingSource = sourceID
-        ratingFailure = nil
-        ratingTask = Task { [weak self] in
-            do {
-                let url = try await ToolDriveRatingPage.resolve(showID: showID, sourceID: sourceID)
-                guard !Task.isCancelled else { return }
-                self?.ratingPage = BrowserPage(url: url)
-            } catch {
-                guard !Task.isCancelled else { return }
-                self?.ratingFailure = (sourceID, error.localizedDescription)
-            }
-            self?.ratingSource = nil
-            self?.ratingTask = nil
-        }
     }
 
     func openOriginal(showID: Int, sourceID: Int) {

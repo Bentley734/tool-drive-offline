@@ -3,6 +3,7 @@ import UIKit
 
 struct CatalogView: View {
     @EnvironmentObject private var store: ArchiveStore
+    @EnvironmentObject private var reviews: MobileReviewWorkspace
     @EnvironmentObject private var player: AudioPlayer
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
@@ -50,7 +51,7 @@ struct CatalogView: View {
             case .filters:
                 CatalogFilterSheet(filters: $filters, years: Set(store.shows.map(\.year).filter { $0 > 0 }).sorted(),
                                    types: Set(store.shows.flatMap { $0.sources.map(\.recordingType) }.filter { !$0.isEmpty }).sorted())
-            case .toolDriveAccount: SourceBrowser(url: ToolDriveRatingPage.accountURL).ignoresSafeArea()
+            case .toolDriveAccount: ToolDriveAccountSheet(session: reviews.session)
             case .appearance: AppearanceView()
             case .library: LibraryView()
             case .studio: StudioLibraryView()

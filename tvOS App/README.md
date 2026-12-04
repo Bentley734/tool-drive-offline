@@ -1,6 +1,6 @@
 # iTool for Apple TV
 
-Version 3.0.4.
+Version 3.0.24.
 
 Browse 1,299 documented TOOL shows on Apple TV. The catalog, concert photos, and theme artwork are bundled with the app. Use the Siri Remote to move between the catalog controls and show list. Select a show to see its recordings and setlist. Press Back to return.
 
@@ -15,6 +15,10 @@ Choose **OLED Black** for search fields or drop-down boxes independently of your
 ## Listening
 
 Choose an available recording to stream audio from the Tool Drive Project. Now Playing includes a track queue, seeking, an equalizer and a full-screen audio visualizer. Choose from seven visualizers, including the original **Ripple Rings** and the new **Phase Pendulums**, **Signal Wavefront** and **Eclipse Array**. Apple TV remembers the choice. Bookmark a show to find it under **Saved**. The catalog refreshes automatically after launch when a connection is available. **Library** lets you play saved recordings or refresh manually. Apple TV can reclaim cached audio when it needs storage space. Streaming and new downloads need an internet connection.
+
+## Review a recording
+
+Open **Tool Drive account** to sign in on Apple TV, or sign in when you select **Rate & review** on a recording. Choose a sound rating from 1 to 10 and use the Apple TV keyboard to write the review. **Publish review** saves it to your Tool Drive Project account. Open the same recording to edit it later. If your account needs a display name before its first review, the setup screen offers a QR code.
 
 ## Run the app
 

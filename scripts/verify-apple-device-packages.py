@@ -28,6 +28,7 @@ def source_resources(mobile):
     }
     folders = {"ThemeArt": MOBILE_RESOURCES / "ThemeArt", "Wallpapers": THEMES / "Wallpapers"}
     if mobile:
+        resources["tool-drive-review.js"] = ROOT / "Shared" / "tool-drive-review.js"
         folders["Visualizer"] = MOBILE_RESOURCES / "Visualizer"
     for name, directory in folders.items():
         require(directory.is_dir(), f"Missing resource directory {directory}")
