@@ -55,6 +55,7 @@ python3 "$ROOT/macOS App/tests/test-themes.py"
 python3 "$ROOT/verify_catalog.py"
 node "$ROOT/tests/recording-coverage.test.cjs"
 node "$ROOT/tests/live-albums.test.cjs"
+node "$ROOT/tests/poster-match.test.cjs"
 if [[ "${TOOL_DRIVE_GUI_TEST:-0}" == "1" && -x "$ROOT/macOS App/dist/Tool Drive Offline.app/Contents/MacOS/ToolDriveOffline" ]]; then
   mkdir -p "$SCRATCH/gui-data"
   TOOL_DRIVE_DATA_DIR="$SCRATCH/gui-data" \
@@ -98,6 +99,11 @@ xcrun swiftc "$ROOT/macOS App/Updates.swift" "$ROOT/macOS App/LiveMedia.swift" \
   "$ROOT/macOS App/tests/test-mac-artwork.swift" -parse-as-library \
   -module-cache-path "$ROOT/macOS App/dist/compiler-cache" -framework AppKit -framework Security -o "$SCRATCH/mac-artwork-checks"
 "$SCRATCH/mac-artwork-checks"
+
+xcrun swiftc "$ROOT/Shared/StudioArtwork.swift" "$ROOT/Shared/ConcertPosterStore.swift" \
+  "$ROOT/macOS App/MacConcertPosters.swift" "$ROOT/macOS App/tests/test-concert-posters.swift" -parse-as-library \
+  -module-cache-path "$ROOT/macOS App/dist/compiler-cache" -framework AppKit -o "$SCRATCH/concert-poster-checks"
+"$SCRATCH/concert-poster-checks"
 
 node "$ROOT/tests/player-artwork.test.cjs"
 xcrun swiftc "$ROOT/macOS App/Updates.swift" "$ROOT/macOS App/LiveMedia.swift" \

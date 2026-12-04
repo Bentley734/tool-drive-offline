@@ -23,6 +23,7 @@ namespace ToolDriveOffline
         private readonly SavedStore saved;
         private readonly WindowsMediaService media;
         private readonly ListeningHistory history;
+        private readonly ConcertPosterController posters;
         private readonly string startupWarning;
         private Catalog catalog;
         private string catalogJson;
@@ -63,6 +64,10 @@ namespace ToolDriveOffline
             SetIcon("multicolor");
             media = new WindowsMediaService(DesktopBootstrap.Profile, () => catalogJson, Emit);
             history = new ListeningHistory(DesktopBootstrap.Profile);
+            posters = new ConcertPosterController(this, DesktopBootstrap.Profile, (showId, sourceId) => {
+                var show = catalog.shows.FirstOrDefault(item => item.id == showId);
+                return show != null && (sourceId == 0 || show.sources.Any(source => source.id == sourceId));
+            }, state => Emit("macPosterState", state));
             media.GetLosslessDecoder = () =>
             {
                 bool arm = String.Equals(Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE"), "ARM64", StringComparison.OrdinalIgnoreCase)
@@ -231,6 +236,9 @@ namespace ToolDriveOffline
                         if (!String.IsNullOrEmpty(text) && text.Length <= 8192) Clipboard.SetText(text);
                         break;
                     case "appIcon": SetIcon(body as string); break;
+                    case "posters":
+                        if (ready) await posters.Handle(body as Dictionary<string, object>);
+                        break;
                     case "history":
                         if (ready) HandleHistory(body as Dictionary<string, object>);
                         break;

@@ -1,4 +1,6 @@
-# iTool 3.0.21
+# iTool 3.0.22
+
+On Mac and Windows, open **Poster Wall** to import concert posters by show date, browse the artwork, and play a favorite recording. [Concert poster wall](docs/releases/3.0.22.md).
 
 On Mac and Windows, open **History** to opt in to on-device listening history.
 View recent live and studio tracks, see listening totals, export a JSON copy,
@@ -63,7 +65,7 @@ See [ROADMAP.md](ROADMAP.md), [architecture/migration notes](docs/ARCHITECTURE.m
 
 A Windows, macOS, iPhone, iPad and Apple TV show browser for finding a Tool recording. The included catalog contains **1,299 documented shows**, captured on **November 21, 2026**.
 
-Windows/Mac builds and Apple source projects use version **3.0.13**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
+Windows/Mac builds and Apple source projects use version **3.0.22**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
 
 ## Features
 

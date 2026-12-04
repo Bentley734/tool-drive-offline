@@ -55,6 +55,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     lazy var plexService = PlexService(
         version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
     )
+    lazy var concertPosters = MacConcertPosters(directory: dataURL.appendingPathComponent("ConcertPosters", isDirectory: true),
+        choose: { [weak self] folder, completion in
+            guard let window = self?.window else { completion(nil); return }
+            MacConcertPosters.pick(in: window, folder: folder, completion: completion)
+        }, validTarget: { [weak self] showID, sourceID in
+            guard let self = self else { return false }
+            if let id = sourceID { return self.catalogSource(showID: showID, sourceID: id) != nil }
+            let shows = self.activeCatalog["shows"] as? [[String: Any]]
+            return shows?.contains { self.integer($0["id"]) == showID } == true
+        }, publish: { [weak self] state in self?.evaluateCallback("macPosterState", state) })
     var activeStudioCover: (key: StudioArtworkKey, identity: UUID)?
     lazy var studioArtwork: MacStudioArtwork = {
         let library = MacStudioArtwork(directory: dataURL.appendingPathComponent("StudioArtwork", isDirectory: true), choose: { [weak self] completion in
@@ -176,6 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         controller.add(self, name: "live")
         controller.add(self, name: "player")
         controller.add(self, name: "history")
+        controller.add(self, name: "posters")
         controller.add(self, name: "download")
         controller.add(self, name: "library")
         controller.add(self, name: "plex")
@@ -267,6 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             copy: value => window.webkit.messageHandlers.clipboard.postMessage(value),
             live: value => window.webkit.messageHandlers.live.postMessage(JSON.stringify(value)),
             player: value => window.webkit.messageHandlers.player.postMessage(JSON.stringify(value)),
+            posters: value => window.webkit.messageHandlers.posters.postMessage(JSON.stringify(value)),
             history: value => window.webkit.messageHandlers.history.postMessage(JSON.stringify(value)),
             download: value => window.webkit.messageHandlers.download.postMessage(JSON.stringify(value)),
             library: value => window.webkit.messageHandlers.library.postMessage(JSON.stringify(value)),
@@ -374,7 +386,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     func evaluateCallback(_ name: String, _ value: Any) {
         guard ["macLiveLinks", "macLiveAlbumState", "macPlayerState", "macLibraryState", "macDownloadState", "macPlexState",
                "macVisualizerLevels", "macVisualizerWindowState", "macEqualizerState", "macStudioState", "itoolStudioCoverState",
-               "macPlexCoverageState", "itoolListeningHistoryState"].contains(name) else { return }
+               "macPlexCoverageState", "macPosterState", "itoolListeningHistoryState"].contains(name) else { return }
         web?.evaluateJavaScript("window.\(name)?.(\(javascriptJSON(value)))", completionHandler: nil)
     }
     func configurePlayerCallbacks() {
@@ -1249,11 +1261,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let value = message.body as? String else { return }
-        if ["live", "player", "history", "download", "library", "plex"].contains(message.name) {
+        if ["live", "player", "history", "posters", "download", "library", "plex"].contains(message.name) {
             guard let request = payload(value) else { return }
             if message.name == "live" { handleLive(request) }
             else if message.name == "player" { handlePlayer(request) }
             else if message.name == "history" { handleListeningHistory(request) }
+            else if message.name == "posters" { concertPosters.handle(request) }
             else if message.name == "download" { handleDownload(request) }
             else if message.name == "library" { handleLibrary(request) }
             else { handlePlex(request) }

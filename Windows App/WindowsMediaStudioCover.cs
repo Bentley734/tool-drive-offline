@@ -167,16 +167,37 @@ namespace ToolDriveOffline
         internal static string NormalizeStudioCover(byte[] data)
         {
             if (data == null || data.Length > StudioCoverInputLimit) return "";
+            byte[] resized = ResizeCover(data, 4096, 12L * 1024 * 1024, StudioCoverOutputEdge, StudioCoverOutputLimit);
+            return resized == null ? "" : "data:image/jpeg;base64," + Convert.ToBase64String(resized);
+        }
+
+        internal static byte[] ResizeCover(byte[] data, int inputEdge, long inputPixels, int outputEdge, int outputLimit, bool orient = false)
+        {
             Size original = StudioCoverDimensions(data);
-            if (original.Width <= 0 || original.Height <= 0 || original.Width > 4096 || original.Height > 4096 ||
-                (long)original.Width * original.Height > 12L * 1024 * 1024) return "";
+            if (original.Width <= 0 || original.Height <= 0 || original.Width > inputEdge || original.Height > inputEdge ||
+                (long)original.Width * original.Height > inputPixels) return null;
             try
             {
                 using (var source = new MemoryStream(data, false))
                 using (var decoded = Image.FromStream(source, false, true))
                 {
-                    if (decoded.Size != original) return "";
-                    double scale = Math.Min(1, (double)StudioCoverOutputEdge / Math.Max(original.Width, original.Height));
+                    if (decoded.Size != original) return null;
+                    if (orient && decoded.PropertyIdList.Contains(0x0112))
+                    {
+                        byte[] value = decoded.GetPropertyItem(0x0112).Value;
+                        // GDI+ returns the EXIF SHORT in little-endian host order.
+                        if (value != null && value.Length >= 2)
+                        {
+                            var rotation = new[] { RotateFlipType.RotateNoneFlipNone, RotateFlipType.RotateNoneFlipNone,
+                                RotateFlipType.RotateNoneFlipX, RotateFlipType.Rotate180FlipNone, RotateFlipType.Rotate180FlipX,
+                                RotateFlipType.Rotate90FlipX, RotateFlipType.Rotate90FlipNone, RotateFlipType.Rotate270FlipX,
+                                RotateFlipType.Rotate270FlipNone };
+                            int orientation = BitConverter.ToUInt16(value, 0);
+                            if (orientation >= 2 && orientation <= 8) decoded.RotateFlip(rotation[orientation]);
+                        }
+                    }
+                    original = decoded.Size;
+                    double scale = Math.Min(1, (double)outputEdge / Math.Max(original.Width, original.Height));
                     int width = Math.Max(1, (int)Math.Round(original.Width * scale));
                     int height = Math.Max(1, (int)Math.Round(original.Height * scale));
                     using (var bitmap = new Bitmap(width, height, PixelFormat.Format24bppRgb))
@@ -187,13 +208,13 @@ namespace ToolDriveOffline
                         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
                         graphics.DrawImage(decoded, 0, 0, width, height);
                         bitmap.Save(output, ImageFormat.Jpeg);
-                        return output.Length <= StudioCoverOutputLimit ? "data:image/jpeg;base64," + Convert.ToBase64String(output.ToArray()) : "";
+                        return output.Length <= outputLimit ? output.ToArray() : null;
                     }
                 }
             }
-            catch (ArgumentException) { return ""; }
-            catch (ExternalException) { return ""; }
-            catch (OutOfMemoryException) { return ""; } // GDI+ also reports malformed images this way.
+            catch (ArgumentException) { return null; }
+            catch (ExternalException) { return null; }
+            catch (OutOfMemoryException) { return null; } // GDI+ also reports malformed images this way.
         }
     }
 }
