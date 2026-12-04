@@ -61,6 +61,34 @@ public static class FilterChecks
         passed++;
     }
 
+    static void CheckAccountLinks(Assembly product)
+    {
+        Type route = product.GetType("ToolDriveOffline.ToolDriveAccountRoute", true);
+        const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+        var resolve = route.GetMethod("Resolve", flags);
+        var allowed = route.GetMethod("Allowed", flags);
+        Func<Dictionary<string, object>, object> resolveRequest = request =>
+            resolve.Invoke(null, new object[] { catalog, request });
+        Assert(resolveRequest(new Dictionary<string, object> { { "action", "open" } }) ==
+            route.GetField("Account", flags).GetValue(null), "Official account home");
+        var rate = new Dictionary<string, object> { { "action", "rate" }, { "showId", 2001091601 }, { "sourceId", 2790 } };
+        Assert(resolveRequest(rate) != null, "Can offer a rating for an on-drive recording");
+        rate["sourceId"] = 770;
+        Assert(resolveRequest(rate) == null, "Unavailable recordings cannot offer the public rating form");
+        rate["sourceId"] = 2580; // Valid source at a different show.
+        Assert(resolveRequest(rate) == null, "A source must belong to the selected show");
+
+        var position = product.GetType("ToolDriveOffline.CatalogUpdater", true).GetMethod("RatingSourcePosition", flags);
+        const string current = @"const SOURCES_DATA = {""2001091601"":[{""id"":770,""status"":""Confirmed""},{""id"":2790,""status"":""OTD""}]};";
+        Func<long, int> livePosition = sourceId => (int)position.Invoke(null, new object[] { current, 2001091601L, sourceId });
+        Assert(livePosition(2790) == 1, "Use the current source order, even when the bundled index was four");
+        Assert(livePosition(771) == -1 && livePosition(770) == -1, "Reject missing and no-longer-on-drive sources");
+        Assert((bool)allowed.Invoke(null, new object[] { "https://tooldriveproject.net/?show=2020012201&src=2" }),
+            "Official recording link allowed");
+        foreach (string url in new[] { "http://tooldriveproject.net/", "https://example.com/", "https://tooldriveproject.net:8443/" })
+            Assert(!(bool)allowed.Invoke(null, new object[] { url }), "Account browser rejected out-of-scope navigation");
+    }
+
     static string Date(object match) { return Convert.ToString(Get(Get(match, "Show"), "date")); }
 
     public static int Main(string[] args)
@@ -72,6 +100,7 @@ public static class FilterChecks
             optionsType = assembly.GetType("ToolDriveOffline.FilterOptions", true);
             catalog = catalogType.GetMethod("Load", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
             filter = catalogType.GetMethod("Filter", BindingFlags.Public | BindingFlags.Instance);
+            CheckAccountLinks(assembly);
             var defaults = Check("Default on-drive catalog", 759, 1342);
             Check("Sound rating >=9", 142, 167, "MinimumRating", 9.0);
             Check("Soundboard rating >=9", 18, 19, "MinimumRating", 9.0, "RecordingType", "soundboard");

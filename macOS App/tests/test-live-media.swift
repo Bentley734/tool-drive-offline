@@ -13,6 +13,7 @@ struct LiveMediaTests {
     }
 
     static func main() throws {
+        try checkRatingPages()
         let links = Data(#"""
         const SOURCES_DATA = {
           "1991090501": [
@@ -94,5 +95,37 @@ struct LiveMediaTests {
         try require(!PlayerController.requiresFreshItemForPlay(status: "paused", itemFailed: false),
                     "Play resumes a paused healthy item")
         print("PASS live download links, strict stream resolver, safe track summaries, required local formats and real AIFF asset")
+    }
+
+    static func checkRatingPages() throws {
+        let sources = #"""
+        const SOURCES_DATA = {
+          "1991051401":[{"id":2,"ver":"V.00","status":"Unconfirmed"}],
+          "1997062501":[{"id":460,"ver":"V.00","status":"Confirmed"},{"id":459,"ver":"V.01","status":"OTD"},{"id":2801,"ver":"V.01","status":"OTD"}],
+          "2001091601":[{"id":768,"ver":"V.00","status":"Confirmed"},{"id":769,"ver":"V.00","status":"Confirmed"},{"id":770,"ver":"V.00","status":"Confirmed"},{"id":771,"ver":"V.01","status":"OTD"},{"id":2790,"ver":"V.02","status":"OTD"},{"id":772,"ver":"V.03","status":"OTD"},{"id":2611,"ver":"V.04","status":"OTD"}]
+        };
+        """#
+        func link(_ show: Int, _ source: Int, in catalog: String = sources) throws -> String {
+            try ToolDriveRatingPage.url(showID: show, sourceID: source, currentSources: Data(catalog.utf8)).absoluteString
+        }
+        let auburn = try link(2001091601, 2790)
+        try require(auburn == "https://tooldriveproject.net/?show=2001091601&src=4&view=full", "Auburn Hills V.02 follows three placeholders and V.01")
+        let coralSky = try link(1997062501, 2801)
+        try require(coralSky == "https://tooldriveproject.net/?show=1997062501&src=2&view=full", "Second Coral Sky V.01 uses its own stable source ID")
+        let reordered = sources.replacingOccurrences(of: #"{"id":460,"ver":"V.00","status":"Confirmed"},"#, with: "")
+        let fresh = try link(1997062501, 2801, in: reordered)
+        try require(fresh == "https://tooldriveproject.net/?show=1997062501&src=1&view=full", "Rating target follows a changed upstream source order")
+        try rejects("Unconfirmed show has no rating page") { _ = try link(1991051401, 2) }
+        try rejects("Confirmed placeholder must not fall back to a different OTD source") { _ = try link(1997062501, 460) }
+        try rejects("Source in another show") { _ = try link(2001091601, 2801) }
+        let duplicated = sources.replacingOccurrences(of: #""id":459"#, with: #""id":2801"#)
+        try rejects("Ambiguous source ID") { _ = try link(1997062501, 2801, in: duplicated) }
+        let moved = sources.replacingOccurrences(of: #""id":2790"#, with: #""id":2801"#)
+        try rejects("Ambiguous assignment to different shows") { _ = try link(1997062501, 2801, in: moved) }
+        let canceled = UpdateOperation()
+        canceled.cancel()
+        try rejects("Cancel before looking up a rating page") {
+            _ = try ToolDriveRatingPage.resolve(showID: 1997062501, sourceID: 2801, operation: canceled)
+        }
     }
 }

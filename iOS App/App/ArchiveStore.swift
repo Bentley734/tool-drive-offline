@@ -73,6 +73,7 @@ final class ArchiveStore: ObservableObject {
     @Published private(set) var isLoading = true
     @Published private(set) var updating = false
     @Published private(set) var updateMessage = ""
+    @Published private(set) var availableUpdate: DeviceReleaseNotice?
     @Published private(set) var wallpaperID: String
     @Published private(set) var wallpaperChoice: String
     @Published private(set) var theme: MobileTheme
@@ -84,6 +85,8 @@ final class ArchiveStore: ObservableObject {
     private let appearance: GlassWallpaperPreferences
     private let defaults: UserDefaults
     private var loading = false
+    private let launchRefresh = LaunchCatalogRefresh()
+    private var requestedCatalogCheck = false
     private var activeUpdate: UpdateOperation?
     private var currentFile: URL?
     #if os(tvOS)
@@ -175,6 +178,13 @@ final class ArchiveStore: ObservableObject {
                 return (try ArchiveSnapshot.read(bundled), bundled)
             }.value
             apply(snapshot, file: file)
+            launchRefresh.whenOnline { [weak self] in
+                Task { await self?.checkForAppRelease() }
+                Task {
+                    guard let self = self, !self.requestedCatalogCheck else { return }
+                    await self.refresh()
+                }
+            }
         } catch { loadError = error.localizedDescription }
     }
 
@@ -185,10 +195,30 @@ final class ArchiveStore: ObservableObject {
         currentFile = file
     }
 
+    private func checkForAppRelease() async {
+        guard let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else { return }
+        #if os(tvOS)
+        let package = "Tool.Drive.Offline.tvOS.Unsigned.ipa"
+        #else
+        let package = "Tool.Drive.Offline.iOS.Unsigned.ipa"
+        #endif
+        availableUpdate = try? await Task.detached(priority: .utility) {
+            let data = try UpdateOperation().fetch(DeviceReleaseNotice.latestAPI, limit: 2 * 1024 * 1024)
+            return try DeviceReleaseNotice.available(in: data, current: current, package: package)
+        }.value
+    }
+
+    // One window presents the prompt, even when several iPad windows are active.
+    func takeUpdateNotice() -> DeviceReleaseNotice? {
+        defer { availableUpdate = nil }
+        return availableUpdate
+    }
+
     func cancelUpdate() { activeUpdate?.cancel() }
 
     func refresh() async {
         guard let previousFile = currentFile, !updating else { return }
+        requestedCatalogCheck = true
         updating = true
         updateMessage = "Checking the Tool Drive Project…"
         let operation = UpdateOperation()

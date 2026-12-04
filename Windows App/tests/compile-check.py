@@ -39,7 +39,9 @@ def compile_target(name, target, sources, references):
     subprocess.run(command, cwd=root, env=env, check=True)
     print('PASS compile only: ' + name, flush=True)
 
+compile_target('UpdateFlowChecks.exe', 'exe', [windows / name for name in
+               ['tests/UpdateFlowChecks.cs', 'StartupUpdateCheck.cs', 'WindowsAppUpdateFlow.cs', 'AppRelease.cs']], refs)
 compile_target('MediaChecks.exe', 'exe', [windows / 'tests/MediaChecks.cs',
-               *sorted(windows.glob('WindowsMedia*.cs')), *sorted(windows.glob('ConcertPoster*.cs')), windows / 'WindowsLosslessAudio.cs'], refs)
+               *sorted(windows.glob('WindowsMedia*.cs')), windows / 'WindowsLosslessAudio.cs'], refs)
 compile_target('iTool-compile-check.exe', 'winexe',
                [p for p in sorted(windows.glob('*.cs')) if not p.stem.endswith('Checks')], refs + webview)

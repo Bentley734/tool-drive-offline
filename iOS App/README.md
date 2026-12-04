@@ -28,7 +28,7 @@ Choose **OLED Black** for search fields or drop-down boxes independently of your
 - Choose **Source → Save stream offline** to keep a recording on the device. **Library** shows transfer progress and completed recordings.
 - Choose **Library → Import audio from Files** to copy playable audio from your device or iCloud Drive. Select several tracks to keep them together. The app keeps each completed recording until you remove it from Library.
 - Choose **Library → Plex music library** to connect your own account and choose a server and music library. From a recording, **Source → Find on Plex** searches for its date and source version.
-- **Library → Refresh catalog** checks the Tool Drive Project for updated metadata. Browsing, bookmarks, wallpapers, imported audio and completed downloads work offline. Archive streams, fresh metadata, original-file links and Plex connections need an accessible server.
+- iTool refreshes the catalog automatically when connected after launch. **Library → Refresh catalog** also checks the Tool Drive Project for updated metadata. Browsing, bookmarks, wallpapers, imported audio and completed downloads work offline. Archive streams, fresh metadata, original-file links and Plex connections need an accessible server.
 
 The app includes concert metadata and photos. Recording audio comes from your library or the archive when you choose to listen or save. See **Resources/NOTICE.md** for catalog credits.
 

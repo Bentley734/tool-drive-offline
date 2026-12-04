@@ -51,7 +51,7 @@ for platform in ['iOS App', 'tvOS App']:
             original_reference = f'path = "{name}"; sourceTree = "<group>";'
             current_project = current_project.replace(line, line.replace(direct_reference, original_reference), 1)
     # Allow only the listed source and build entries for added features.
-    discovery_paths = ['Shared/Discovery.swift', 'App/DiscoveryView.swift' if platform == 'iOS App' else 'Shared/DiscoveryView.swift']
+    discovery_paths = ['Shared/LaunchUpdates.swift', 'Shared/Discovery.swift', 'App/DiscoveryView.swift' if platform == 'iOS App' else 'Shared/DiscoveryView.swift']
     if platform == 'iOS App':
         discovery_paths += ['Shared/StudioOffline.swift', 'Shared/StudioOfflineLibrary.swift', 'Shared/StudioArtwork.swift', 'App/StudioArtworkView.swift']
     for source_path in discovery_paths:
@@ -88,13 +88,31 @@ def without_win_inventory(source):
     return source.replace(b'            if (action == "coverage") { PublishLibrary(readOnly: true); return; }\n', b'')
 assert without_win_inventory((root / win_library).read_bytes()) == without_win_inventory(baseline(win_library)), win_library
 mac_update = 'macOS App/UpdateController.swift'
-def without_helper_launch(source):
-    # A catalog replacement cancels any album preparation based on the old snapshot.
-    source = source.replace(b'                        self.cancelLiveAlbum()\n', b'')
-    start = source.index(b'            let process = Process()')
-    end = source.index(b'            process.standardInput', start)
-    return source[:start] + source[end:]
-assert without_helper_launch((root / mac_update).read_bytes()) == without_helper_launch(baseline(mac_update)), mac_update
+old_mac_update = baseline(mac_update)
+new_mac_update = (root / mac_update).read_bytes()
+
+# Catalog scheduling and consent are separate from parsing, archive verification and installation.
+catalog_check = old_mac_update.split(b'    func startAppUpdate()')[0]
+catalog_check = catalog_check.replace(b'if let operation = catalogOperation { operation.cancel(); return }',
+                                      b'guard catalogOperation == nil else { return }')
+assert new_mac_update.split(b'    func makeAppUpdater()')[0].replace(b'                        self.cancelLiveAlbum()\n', b'') == catalog_check
+for prefix in [b'let data = try operation.fetch(', b'let archive = try operation.fetch(',
+               b'let candidate = try AppUpdate.stage(', b'let installedTeam = ', b'if let installedTeam = ']:
+    def matching_line(source):
+        return next(line.strip() for line in source.splitlines() if line.strip().startswith(prefix))
+    assert matching_line(new_mac_update) == matching_line(old_mac_update), prefix
+assert b'try AppUpdate.parse(data, current: version)' in new_mac_update
+
+def mac_install_body(source):
+    start = source.index(b'let installed = Bundle.main.bundleURL')
+    end = source.index(b'try process.run(); NSApp.terminate(nil)', start)
+    body = [line.strip() for line in source[start:end].splitlines()]
+    # The installation lock and helper arguments postdate the baseline.
+    helper = next(i for i, line in enumerate(body) if line.startswith(b'let process = Process()'))
+    io = next(i for i, line in enumerate(body) if line.startswith(b'process.standardInput'))
+    return body[:helper] + body[io:]
+assert mac_install_body(new_mac_update) == mac_install_body(old_mac_update), mac_update
+assert new_mac_update.split(b'    func javascriptJSON')[1] == old_mac_update.split(b'    func javascriptJSON')[1]
 win_update = 'Windows App/AppUpdates.cs'
 old_update, new_update = baseline(win_update), (root / win_update).read_bytes()
 def update_checks(source):

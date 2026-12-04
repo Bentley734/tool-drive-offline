@@ -67,6 +67,7 @@ struct ShowDetailView: View {
             plexRequest = nil
             copiedSource = nil
         }
+        .onDisappear { actions.cancelRating() }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { archive.toggleSaved(show.id) } label: { Image(systemName: saved ? "bookmark.fill" : "bookmark") }
@@ -75,6 +76,7 @@ struct ShowDetailView: View {
             }
         }
         .sheet(item: $actions.originalFolder) { folder in SourceBrowser(url: folder.url).ignoresSafeArea() }
+        .sheet(item: $actions.ratingPage) { page in SourceBrowser(url: page.url).ignoresSafeArea() }
         .sheet(item: $plexRequest) { request in PlexView(initialDate: show.date, version: request.version) }
     }
 
@@ -117,6 +119,11 @@ struct ShowDetailView: View {
                         .disabled(actions.preparingSource != nil)
                     }
                     Button("Open original files", systemImage: "folder") { actions.openOriginal(showID: show.id, sourceID: source.id) }
+                    if source.status == "OTD" {
+                        Button("Rate on Tool Drive", systemImage: "star") {
+                            actions.openRating(showID: show.id, sourceID: source.id)
+                        }
+                    }
                     Button("Find on Plex", systemImage: "server.rack") { plexRequest = PlexRequest(id: source.id, version: version) }
                     Button("Copy folder name", systemImage: "doc.on.doc") {
                         UIPasteboard.general.string = folder
@@ -129,6 +136,15 @@ struct ShowDetailView: View {
             }
             if actions.preparingSource == source.id || actions.findingSource == source.id {
                 ProgressView(actions.preparingSource == source.id ? "Preparing offline tracks…" : "Finding original files…").font(.caption)
+            }
+            if actions.ratingSource == source.id {
+                HStack {
+                    ProgressView("Finding rating page…").font(.caption)
+                    Button("Cancel") { actions.cancelRating() }
+                }
+            } else if let failure = actions.ratingFailure, failure.sourceID == source.id {
+                Text(failure.message).font(.caption).foregroundStyle(.secondary)
+                Button("Retry rating page") { actions.openRating(showID: show.id, sourceID: source.id) }
             }
             if let message = actions.messages[source.id] {
                 Text(message).font(.caption).foregroundStyle(.secondary)
@@ -156,24 +172,58 @@ struct ShowDetailView: View {
 }
 
 private struct PlexRequest: Identifiable { let id: Int; let version: Int? }
-private struct OriginalFolder: Identifiable { let url: URL; var id: URL { url } }
+private struct BrowserPage: Identifiable { let url: URL; var id: URL { url } }
 
 @MainActor
 private final class RecordingActions: ObservableObject {
     private let media = LiveMediaService()
-    @Published var originalFolder: OriginalFolder?
+    private var ratingTask: Task<Void, Never>?
+    @Published var ratingPage: BrowserPage?
+    @Published var ratingSource: Int?
+    @Published var ratingFailure: (sourceID: Int, message: String)?
+    @Published var originalFolder: BrowserPage?
     @Published var findingSource: Int?
     @Published var preparingSource: Int?
     @Published var messages = [Int: String]()
 
-    deinit { media.cancelAll() }
+    deinit {
+        media.cancelAll()
+        ratingTask?.cancel()
+    }
 
     func reset() {
         media.cancelAll()
+        cancelRating()
+        ratingPage = nil
+        ratingFailure = nil
         findingSource = nil
         preparingSource = nil
         originalFolder = nil
         messages.removeAll()
+    }
+
+    func cancelRating() {
+        ratingTask?.cancel()
+        ratingTask = nil
+        ratingSource = nil
+    }
+
+    func openRating(showID: Int, sourceID: Int) {
+        cancelRating()
+        ratingSource = sourceID
+        ratingFailure = nil
+        ratingTask = Task { [weak self] in
+            do {
+                let url = try await ToolDriveRatingPage.resolve(showID: showID, sourceID: sourceID)
+                guard !Task.isCancelled else { return }
+                self?.ratingPage = BrowserPage(url: url)
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.ratingFailure = (sourceID, error.localizedDescription)
+            }
+            self?.ratingSource = nil
+            self?.ratingTask = nil
+        }
     }
 
     func openOriginal(showID: Int, sourceID: Int) {
@@ -185,7 +235,7 @@ private final class RecordingActions: ObservableObject {
                 self.findingSource = nil
                 switch result {
                 case .success(let links):
-                    if let url = links[showID]?[sourceID] { self.originalFolder = OriginalFolder(url: url) }
+                    if let url = links[showID]?[sourceID] { self.originalFolder = BrowserPage(url: url) }
                     else { self.messages[sourceID] = "The archive has no original download link for this source." }
                 case .failure:
                     self.messages[sourceID] = "Couldn’t check the archive. Try Open original files again when connected."
@@ -224,7 +274,7 @@ private final class RecordingActions: ObservableObject {
     }
 }
 
-private struct SourceBrowser: UIViewControllerRepresentable {
+struct SourceBrowser: UIViewControllerRepresentable {
     let url: URL
     @Environment(\.mobileTheme) private var theme
     func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
