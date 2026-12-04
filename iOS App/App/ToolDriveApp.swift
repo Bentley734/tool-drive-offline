@@ -12,6 +12,7 @@ struct ToolDriveApp: App {
 private struct ArchiveRoot: View {
     @EnvironmentObject private var archive: ArchiveStore
     @StateObject private var audio = AudioPlayer()
+    @StateObject private var reviews = MobileReviewWorkspace()
     @StateObject private var studioArtwork = StudioArtworkLibrary()
     @StateObject private var library = MobileLibrary()
     @StateObject private var plex = MobilePlex()
@@ -22,6 +23,7 @@ private struct ArchiveRoot: View {
             .archiveWindowCanvas()
             .environmentObject(archive)
             .environmentObject(audio)
+            .environmentObject(reviews)
             .environmentObject(library)
             .environmentObject(plex)
             .environmentObject(studioOffline)

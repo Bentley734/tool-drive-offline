@@ -116,3 +116,13 @@ xcrun swiftc -parse-as-library "$ROOT/macOS App/Updates.swift" "$ROOT/macOS App/
   "$ROOT/macOS App/tests/test-app-updater.swift" -module-cache-path "$ROOT/macOS App/dist/compiler-cache" \
   -o "$SCRATCH/app-updater-checks"
 "$SCRATCH/app-updater-checks"
+
+xcrun swiftc -parse-as-library "$ROOT/macOS App/Updates.swift" "$ROOT/macOS App/LiveMedia.swift" \
+  "$ROOT/Shared/ToolDriveReviewSession.swift" "$ROOT/Shared/ToolDriveReviewEditor.swift" \
+  "$ROOT/macOS App/tests/test-tool-drive-review-editor.swift" -module-cache-path "$ROOT/macOS App/dist/compiler-cache" \
+  -framework WebKit -o "$SCRATCH/tool-drive-review-checks"
+"$SCRATCH/tool-drive-review-checks"
+
+xcrun swiftc -parse-as-library "$ROOT/tvOS App/App/TVReviewService.swift" "$ROOT/tvOS App/tests/ReviewServiceChecks.swift" \
+  -module-cache-path "$ROOT/macOS App/dist/compiler-cache" -o "$SCRATCH/tv-review-checks"
+"$SCRATCH/tv-review-checks"

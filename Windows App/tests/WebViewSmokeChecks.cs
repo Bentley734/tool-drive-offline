@@ -9,8 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-// Runs the unmodified shipping program on its normal STA thread. The only
-// automation interface used is CoreWebView2.ExecuteScriptAsync on its real view.
+// Runs the unmodified shipping program on its normal STA thread.
 internal static class WebViewSmokeChecks
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(90);
@@ -61,6 +60,7 @@ internal static class WebViewSmokeChecks
                 {
                     await Wait(() => Task.FromResult(File.Exists(Path.Combine(profile, "saved-shows.json")) &&
                         File.Exists(Path.Combine(profile, "column-layout.json"))), "persist a favorite and a resized column");
+                    CheckReviewEditor(product);
                 }
                 // This action is answered by the actual native Library service.
                 await Evaluate("document.getElementById('show-library').click()");
@@ -99,6 +99,56 @@ internal static class WebViewSmokeChecks
     private static Task<string> Evaluate(string script)
     {
         return (Task<string>)core.GetType().GetMethod("ExecuteScriptAsync", new[] { typeof(string) }).Invoke(core, new object[] { script });
+    }
+
+    // Construct the native editor without showing its account browser or touching the public service.
+    private static void CheckReviewEditor(Assembly product)
+    {
+        const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+        Type route = product.GetType("ToolDriveOffline.ToolDriveAccountRoute", true);
+        Type form = product.GetType("ToolDriveOffline.ToolDriveAccountWindow", true);
+        Type reply = product.GetType("ToolDriveOffline.ToolDriveReviewService+Result", true);
+        object catalog = window.GetType().GetField("catalog", instance).GetValue(window);
+        var request = new Dictionary<string, object> { { "action", "rate" }, { "showId", 2001091601 }, { "sourceId", 2790 } };
+        object target = route.GetMethod("Resolve", BindingFlags.Static | BindingFlags.NonPublic)
+            .Invoke(null, new object[] { catalog, request });
+        using (var composer = (Form)Activator.CreateInstance(form, instance, null, new[] { target }, null))
+        {
+            var fields = Activator.CreateInstance(reply, true);
+            reply.GetProperty("state").SetValue(fields, "ready", null);
+            reply.GetProperty("account").SetValue(fields, "fixture-account", null);
+            reply.GetProperty("rating").SetValue(fields, 8, null);
+            reply.GetProperty("review").SetValue(fields, "My published review", null);
+            var rating = (ComboBox)form.GetField("rating", instance).GetValue(composer);
+            var text = (TextBox)form.GetField("review", instance).GetValue(composer);
+            var save = (Button)form.GetField("save", instance).GetValue(composer);
+            Action read = () => {
+                form.GetMethod("ApplyRead", instance).Invoke(composer, new[] { fields });
+                form.GetMethod("UpdateControls", instance).Invoke(composer, null);
+            };
+            read();
+            if (rating.SelectedIndex != 8 || text.Text != "My published review" || save.Enabled)
+                throw new InvalidOperationException("The existing review did not open in the native editor.");
+            text.Text = "  ";
+            if (save.Enabled) throw new InvalidOperationException("A blank review could be submitted.");
+            text.Text = "My revised review";
+            if (!save.Enabled) throw new InvalidOperationException("The edited review could not be saved.");
+            rating.SelectedIndex = 0;
+            if (save.Enabled) throw new InvalidOperationException("A rating is required.");
+            rating.SelectedIndex = 9;
+            form.GetMethod("OpenAccount", instance).Invoke(composer, new object[] { false });
+            read();
+            if (text.Text != "My revised review" || rating.SelectedIndex != 9)
+                throw new InvalidOperationException("Opening the account or rechecking the service lost the draft.");
+            form.GetField("uncertain", instance).SetValue(composer, true);
+            text.Text = "  My revised review  ";
+            reply.GetProperty("rating").SetValue(fields, 9, null);
+            reply.GetProperty("review").SetValue(fields, "My revised review", null);
+            read();
+            if (save.Enabled || text.Text != "My revised review")
+                throw new InvalidOperationException("Rechecking an acknowledged review offered a duplicate submission.");
+            Console.WriteLine("PASS native review editor, existing rating/text, input validation and draft retention");
+        }
     }
     private static async Task Wait(Func<Task<bool>> predicate, string operation)
     {

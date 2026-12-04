@@ -1,4 +1,4 @@
-TOOL DRIVE OFFLINE 2.0 FOR WINDOWS
+iTool 3.0.24 for Windows
 
 Open Tool.Drive.Offline.exe on Windows 10 or 11. The app uses .NET Framework
 4.8 and the Microsoft Edge WebView2 Runtime. If the runtime is missing,
@@ -24,6 +24,11 @@ Combine sound rating, years, source status and recording type. The rating
 is the best recording quality among sources meeting your filters. Pick a
 show opens a random result. The star saves a show for later. Open a show to
 see source details, lineage, setlists and streaming or Library actions.
+
+RECORDING REVIEWS
+Choose Rate & review on an on-drive recording. Sign in to your Tool Drive
+account when prompted, then submit a 1–10 sound rating and a written review.
+Open the same recording to edit your existing review.
 
 PLAYER AND LIBRARY
 Use the player to select a track, seek, pause, or skip. Tracklist can open

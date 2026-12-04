@@ -7,6 +7,7 @@ struct TVArchiveApp: App {
     @StateObject private var player = AudioPlayer()
     @StateObject private var library = MobileLibrary(directory: URL.cachesDirectory.appending(path: "Recordings", directoryHint: .isDirectory))
     @StateObject private var downloads = TVLibraryTransfers()
+    @StateObject private var toolDriveAccount = TVToolDriveAccount()
 
     var body: some Scene {
         WindowGroup {
@@ -15,6 +16,7 @@ struct TVArchiveApp: App {
                 .environmentObject(player)
                 .environmentObject(library)
                 .environmentObject(downloads)
+                .environmentObject(toolDriveAccount)
                 .environment(\.mobileTheme, archive.theme)
                 .environment(\.mobileGlassControls, archive.glassEnabled)
                 .tint(archive.theme.accent)
@@ -84,8 +86,7 @@ private struct TVCatalogView: View {
                                     .accessibilityIdentifier("tv.appearance")
                             }
                             NavigationLink {
-                                TVWebLinkView(url: ToolDriveRatingPage.accountURL, title: "Tool Drive account",
-                                              detail: "Scan with your phone to sign in to the Tool Drive Project.")
+                                TVToolDriveAccountView()
                             } label: { Label("Tool Drive account", systemImage: "person.crop.circle") }
                             Button { path.append(.discover) } label: { Label("Discover", systemImage: "sparkles") }
                                 .accessibilityIdentifier("tv.discover")
@@ -321,8 +322,8 @@ private struct TVShowView: View {
                             if !source.gear.isEmpty { Text("Equipment · " + source.gear).font(.caption) }
                             if source.status == "OTD" {
                                 NavigationLink {
-                                    TVRatingPageView(show: show, source: source).id(source.id)
-                                } label: { Label("Rate on your phone", systemImage: "qrcode") }
+                                    TVRecordingReviewView(show: show, source: source).id(source.id)
+                                } label: { Label("Rate & review", systemImage: "star") }
                             }
                             if source.streamVersion != nil {
                                 Button { player.stream(show: show, source: source) } label: {
@@ -412,41 +413,6 @@ private struct TVFiltersView: View {
             }
             .navigationTitle("Filters")
             .archivePage(wallpaperID: archive.wallpaperID)
-        }
-    }
-}
-
-private struct TVRatingPageView: View {
-    let show: Concert
-    let source: RecordingSource
-    @State private var page: URL?
-    @State private var failure: String?
-    @State private var attempt = 0
-
-    var body: some View {
-        Group {
-            if let page {
-                TVWebLinkView(url: page, title: "Rate " + source.version,
-                              detail: "Scan with your phone to rate the recording from " + show.date + " on the Tool Drive Project.")
-            } else if let failure {
-                VStack(spacing: 24) {
-                    Text(failure)
-                    Button("Retry rating page") { attempt += 1 }
-                }
-            } else {
-                ProgressView("Finding rating page…")
-            }
-        }
-        .task(id: attempt) {
-            failure = nil
-            do {
-                let url = try await ToolDriveRatingPage.resolve(showID: show.id, sourceID: source.id)
-                guard !Task.isCancelled else { return }
-                page = url
-            } catch {
-                guard !Task.isCancelled else { return }
-                failure = error.localizedDescription
-            }
         }
     }
 }

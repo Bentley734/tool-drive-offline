@@ -1,6 +1,6 @@
-# iTool 3.0.23
+# iTool 3.0.24
 
-The app opens your offline catalog immediately and checks the Tool Drive Project for updates when a network connection is available. Starting offline defers the check until the device connects. [Release notes](docs/releases/3.0.23.md).
+Open a recording and choose **Rate & review** to publish a 1–10 sound rating and a written review from iTool. You can reopen your review to edit it. [Release notes](docs/releases/3.0.24.md).
 
 On Mac and Windows, open **History** to opt in to on-device listening history.
 View recent live and studio tracks, see listening totals, export a JSON copy,
@@ -65,7 +65,7 @@ See [ROADMAP.md](ROADMAP.md), [architecture/migration notes](docs/ARCHITECTURE.m
 
 A Windows, macOS, iPhone, iPad and Apple TV show browser for finding a Tool recording. The included catalog contains **1,299 documented shows**, captured on **November 21, 2026**.
 
-Windows/Mac builds and Apple source projects use version **3.0.23**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
+Windows/Mac builds and Apple source projects use version **3.0.24**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
 
 ## Features
 

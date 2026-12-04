@@ -334,9 +334,9 @@
       });
 
       if (payload.sourceId > 0 && onDrive) {
-        addSourceButton(row, 'Rate on Tool Drive', () => {
+        addSourceButton(row, 'Rate & review', () => {
           bridge('toolDriveAccount', {action: 'rate', showId: payload.showId, sourceId: payload.sourceId});
-        }, {title: 'Open this recording’s ratings on the Tool Drive Project'});
+        }, {title: 'Write or edit your Tool Drive review for this recording'});
       }
 
       if (link && link.downloadAvailable) {

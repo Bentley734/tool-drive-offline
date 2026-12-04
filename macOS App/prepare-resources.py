@@ -20,6 +20,8 @@ assert 4 <= len(visualizers) <= 30 and len({p['id'] for p in visualizers}) == le
 assert [p['id'] for p in visualizers[:4]] == ['ember','tidal','prism','tunnel']
 assert all(p['renderer'] in ['flame','tunnel','geometry'] and p['id'].isascii() and p['id'].isalnum() for p in visualizers)
 shutil.copyfile(root / 'macOS App/visualizers.json', output / 'visualizers.json')
+if not args.windows:
+    shutil.copyfile(root / 'Shared/tool-drive-review.js', output / 'tool-drive-review.js')
 replacements = {
     "img-src data:;": "img-src file: data:;",
     "localStorage.getItem('tool-offline-saved-v1')": "window.toolMac.load()",

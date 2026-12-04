@@ -24,6 +24,8 @@ SOURCES=(
   "$ROOT/macOS App/PlaybackEqualizer.swift"
   "$ROOT/macOS App/LibraryController.swift"
   "$ROOT/macOS App/DownloadBrowser.swift"
+  "$ROOT/Shared/ToolDriveReviewEditor.swift"
+  "$ROOT/Shared/ToolDriveReviewSession.swift"
   "$ROOT/macOS App/ToolDriveAccountWindow.swift"
   "$ROOT/macOS App/PlexService.swift"
   "$ROOT/macOS App/DesktopStudio.swift" "$ROOT/Shared/StudioArtwork.swift" "$ROOT/macOS App/MacStudioArtwork.swift"

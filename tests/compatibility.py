@@ -53,11 +53,16 @@ for platform in ['iOS App', 'tvOS App']:
     # Allow only the listed source and build entries for added features.
     discovery_paths = ['Shared/LaunchUpdates.swift', 'Shared/Discovery.swift', 'App/DiscoveryView.swift' if platform == 'iOS App' else 'Shared/DiscoveryView.swift']
     if platform == 'iOS App':
-        discovery_paths += ['Shared/StudioOffline.swift', 'Shared/StudioOfflineLibrary.swift', 'Shared/StudioArtwork.swift', 'App/StudioArtworkView.swift']
+        discovery_paths += ['Shared/StudioOffline.swift', 'Shared/StudioOfflineLibrary.swift', 'Shared/StudioArtwork.swift', 'App/StudioArtworkView.swift',
+                            'Shared/ToolDriveReviewSession.swift', 'Shared/ToolDriveReviewEditor.swift',
+                            'App/RecordingReviewView.swift', '../Shared/tool-drive-review.js']
+    else:
+        discovery_paths += ['App/TVReviewService.swift', 'App/TVRecordingReviewView.swift']
     for source_path in discovery_paths:
         file_id = hashlib.sha1((platform + source_path + 'file').encode()).hexdigest()[:24].upper()
         build_id = hashlib.sha1((platform + source_path + 'build').encode()).hexdigest()[:24].upper()
-        expected_file = f'{file_id} = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "{source_path}"; sourceTree = SOURCE_ROOT; }};\n'
+        file_type = 'sourcecode.javascript' if source_path.endswith('.js') else 'sourcecode.swift'
+        expected_file = f'{file_id} = {{isa = PBXFileReference; lastKnownFileType = {file_type}; path = "{source_path}"; sourceTree = SOURCE_ROOT; }};\n'
         expected_build = f'{build_id} = {{isa = PBXBuildFile; fileRef = {file_id}; }};\n'
         assert current_project.count(expected_file) == 1 and current_project.count(expected_build) == 1, project
         current_project = current_project.replace(expected_file, '').replace(expected_build, '')

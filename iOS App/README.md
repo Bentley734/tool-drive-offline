@@ -1,6 +1,6 @@
 # iTool for iPhone and iPad
 
-Version 3.0.0 (development).
+Version 3.0.24.
 
 Open **Tool Drive Offline.xcodeproj** in Xcode 26 or later on a Mac. Choose the **Tool Drive Offline** scheme, select an iPhone or iPad simulator running iOS 17 or later, and press **Run**. All sources, concert photography, icon layers, visualizers and the offline catalog are included in the standalone project download.
 
@@ -11,6 +11,8 @@ To run on your own iPhone or iPad, connect the device to your Mac and select it 
 ## Browse the archive
 
 Search 1,299 documented shows by venue, city, date, song or recording details. The initial **On the drive** filter includes 759 shows with 1,342 available recording sources in the bundled November 21, 2026 catalog. Open **Filters** to include the full archive. A rating measures the sound quality of a recording on a ten-point scale.
+
+Open an on-drive recording’s **Source → Rate & review** to choose a score from 1 to 10 and write a review. **Publish** saves it under your Tool Drive account. Reopen the same recording to edit your review. The first time you use the editor, sign in inside iTool.
 
 On iPhone, tap a result to open its recordings and setlist. On iPad, the catalog and selected show share the screen when space permits. Tap the bookmark to keep a show in **Saved**. Open the palette in the catalog toolbar for **Appearance**.
 
