@@ -59,7 +59,7 @@
     },
     copy: value => send('clipboard', value),
     history: value => send('history', value),
-    posters: value => send('posters', value),
+    toolDriveAccount: value => send('toolDriveAccount', value),
     setTheme(id) {
       if (!standard.includes(id) && !(bridge.liquidGlassEnabled && id === glass)) return;
       if (id !== glass) bridge.lastStandardTheme = id;

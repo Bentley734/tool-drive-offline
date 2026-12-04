@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/tool-drive-tests.XXXXXX")"
 trap 'rm -rf "$SCRATCH"' EXIT
-xcrun swiftc "$ROOT/macOS App/Updates.swift" "$ROOT/macOS App/tests/main.swift" -module-cache-path "$ROOT/macOS App/dist/compiler-cache" -o "$SCRATCH/checks"
+xcrun swiftc "$ROOT/Shared/LaunchUpdates.swift" "$ROOT/macOS App/Updates.swift" "$ROOT/macOS App/tests/main.swift" -module-cache-path "$ROOT/macOS App/dist/compiler-cache" -o "$SCRATCH/checks"
 "$SCRATCH/checks" "$ROOT" "$SCRATCH" "$@"
 xcrun swiftc "$ROOT/macOS App/Updates.swift" "$ROOT/macOS App/LiveMedia.swift" \
   "$ROOT/macOS App/PlexService.swift" "$ROOT/Shared/StudioOffline.swift" "$ROOT/macOS App/StudioOfflineLibrary.swift" "$ROOT/macOS App/PlayerController.swift" \
@@ -55,7 +55,6 @@ python3 "$ROOT/macOS App/tests/test-themes.py"
 python3 "$ROOT/verify_catalog.py"
 node "$ROOT/tests/recording-coverage.test.cjs"
 node "$ROOT/tests/live-albums.test.cjs"
-node "$ROOT/tests/poster-match.test.cjs"
 if [[ "${TOOL_DRIVE_GUI_TEST:-0}" == "1" && -x "$ROOT/macOS App/dist/Tool Drive Offline.app/Contents/MacOS/ToolDriveOffline" ]]; then
   mkdir -p "$SCRATCH/gui-data"
   TOOL_DRIVE_DATA_DIR="$SCRATCH/gui-data" \
@@ -100,11 +99,6 @@ xcrun swiftc "$ROOT/macOS App/Updates.swift" "$ROOT/macOS App/LiveMedia.swift" \
   -module-cache-path "$ROOT/macOS App/dist/compiler-cache" -framework AppKit -framework Security -o "$SCRATCH/mac-artwork-checks"
 "$SCRATCH/mac-artwork-checks"
 
-xcrun swiftc "$ROOT/Shared/StudioArtwork.swift" "$ROOT/Shared/ConcertPosterStore.swift" \
-  "$ROOT/macOS App/MacConcertPosters.swift" "$ROOT/macOS App/tests/test-concert-posters.swift" -parse-as-library \
-  -module-cache-path "$ROOT/macOS App/dist/compiler-cache" -framework AppKit -o "$SCRATCH/concert-poster-checks"
-"$SCRATCH/concert-poster-checks"
-
 node "$ROOT/tests/player-artwork.test.cjs"
 xcrun swiftc "$ROOT/macOS App/Updates.swift" "$ROOT/macOS App/LiveMedia.swift" \
   "$ROOT/macOS App/PlexService.swift" "$ROOT/Shared/StudioOffline.swift" "$ROOT/macOS App/StudioOfflineLibrary.swift" \
@@ -117,3 +111,8 @@ node "$ROOT/tests/queue-editor.test.cjs"
 node "$ROOT/tests/visualizer-geometry.test.cjs"
 node "$ROOT/tests/mobile-visualizers.test.cjs"
 node "$ROOT/tests/logo-catalog.test.cjs"
+
+xcrun swiftc -parse-as-library "$ROOT/macOS App/Updates.swift" "$ROOT/macOS App/MacAppUpdater.swift" \
+  "$ROOT/macOS App/tests/test-app-updater.swift" -module-cache-path "$ROOT/macOS App/dist/compiler-cache" \
+  -o "$SCRATCH/app-updater-checks"
+"$SCRATCH/app-updater-checks"

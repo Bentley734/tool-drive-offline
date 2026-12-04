@@ -56,8 +56,9 @@ Plex settings, and the private web profile that remembers Settings choices.
 Updates has separate controls for catalog metadata and the Windows app.
 A catalog refresh validates all four metadata snapshots before replacing
 the working cache. The app updater verifies the repository, release version,
-SHA-256 digest, size and executable identity. Choose Restart to update when
-ready. Updating requires write access to the executable's folder.
+SHA-256 digest, size and executable identity. When a newer release is found,
+choose Update and restart in the launch prompt to download and install it.
+iTool reopens automatically. Choose Later to keep the current version for this session. Updating requires write access to the executable's folder.
 
 BUILD FROM SOURCE
 Run Windows App\build-app.ps1 with Python 3.9+ and .NET Framework installed.

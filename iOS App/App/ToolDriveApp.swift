@@ -2,13 +2,15 @@ import SwiftUI
 
 @main
 struct ToolDriveApp: App {
+    @StateObject private var archive = ArchiveStore()
+
     var body: some Scene {
-        WindowGroup { ArchiveRoot() }
+        WindowGroup { ArchiveRoot().environmentObject(archive) }
     }
 }
 
 private struct ArchiveRoot: View {
-    @StateObject private var archive = ArchiveStore()
+    @EnvironmentObject private var archive: ArchiveStore
     @StateObject private var audio = AudioPlayer()
     @StateObject private var studioArtwork = StudioArtworkLibrary()
     @StateObject private var library = MobileLibrary()
@@ -40,6 +42,7 @@ struct CatalogDevicePreviews: PreviewProvider {
             ArchiveRoot().previewDevice("iPad Pro 11-inch (M4)")
                 .previewInterfaceOrientation(.landscapeLeft).previewDisplayName("iPad landscape")
         }
+        .environmentObject(ArchiveStore())
     }
 }
 #endif

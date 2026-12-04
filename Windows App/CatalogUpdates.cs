@@ -95,6 +95,31 @@ namespace ToolDriveOffline
             return new CatalogUpdateResult { Catalog = candidate, Changes = changes, CheckedAtUtc = checkedAt };
         }
 
+        internal static async Task<int> CurrentRatingPositionAsync(long showId, long sourceId, CancellationToken token)
+        {
+            Uri address = new Uri("https://tooldriveproject.net/data/02-sources.js?offline-check=" +
+                DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
+            string text = await DownloadAsync(address, token).ConfigureAwait(false);
+            return await Task.Run(() => RatingSourcePosition(text, showId, sourceId), token).ConfigureAwait(false);
+        }
+
+        internal static int RatingSourcePosition(string text, long showId, long sourceId)
+        {
+            var sources = Object(Constant(text, "SOURCES_DATA"), "recordings");
+            object entries;
+            if (!sources.TryGetValue(showId.ToString(CultureInfo.InvariantCulture), out entries)) return -1;
+            var rows = Array(entries, "show recordings");
+            int position = -1;
+            for (int index = 0; index < rows.Count; index++)
+            {
+                var row = Object(rows[index], "recording");
+                if (Id(Required(row, "id"), "recording ID") != sourceId) continue;
+                if (position != -1 || !System.Object.Equals(Required(row, "status"), "OTD")) return -1;
+                position = index;
+            }
+            return position;
+        }
+
         private static async Task<string> DownloadAsync(Uri address, CancellationToken token)
         {
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;

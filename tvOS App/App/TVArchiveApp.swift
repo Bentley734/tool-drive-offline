@@ -1,3 +1,4 @@
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 @main
@@ -23,7 +24,7 @@ struct TVArchiveApp: App {
     }
 }
 
-private enum TVRoute: Hashable { case show(Int), library, discover }
+private enum TVRoute: Hashable { case show(Int), library, discover, release(DeviceReleaseNotice) }
 
 private struct TVCatalogView: View {
     @EnvironmentObject private var archive: ArchiveStore
@@ -39,6 +40,8 @@ private struct TVCatalogView: View {
     #endif
     @State private var showingFilters = false
     @State private var showingAppearance = false
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var updatePrompt: DeviceReleaseNotice?
 
     var body: some View {
         let matches = filters.matches(archive.shows, query: query, savedOnly: savedOnly, savedIDs: archive.savedIDs, sort: sort)
@@ -80,6 +83,10 @@ private struct TVCatalogView: View {
                                 Button { showingAppearance = true } label: { Label("Appearance", systemImage: "paintpalette") }
                                     .accessibilityIdentifier("tv.appearance")
                             }
+                            NavigationLink {
+                                TVWebLinkView(url: ToolDriveRatingPage.accountURL, title: "Tool Drive account",
+                                              detail: "Scan with your phone to sign in to the Tool Drive Project.")
+                            } label: { Label("Tool Drive account", systemImage: "person.crop.circle") }
                             Button { path.append(.discover) } label: { Label("Discover", systemImage: "sparkles") }
                                 .accessibilityIdentifier("tv.discover")
                             HStack(spacing: 16) {
@@ -139,12 +146,29 @@ private struct TVCatalogView: View {
                     TVLibraryView()
                 case .discover:
                     DiscoveryView { TVShowView(show: $0) }
+                case .release(let notice):
+                    TVWebLinkView(url: notice.url, title: "iTool \(notice.version)",
+                                  detail: "Open the release on another device to download, sign and install the Apple TV package.")
                 }
             }
             .fullScreenCover(isPresented: $showingAppearance) { TVAppearanceView() }
             .sheet(isPresented: $showingFilters) { TVFiltersView(filters: $filters, sort: $sort) }
         }
         .fullScreenCover(isPresented: $player.isExpanded) { TVPlayerView() }
+        .onChange(of: pendingUpdate, initial: true) { _, pending in
+            if pending != nil, let notice = archive.takeUpdateNotice() { updatePrompt = notice }
+        }
+        .alert(item: $updatePrompt) { notice in
+            Alert(title: Text("iTool \(notice.version) is available"),
+                  message: Text("The Apple TV package requires signing and installation with your usual sideloading tool."),
+                  primaryButton: .default(Text("View release")) { path.append(.release(notice)) },
+                  secondaryButton: .cancel(Text("Later")))
+        }
+    }
+
+    private var pendingUpdate: DeviceReleaseNotice? {
+        guard scenePhase == .active, path.isEmpty, !showingAppearance, !showingFilters, !player.isExpanded else { return nil }
+        return archive.availableUpdate
     }
 
     private var catalogTitle: String? {
@@ -295,6 +319,11 @@ private struct TVShowView: View {
                             if let rating = source.rating { Text("Sound rating \(rating.formatted()) / 10").font(.caption) }
                             if !source.taper.isEmpty { Text("Taper · " + source.taper).font(.caption) }
                             if !source.gear.isEmpty { Text("Equipment · " + source.gear).font(.caption) }
+                            if source.status == "OTD" {
+                                NavigationLink {
+                                    TVRatingPageView(show: show, source: source).id(source.id)
+                                } label: { Label("Rate on your phone", systemImage: "qrcode") }
+                            }
                             if source.streamVersion != nil {
                                 Button { player.stream(show: show, source: source) } label: {
                                     Label(player.isVisible && player.sourceID == source.id ? "Now Playing" : "Stream", systemImage: "play.fill")
@@ -384,5 +413,69 @@ private struct TVFiltersView: View {
             .navigationTitle("Filters")
             .archivePage(wallpaperID: archive.wallpaperID)
         }
+    }
+}
+
+private struct TVRatingPageView: View {
+    let show: Concert
+    let source: RecordingSource
+    @State private var page: URL?
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        Group {
+            if let page {
+                TVWebLinkView(url: page, title: "Rate " + source.version,
+                              detail: "Scan with your phone to rate the recording from " + show.date + " on the Tool Drive Project.")
+            } else if let failure {
+                VStack(spacing: 24) {
+                    Text(failure)
+                    Button("Retry rating page") { attempt += 1 }
+                }
+            } else {
+                ProgressView("Finding rating page…")
+            }
+        }
+        .task(id: attempt) {
+            failure = nil
+            do {
+                let url = try await ToolDriveRatingPage.resolve(showID: show.id, sourceID: source.id)
+                guard !Task.isCancelled else { return }
+                page = url
+            } catch {
+                guard !Task.isCancelled else { return }
+                failure = error.localizedDescription
+            }
+        }
+    }
+}
+
+struct TVWebLinkView: View {
+    let url: URL
+    let title: String
+    let detail: String
+    @Environment(\.dismiss) private var dismiss
+
+    private var code: CGImage? {
+        let generator = CIFilter.qrCodeGenerator()
+        generator.message = Data(url.absoluteString.utf8)
+        guard let output = generator.outputImage else { return nil }
+        return CIContext().createCGImage(output, from: output.extent)
+    }
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text(title).font(.title.bold())
+            if let image = code {
+                Image(decorative: image, scale: 1)
+                    .interpolation(.none).resizable().frame(width: 320, height: 320)
+                    .padding(36).background(.white)
+            }
+            Text(detail)
+            Text(url.absoluteString).font(.caption.monospaced()).foregroundStyle(.secondary)
+            Button("Done") { dismiss() }
+        }
+        .padding(40)
     }
 }

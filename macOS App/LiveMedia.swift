@@ -1,5 +1,66 @@
 import Foundation
 
+enum ToolDriveRatingPage {
+    static let accountURL = URL(string: "https://tooldriveproject.net/")!
+
+    // Public recording links use a zero-based position within the full show source list.
+    static func url(showID: Int, sourceIndex: Int) -> URL? {
+        guard showID > 0, sourceIndex >= 0 else { return nil }
+        var components = URLComponents(url: accountURL, resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "show", value: String(showID)),
+                                  URLQueryItem(name: "src", value: String(sourceIndex)),
+                                  URLQueryItem(name: "view", value: "full")]
+        return components?.url
+    }
+
+    static func url(showID: Int, sourceID: Int, currentSources data: Data) throws -> URL {
+        guard showID > 0, sourceID > 0,
+              let catalog = try CatalogUpdate.constant(data, "SOURCES_DATA") as? [String: [[String: Any]]],
+              let sources = catalog[String(showID)] else {
+            throw UpdateError("This show could not be found in the current Tool Drive catalog.")
+        }
+        // Compare stable IDs in the complete upstream order. Different tapers can share a version.
+        func matchesSource(_ source: [String: Any]) -> Bool {
+            guard let number = source["id"] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return false }
+            return number as? Int == sourceID
+        }
+        let matches = sources.indices.filter { matchesSource(sources[$0]) }
+        let alsoInAnotherShow = catalog.contains { id, rows in
+            id != String(showID) && rows.contains(where: matchesSource)
+        }
+        guard matches.count == 1, let index = matches.first,
+              !alsoInAnotherShow,
+              sources[index]["status"] as? String == "OTD",
+              let page = url(showID: showID, sourceIndex: index) else {
+            throw UpdateError("This recording could not be matched to an on-drive source in the current Tool Drive catalog.")
+        }
+        return page
+    }
+
+    static func resolve(showID: Int, sourceID: Int, operation: UpdateOperation) throws -> URL {
+        guard showID > 0, sourceID > 0 else { throw UpdateError("The requested recording is invalid.") }
+        let data = try operation.fetch(LiveMediaParser.sourceURL, limit: 4 * 1024 * 1024)
+        let page = try url(showID: showID, sourceID: sourceID, currentSources: data)
+        try operation.check()
+        return page
+    }
+
+    static func resolve(showID: Int, sourceID: Int) async throws -> URL {
+        let operation = UpdateOperation()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    continuation.resume(with: Result {
+                        try resolve(showID: showID, sourceID: sourceID, operation: operation)
+                    })
+                }
+            }
+        } onCancel: {
+            operation.cancel()
+        }
+    }
+}
+
 struct LiveTrack: Equatable {
     let number: Int
     let title: String

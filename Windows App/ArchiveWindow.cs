@@ -5,7 +5,9 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Net.NetworkInformation;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -23,17 +25,18 @@ namespace ToolDriveOffline
         private readonly SavedStore saved;
         private readonly WindowsMediaService media;
         private readonly ListeningHistory history;
-        private readonly ConcertPosterController posters;
         private readonly string startupWarning;
         private Catalog catalog;
         private string catalogJson;
-        private AppRelease stagedRelease;
-        private string stagedExe;
+        private readonly WindowsAppUpdateFlow appUpdateFlow;
         private CancellationTokenSource catalogCheck, appCheck;
+        private readonly StartupUpdateCheck startupCatalog = new StartupUpdateCheck(), startupApp = new StartupUpdateCheck();
+        private readonly System.Windows.Forms.Timer updateConnectivity = new System.Windows.Forms.Timer { Interval = 5000 };
         private bool ready, closing, fullScreen, historyExportOpen;
         private Rectangle previousBounds;
         private FormWindowState previousState;
         private Icon selectedIcon;
+        private ToolDriveAccountWindow accountWindow;
 
         internal ArchiveWindow(Catalog initialCatalog, string warning)
         {
@@ -64,10 +67,6 @@ namespace ToolDriveOffline
             SetIcon("multicolor");
             media = new WindowsMediaService(DesktopBootstrap.Profile, () => catalogJson, Emit);
             history = new ListeningHistory(DesktopBootstrap.Profile);
-            posters = new ConcertPosterController(this, DesktopBootstrap.Profile, (showId, sourceId) => {
-                var show = catalog.shows.FirstOrDefault(item => item.id == showId);
-                return show != null && (sourceId == 0 || show.sources.Any(source => source.id == sourceId));
-            }, state => Emit("macPosterState", state));
             media.GetLosslessDecoder = () =>
             {
                 bool arm = String.Equals(Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE"), "ARM64", StringComparison.OrdinalIgnoreCase)
@@ -76,8 +75,14 @@ namespace ToolDriveOffline
                 return DesktopBootstrap.Materialize("Lossless-" + arch + ".exe", "Lossless.exe");
             };
             media.OpenOriginalFolder = (uri, sourceID) => new OriginalDownloadWindow(uri, sourceID, media).Show(this);
+            appUpdateFlow = new WindowsAppUpdateFlow(AppUpdater.CheckAsync, AppUpdater.DownloadAsync,
+                (release, path) => {
+                    string error;
+                    return AppUpdater.BeginInstall(release, path, Application.ExecutablePath, out error) ? null : error;
+                });
+            updateConnectivity.Tick += async delegate { await CheckLaunchUpdates(); };
             Shown += async delegate { await StartWebView(); };
-            FormClosing += delegate { closing = true; if (catalogCheck != null) catalogCheck.Cancel(); if (appCheck != null) appCheck.Cancel(); SaveBounds(); };
+            FormClosing += delegate { closing = true; updateConnectivity.Dispose(); if (catalogCheck != null) catalogCheck.Cancel(); if (appCheck != null) appCheck.Cancel(); SaveBounds(); };
             FormClosed += delegate { media.Dispose(); if (selectedIcon != null) selectedIcon.Dispose(); };
         }
 
@@ -206,12 +211,11 @@ namespace ToolDriveOffline
                         AppUpdater.AcknowledgeHealthyLaunch();
                         if (startupWarning != null) Notice(startupWarning);
                         EmitHistory();
-                        Task catalogs = UpdateCatalog(); Task app = UpdateApplication();
-                        await Task.WhenAll(catalogs, app);
+                        await CheckLaunchUpdates();
                         break;
                     case "updates":
-                        if (body as string == "app") await UpdateApplication();
-                        if (body as string == "catalog") await UpdateCatalog();
+                        if (ready && body as string == "app") await UpdateApplication(false);
+                        if (ready && body as string == "catalog") await UpdateCatalog(false);
                         break;
                     case "saved":
                         var list = body as System.Collections.IList;
@@ -235,10 +239,10 @@ namespace ToolDriveOffline
                         string text = body as string;
                         if (!String.IsNullOrEmpty(text) && text.Length <= 8192) Clipboard.SetText(text);
                         break;
-                    case "appIcon": SetIcon(body as string); break;
-                    case "posters":
-                        if (ready) await posters.Handle(body as Dictionary<string, object>);
+                    case "toolDriveAccount":
+                        if (ready) OpenToolDriveAccount(body as Dictionary<string, object>);
                         break;
+                    case "appIcon": SetIcon(body as string); break;
                     case "history":
                         if (ready) HandleHistory(body as Dictionary<string, object>);
                         break;
@@ -250,6 +254,24 @@ namespace ToolDriveOffline
             }
             catch (OperationCanceledException) { }
             catch (Exception) { Notice("That action could not finish. Please try again."); }
+        }
+
+        private void OpenToolDriveAccount(Dictionary<string, object> body)
+        {
+            ToolDriveAccountRoute target = ToolDriveAccountRoute.Resolve(catalog, body);
+            if (target == null) { Notice("Choose a recording from the current catalog to rate it."); return; }
+            if (accountWindow == null || accountWindow.IsDisposed)
+            {
+                accountWindow = new ToolDriveAccountWindow(target);
+                accountWindow.FormClosed += delegate { accountWindow = null; };
+                accountWindow.Show(this);
+            }
+            else
+            {
+                accountWindow.SetDestination(target);
+                if (accountWindow.WindowState == FormWindowState.Minimized) accountWindow.WindowState = FormWindowState.Normal;
+                accountWindow.Activate();
+            }
         }
 
         private void SetIcon(string id)
@@ -351,9 +373,57 @@ namespace ToolDriveOffline
         {
             Script("window.macUpdateState?.apply(null," + CatalogUpdater.Serializer().Serialize(new object[] {kind, text, button, busy, staged}) + ")");
         }
-        private async Task UpdateCatalog()
+        private static bool InternetAvailable()
         {
-            if (catalogCheck != null) { catalogCheck.Cancel(); return; }
+            // Network List Manager distinguishes Internet access from a connected LAN.
+            // Reading its status sends no probe to the catalog or another web endpoint.
+            object manager = null;
+            try
+            {
+                Type type = Type.GetTypeFromCLSID(new Guid("DCB00C01-570F-4A9B-8D69-199FDBA5723B"));
+                manager = Activator.CreateInstance(type);
+                return (bool)type.InvokeMember("IsConnectedToInternet", BindingFlags.GetProperty, null, manager, null);
+            }
+            catch (COMException) { }
+            catch (TargetInvocationException) { }
+            catch (MissingMemberException) { }
+            catch (UnauthorizedAccessException) { }
+            finally { if (manager != null) Marshal.ReleaseComObject(manager); }
+            // Use interface status if the system connectivity service is unavailable.
+            try { return NetworkInterface.GetIsNetworkAvailable(); }
+            catch (NetworkInformationException) { return true; }
+        }
+
+        private Task CheckLaunchUpdates()
+        {
+            bool online = InternetAvailable();
+            return Task.WhenAll(UpdateCatalog(true, online), UpdateApplication(true, online));
+        }
+
+        private void StopConnectivityCheckIfFinished()
+        {
+            if (!startupCatalog.Pending && !startupApp.Pending) updateConnectivity.Stop();
+        }
+
+        private bool ShouldUpdate(string kind, StartupUpdateCheck startup, bool automatic, bool? knownOnline, CancellationTokenSource active)
+        {
+            if (closing) return false;
+            bool online = !startup.Pending || active != null || (knownOnline ?? InternetAvailable());
+            UpdateCheckAction action = startup.Request(automatic, online, active != null);
+            StopConnectivityCheckIfFinished();
+            if (action == UpdateCheckAction.Cancel) active.Cancel();
+            if (action == UpdateCheckAction.WaitForInternet)
+            {
+                if (!updateConnectivity.Enabled) updateConnectivity.Start();
+                string message = kind == "app" ? "Waiting for internet to check for app updates." : "Waiting for internet to check the catalog.";
+                UpdateState(kind, message, "Check now", false, false);
+            }
+            return action == UpdateCheckAction.Check;
+        }
+
+        private async Task UpdateCatalog(bool automatic, bool? online = null)
+        {
+            if (!ShouldUpdate("catalog", startupCatalog, automatic, online, catalogCheck)) return;
             using (var cts = catalogCheck = new CancellationTokenSource())
             {
                 try
@@ -363,6 +433,7 @@ namespace ToolDriveOffline
                     cts.Token.ThrowIfCancellationRequested();
                     if (closing) return;
                     CatalogCache.Save(result.Catalog, result.CheckedAtUtc);
+                    startupCatalog.Succeeded(); StopConnectivityCheckIfFinished();
                     catalog = result.Catalog; catalogJson = CatalogUpdater.Serializer().Serialize(catalog);
                     Emit("applyMacCatalog", catalog);
                     UpdateState("catalog", result.Changes.Summary, "Check now", false, false);
@@ -372,32 +443,39 @@ namespace ToolDriveOffline
                 finally { catalogCheck = null; }
             }
         }
-        private async Task UpdateApplication()
+        private async Task UpdateApplication(bool automatic, bool? online = null)
         {
-            if (appCheck != null) { appCheck.Cancel(); return; }
+            if (appUpdateFlow.Installing || !ShouldUpdate("app", startupApp, automatic, online, appCheck)) return;
             using (var cts = appCheck = new CancellationTokenSource())
             {
                 try
                 {
-                    if (stagedRelease != null && stagedExe != null)
-                    {
-                        string error;
-                        if (!AppUpdater.BeginInstall(stagedRelease, stagedExe, Application.ExecutablePath, out error)) Notice(error);
-                        else Close();
-                        return;
-                    }
-                    UpdateState("app", "Checking for a newer version…", "Cancel", true, false);
-                    AppRelease release = await AppUpdater.CheckAsync(cts.Token);
-                    if (release == null) { UpdateState("app", "You have the latest version.", "Check now", false, false); return; }
-                    UpdateState("app", "Downloading " + release.TagName + "…", "Cancel", true, false);
-                    string candidate = await AppUpdater.DownloadAsync(release, cts.Token);
-                    cts.Token.ThrowIfCancellationRequested();
-                    stagedRelease = release; stagedExe = candidate;
-                    UpdateState("app", release.TagName + " is ready.", "Restart to update", false, true);
+                    bool restart = await appUpdateFlow.Run(automatic,
+                        async release => {
+                            // A modal dialog must open after WebView2 has returned from its message callback.
+                            await Task.Yield();
+                            cts.Token.ThrowIfCancellationRequested();
+                            return !closing && WindowsAppUpdatePrompt.Confirm(this, release.TagName);
+                        }, (text, button, busy, staged) => UpdateState("app", text, button, busy, staged), cts.Token);
+                    startupApp.Succeeded();
+                    if (restart) Close();
                 }
-                catch (OperationCanceledException) { UpdateState("app", "Check canceled.", "Check now", false, false); }
-                catch (Exception) { UpdateState("app", "The app update could not be checked or verified.", "Try again", false, false); }
-                finally { appCheck = null; }
+                catch (OperationCanceledException)
+                {
+                    UpdateState("app", cts.IsCancellationRequested ? "App update canceled." : "The app update timed out.",
+                        appUpdateFlow.HasOffer ? "Review update" : "Check now", false, false);
+                }
+                catch (Exception)
+                {
+                    UpdateState("app", "The app update could not be checked or verified.",
+                        appUpdateFlow.HasOffer ? "Review update" : "Try again", false, false);
+                }
+                finally
+                {
+                    if (appUpdateFlow.HasOffer) startupApp.Succeeded();
+                    if (!closing) StopConnectivityCheckIfFinished();
+                    appCheck = null;
+                }
             }
         }
 

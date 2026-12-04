@@ -179,6 +179,13 @@
   });
   heroToggle.append(showHero, element('span', '', 'Show hero'));
   appearance.insertBefore(heroToggle, appearance.querySelector('fieldset'));
+  const account = addSection('Tool Drive Project', []);
+  const accountButton = element('button', '', 'Open Tool Drive account');
+  accountButton.id = 'tdp-account';
+  accountButton.type = 'button';
+  accountButton.addEventListener('click', () => bridge.toolDriveAccount({action: 'open'}));
+  account.append(accountButton);
+
   addSection('Logos', [
     ['logo-choice', 'Header logo', 'logo'],
     ['hero-logo-choice', 'Hero logo', 'logo']

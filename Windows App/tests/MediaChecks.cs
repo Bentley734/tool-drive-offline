@@ -1023,46 +1023,12 @@ namespace ToolDriveOffline
                 }
             }
         }
-        static void CheckPosters(string root)
-        {
-            string originals = Path.Combine(root, "input", "2020");
-            Directory.CreateDirectory(originals);
-            string png = Path.Combine(originals, "2020-01-22 Dallas.png");
-            byte[] original = CoverImage(ImageFormat.Png);
-            File.WriteAllBytes(png, original);
-            File.WriteAllText(Path.Combine(originals, "notes.txt"), "Dallas");
-            var batch = ConcertPosterController.FindFiles(new[] { Path.Combine(root, "input") }, true);
-            Check(batch.files.Count == 1 && batch.files.Single().Value == png && batch.files.Single().Key.Length == 32,
-                  "Poster folder scan finds nested images and gives each a temporary token");
-            var store = new ConcertPosterStore(root);
-            store.Assign(Show, png, Source);
-            var reopened = new ConcertPosterStore(root);
-            var poster = reopened.List().Single();
-            Check(poster.showId == Show && poster.sourceId == Source && poster.filename == Path.GetFileName(png)
-                  && poster.jpeg == null && reopened.Read(Show, true).jpeg[0] == 0xff, "Poster and source survive reopening; listing reads metadata only");
-            string invalid = Path.Combine(originals, "broken.jpg");
-            File.WriteAllText(invalid, "invalid image");
-            bool rejected = false;
-            try { reopened.Assign(Show, invalid, null); }
-            catch (InvalidDataException) { rejected = true; }
-            Check(rejected && reopened.Read(Show, false).sourceId == Source, "Failed replacement keeps existing poster and source");
-            reopened.Assign(Show, png, null);
-            Check(reopened.Read(Show, false).sourceId == Source, "Replacing artwork preserves preferred recording");
-            reopened.Prefer(Show, null);
-            Check(reopened.Read(Show, false).sourceId == null, "Preferred recording can be cleared");
-            reopened.Remove(Show);
-            Check(reopened.List().Length == 0 && File.ReadAllBytes(png).SequenceEqual(original),
-                  "Removing a wall poster preserves the original image");
-        }
-
         static int Main(string[] args)
         {
             string root =
                 Path.Combine(Path.GetTempPath(), "ToolDriveMediaChecks-" + Guid.NewGuid().ToString("N"));
             try
             {
-                CheckPosters(Path.Combine(root, "PosterFixture"));
-                if (args.Length == 1 && args[0] == "--posters") return 0;
                 Run(root).GetAwaiter().GetResult();
                 CheckLiveAlbums(Path.Combine(root, "LiveAlbumFixture")).GetAwaiter().GetResult();
                 if (args.Length == 2)

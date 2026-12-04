@@ -9,6 +9,76 @@ func rejects(_ message: String, _ block: () throws -> Void) throws {
     do { try block() } catch { rejected = true }
     try require(rejected, message)
 }
+func checkLaunchRefresh() throws {
+    var pathChanged: ((Bool) -> Void)?
+    var checks = 0, watches = 0, stops = 0
+    let launch = LaunchCatalogRefresh { notify in
+        watches += 1
+        pathChanged = notify
+        return { stops += 1 }
+    }
+    launch.whenOnline { checks += 1 }
+    launch.whenOnline { checks += 1 }
+    pathChanged?(false)
+    try require(watches == 1 && checks == 0, "Offline launch should wait without fetching")
+    pathChanged?(true)
+    pathChanged?(false)
+    pathChanged?(true)
+    launch.whenOnline { checks += 1 }
+    try require(checks == 1 && watches == 1 && stops == 1, "Reconnect should check once and release the observer")
+
+    let manual = LaunchCatalogRefresh { notify in
+        pathChanged = notify
+        return { stops += 1 }
+    }
+    manual.whenOnline { checks += 1 }
+    manual.cancel()
+    pathChanged?(true)
+    manual.whenOnline { checks += 1 }
+    try require(checks == 1 && stops == 2, "Manual refresh should consume a pending launch check")
+
+    // A satisfied interface can still lead to an unreachable archive or invalid response.
+    var rejectedUpdate = false
+    let initialOnline = LaunchCatalogRefresh { notify in
+        notify(true)
+        return { stops += 1 }
+    }
+    initialOnline.whenOnline {
+        checks += 1
+        rejectedUpdate = (try? CatalogUpdate.constant(Data(), "SHOWS")) == nil
+    }
+    initialOnline.whenOnline { checks += 1 }
+    try require(rejectedUpdate && checks == 2 && stops == 3, "An unsuccessful online launch must not repeat")
+}
+func checkDeviceReleaseNotices() throws {
+    let repository = "https://github.com/Bentley734/tool-drive-offline"
+    let tag = "v3.0.23"
+    let ios = "Tool.Drive.Offline.iOS.Unsigned.ipa"
+    let tv = "Tool.Drive.Offline.tvOS.Unsigned.ipa"
+    let page = repository + "/releases/tag/" + tag
+    let assets = [ios, tv].map { name in
+        ["name": name, "state": "uploaded", "browser_download_url": repository + "/releases/download/" + tag + "/" + name]
+    }
+    let release: [String: Any] = ["draft": false, "prerelease": false, "tag_name": tag, "html_url": page, "assets": assets]
+    func notice(_ changes: [String: Any] = [:], current: String = "3.0.9", package: String = ios) throws -> DeviceReleaseNotice? {
+        let data = try JSONSerialization.data(withJSONObject: release.merging(changes) { _, new in new })
+        return try DeviceReleaseNotice.available(in: data, current: current, package: package)
+    }
+    for name in [ios, tv] {
+        let available = try notice(package: name)
+        try require(available?.version == "3.0.23" && available?.url.absoluteString == page, "Open the matching device release")
+    }
+    try require(try notice(current: "3.0.23") == nil && notice(current: "4.0.1") == nil, "Only announce upgrades")
+    for change: [String: Any] in [["draft": true], ["prerelease": true], ["html_url": "https://example.com/release"],
+                                  ["tag_name": "v3.0.23-beta.1"], ["assets": [assets[1]]], ["assets": [assets[0], assets[0]]],
+                                  ["assets": [assets[0].merging(["state": "new"]) { _, new in new }]],
+                                  ["assets": [assets[0].merging(["browser_download_url": "https://example.com/app.ipa"]) { _, new in new }]]] {
+        try require(try notice(change) == nil, "Ignore unverified or unavailable device packages")
+    }
+}
+try checkDeviceReleaseNotices()
+try checkLaunchRefresh()
+print("PASS online/offline launch, reconnection, manual takeover and one catalog check per launch")
 let bundled = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent("catalog.json"))) as! [String: Any]
 try CatalogUpdate.validate(bundled)
 try CatalogUpdate.protect(bundled, bundled)

@@ -38,12 +38,16 @@ try {
     # The media service fixture injects local HTTP responses and owns its profile.
     $mediaSources = @((Join-Path $projectDir 'tests/MediaChecks.cs'))
     $mediaSources += @(Get-ChildItem -LiteralPath $projectDir -Filter 'WindowsMedia*.cs' | ForEach-Object { $_.FullName })
-    $mediaSources += @(Get-ChildItem -LiteralPath $projectDir -Filter 'ConcertPoster*.cs' | ForEach-Object { $_.FullName })
     $codec = Join-Path $projectDir 'WindowsLosslessAudio.cs'
     if (Test-Path -LiteralPath $codec) { $mediaSources += $codec }
     $media = Build-Check 'MediaChecks' $mediaSources
     & $media
     if ($LASTEXITCODE -ne 0) { throw ('MediaChecks failed: ' + $LASTEXITCODE) }
+
+    $flow = Build-Check 'UpdateFlowChecks' @((Join-Path $projectDir 'tests/UpdateFlowChecks.cs'),
+        (Join-Path $projectDir 'StartupUpdateCheck.cs'), (Join-Path $projectDir 'WindowsAppUpdateFlow.cs'), (Join-Path $projectDir 'AppRelease.cs'))
+    & $flow
+    if ($LASTEXITCODE -ne 0) { throw ('UpdateFlowChecks failed: ' + $LASTEXITCODE) }
 
     $history = Build-Check 'ListeningHistoryChecks' @((Join-Path $projectDir 'tests/ListeningHistoryChecks.cs'), (Join-Path $projectDir 'ListeningHistory.cs'))
     & $history

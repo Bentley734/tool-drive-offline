@@ -1,4 +1,4 @@
-# iTool 3.0.22 roadmap
+# iTool 3.0.23 roadmap
 
 The checklist includes released and in-development work. Preserve existing
 icons, alternate icon choices, selected icon, identities, credentials and user files.
@@ -93,8 +93,6 @@ See [architecture and migration notes](docs/ARCHITECTURE.md) for compatibility r
   existing themes, wallpapers, icons and selections. Test contrast and every layout.
 
 ## Archive and personal library
-
-- [x] Desktop concert poster wall with folder import, date matching, manual review and per-show playback preferences.
 
 - [x] Desktop recording coverage reconciles the local Library against catalog show
   and source IDs and reports incomplete, inaccessible, and unmatched copies.

@@ -1,6 +1,6 @@
-# iTool 3.0.22
+# iTool 3.0.23
 
-On Mac and Windows, open **Poster Wall** to import concert posters by show date, browse the artwork, and play a favorite recording. [Concert poster wall](docs/releases/3.0.22.md).
+The app opens your offline catalog immediately and checks the Tool Drive Project for updates when a network connection is available. Starting offline defers the check until the device connects. [Release notes](docs/releases/3.0.23.md).
 
 On Mac and Windows, open **History** to opt in to on-device listening history.
 View recent live and studio tracks, see listening totals, export a JSON copy,
@@ -65,7 +65,7 @@ See [ROADMAP.md](ROADMAP.md), [architecture/migration notes](docs/ARCHITECTURE.m
 
 A Windows, macOS, iPhone, iPad and Apple TV show browser for finding a Tool recording. The included catalog contains **1,299 documented shows**, captured on **November 21, 2026**.
 
-Windows/Mac builds and Apple source projects use version **3.0.22**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
+Windows/Mac builds and Apple source projects use version **3.0.23**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
 
 ## Features
 
@@ -78,7 +78,7 @@ Windows/Mac builds and Apple source projects use version **3.0.22**. Unsigned iO
 - Check for new catalog entries and sound ratings at startup, then keep the refreshed catalog available offline.
 - Keep resized column widths between launches, including when moving to another display scale.
 - Choose the Windows column view or themed show cards.
-- Download verified GitHub app updates and install them with **Restart to update**, without replacing the EXE by hand.
+- Choose **Update and restart** in the desktop launch prompt to download, verify, install and reopen the app.
 - Choose Liquid Glass, Front Row, Night Shift, Graphite, or Laser Grid. Pick a concert wallpaper or shuffle it on launch.
 - Stream available recordings with seeking, a track queue, a tone equalizer, and an audio-reactive visualizer.
 - Save a stream to the offline Library or import original audio from the in-app download browser; keep the original audio files. Codec support depends on the platform.
@@ -116,7 +116,7 @@ On the Mac, **Visualizer** offers ten locally rendered presets. **Infinite Filig
 
 Plex is optional. Connecting opens Plex's own sign-in page, discovers the user's accessible servers, and stores credentials in the macOS Keychain. Choose the music library containing the archive in the Plex panel. The app remembers the library for each server and uses it for search and **Play from Plex**. Show matching uses the exact `toolYYYY-MM-DD.vN` archive convention, embedded album/date metadata, and media-part folder paths so multiple source versions remain distinct. The token and playable URLs stay in native code and are never sent to the catalog page. Direct playback accepts only Plex's authenticated HTTPS connections; it never sends the server token or audio over plaintext HTTP. Playback depends on the selected Plex server being reachable and permitting access to the media.
 
-The app also checks catalog metadata and GitHub releases at startup, supports cancellation, caches validated metadata, and offers **Restart to update** after verifying a newer Mac package. Saved shows, downloaded audio, and filters survive catalog refreshes. Failed updates keep the current catalog; the restart helper restores the previous app if the new app cannot finish loading.
+The app also checks catalog metadata and GitHub releases at startup, supports cancellation, caches validated metadata, and asks whether to download, verify and install a newer Mac package. Choosing **Update and restart** relaunches the app after installation. Saved shows, downloaded audio, and filters survive catalog refreshes. Failed updates keep the current catalog; the restart helper restores the previous app if the new app cannot finish loading.
 
 Mac data lives in `~/Library/Application Support/Tool Drive Offline/`, with downloaded recordings under `Library/Sources/`; Plex credentials live separately in the macOS Keychain. The app needs no Python or separate web server at runtime.
 
@@ -157,9 +157,9 @@ Later launches first load this cache, then check the site in the background. If 
 
 ## App updates from GitHub
 
-Version 1.3.0 and later check the public [GitHub releases](https://github.com/Bentley734/tool-drive-offline/releases) at startup. A newer stable release is downloaded in the background. The app verifies its GitHub SHA-256 digest, size, executable identity, and version before offering **Restart to update**. The **Check app updates** button can check again; while checking or downloading, it can cancel the operation.
+iTool checks for a newer stable release from GitHub on launch when a connection is available. Choose **Update and restart** to download the release. The app verifies the SHA-256 digest, size, executable identity and version, then installs it and reopens automatically. **Later** continues the current session. You can check again or cancel an active request in **Updates**.
 
-You choose when to restart. A copied helper waits for the running app to close, replaces its EXE atomically, and starts the new version. Saved shows, downloaded catalog metadata, and column widths stay in their separate Windows profile files. If replacement or launch fails, the helper keeps or restores the previous executable. Updating needs write access to the EXE's folder and no other instance using that same EXE.
+A copied helper waits for the running app to close, replaces its EXE atomically, and starts the new version. Saved shows, downloaded catalog metadata, and column widths stay in their separate Windows profile files. If replacement or launch fails, the helper keeps or restores the previous executable. Updating needs write access to the EXE's folder and no other instance using that same EXE.
 
 Staged app updates and helper files live under `%LOCALAPPDATA%\Tool Drive Offline\AppUpdates`. Only this repository's stable Windows EXE release asset is accepted; ZIP files, prereleases, and older versions are not installed. No account login is needed.
 

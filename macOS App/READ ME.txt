@@ -101,7 +101,7 @@ View > Zoom In / Zoom Out / Actual Size adjust the interface.
 Copy date and Copy “Tool YYYY-MM-DD” put text on the Mac clipboard for Plexamp.
 
 CATALOG UPDATES
-The saved catalog opens immediately; a background check runs once per launch.
+The saved catalog opens immediately. An online launch checks for new catalog metadata. An offline launch waits until a connection is available.
 Check now repeats the check. Cancel stops an active request. Catalog refreshes
 download four public metadata snapshots from tooldriveproject.net, strip links,
 and validate the complete snapshot before writing it atomically. Live link and
@@ -112,14 +112,14 @@ may take time to reach the source site's published snapshots.
 
 APP UPDATES
 The app checks this project's latest stable GitHub release at startup.
-A newer Tool.Drive.Offline.macOS.zip is downloaded and verified against
+Choose Update and restart to download the offered release, or Later to keep listening.
+After acceptance, Tool.Drive.Offline.macOS.zip is verified against
 GitHub's SHA-256 digest and size. The extracted app must have the correct
 bundle ID, version, executable and valid code signature. Developer ID-signed
 installations also require the same signing team on the candidate.
 
-Restart to update appears only when a verified package is ready. Clicking it
-copies the candidate next to the installed app, quits, replaces the bundle,
-and reopens it. A helper waits for the new app to finish loading its catalog.
+After verification, iTool copies the candidate next to the installed app, quits,
+replaces the bundle and reopens automatically. A helper waits for the new app to finish loading its catalog.
 The helper removes its temporary copy of the previous app after startup succeeds.
 If startup fails, it restores the previous app or keeps the recovery copy.
 Saved shows and catalog metadata live separately and are never replaced.

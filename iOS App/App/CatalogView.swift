@@ -3,6 +3,10 @@ import UIKit
 
 struct CatalogView: View {
     @EnvironmentObject private var store: ArchiveStore
+    @EnvironmentObject private var player: AudioPlayer
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var updatePrompt: DeviceReleaseNotice?
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var query = ""
     @State private var savedOnly = false
@@ -23,7 +27,7 @@ struct CatalogView: View {
     #endif
 
     private enum CatalogSheet: String, Identifiable {
-        case filters, library, appearance, studio
+        case filters, library, appearance, studio, toolDriveAccount
         var id: Self { self }
     }
 
@@ -32,16 +36,31 @@ struct CatalogView: View {
             archive(width: geometry.size.width)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { MiniPlayerView() }
+        .onChange(of: pendingUpdate, initial: true) { _, pending in
+            if pending != nil, let notice = store.takeUpdateNotice() { updatePrompt = notice }
+        }
+        .alert(item: $updatePrompt) { notice in
+            Alert(title: Text("iTool \(notice.version) is available"),
+                  message: Text("Download the iPhone and iPad package from GitHub, then sign and install it with your usual sideloading tool."),
+                  primaryButton: .default(Text("View release")) { openURL(notice.url) },
+                  secondaryButton: .cancel(Text("Later")))
+        }
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .filters:
                 CatalogFilterSheet(filters: $filters, years: Set(store.shows.map(\.year).filter { $0 > 0 }).sorted(),
                                    types: Set(store.shows.flatMap { $0.sources.map(\.recordingType) }.filter { !$0.isEmpty }).sorted())
+            case .toolDriveAccount: SourceBrowser(url: ToolDriveRatingPage.accountURL).ignoresSafeArea()
             case .appearance: AppearanceView()
             case .library: LibraryView()
             case .studio: StudioLibraryView()
             }
         }
+    }
+
+    private var pendingUpdate: DeviceReleaseNotice? {
+        guard scenePhase == .active, sheet == nil, !player.isExpanded else { return nil }
+        return store.availableUpdate
     }
 
     private func archive(width: CGFloat) -> some View {
@@ -176,6 +195,8 @@ struct CatalogView: View {
                 Button { sheet = .studio } label: { Label("Studio Albums", systemImage: "opticaldisc") }
                 Button { sheet = .library } label: { Label("Library", systemImage: "books.vertical") }
                     .accessibilityIdentifier("catalog.library")
+                Button { sheet = .toolDriveAccount } label: { Label("Tool Drive account", systemImage: "person.crop.circle") }
+                    .accessibilityIdentifier("catalog.toolDriveAccount")
                 Button { sheet = .appearance } label: { Label("Appearance", systemImage: "paintpalette") }
                     .accessibilityIdentifier("catalog.appearance")
             }
