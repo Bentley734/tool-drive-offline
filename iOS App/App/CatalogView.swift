@@ -187,7 +187,6 @@ struct CatalogView: View {
         #if DEBUG
         .navigationDestination(isPresented: $previewDiscovery) { DiscoveryView { ShowDetailView(show: $0) } }
         #endif
-        .navigationTitle("iTool")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {

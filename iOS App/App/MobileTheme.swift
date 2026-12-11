@@ -414,15 +414,12 @@ struct ArchiveThemeMasthead: View {
         let mask = RoundedRectangle(cornerRadius: theme.cornerRadius, style: .continuous)
         VStack(alignment: .leading, spacing: 8) {
             if showsHero {
-                if theme == .nightShift {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 12) { mark; Spacer(); counter }
-                        VStack(alignment: .leading, spacing: 8) { mark; counter }
-                    }
-                } else {
+                HStack(spacing: 12) {
                     mark
+                    randomButton.frame(maxWidth: .infinity, alignment: .trailing)
                 }
-            } else if theme == .nightShift, count > 0 {
+            }
+            if theme == .nightShift && (showsHero || count > 0) {
                 counter
             }
             if showsHero, let headline {
@@ -432,25 +429,9 @@ struct ArchiveThemeMasthead: View {
                     .frame(maxWidth: theme == .graphite && !typeSize.isAccessibilitySize ? 200 : .infinity, alignment: .leading)
                     .accessibilityAddTraits(.isHeader)
             }
-            if count > 0 && theme != .nightShift {
-                Text("\(count.formatted()) documented shows")
-                    .font(.system(.subheadline, design: theme == .laserGrid ? .monospaced : .default, weight: .medium))
-                    .foregroundStyle(theme.muted)
+            if !showsHero {
+                randomButton.padding(.top, 3)
             }
-            Button(action: randomAction) {
-                Label("Pick a show", systemImage: "shuffle")
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 42)
-                    .foregroundStyle(theme.ink)
-                    .background(theme.accent, in: RoundedRectangle(cornerRadius: theme == .liquidGlass ? 21 : theme.cornerRadius))
-            }
-            .disabled(!randomEnabled)
-            #if os(iOS)
-            .buttonStyle(.borderless)
-            #endif
-            .accessibilityIdentifier("catalog.random")
-            .padding(.top, 3)
         }
         .padding(17)
         .foregroundStyle(theme.text)
@@ -485,6 +466,23 @@ struct ArchiveThemeMasthead: View {
         CyclingArchiveLogo()
             .foregroundStyle(theme.text)
             .frame(width: logo == .classic ? 76 : 119, height: 33, alignment: .leading)
+    }
+
+    private var randomButton: some View {
+        Button(action: randomAction) {
+            Label("Pick a show", systemImage: "shuffle")
+                .font(.subheadline.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 42)
+                .foregroundStyle(theme.ink)
+                .background(theme.accent, in: RoundedRectangle(cornerRadius: theme == .liquidGlass ? 21 : theme.cornerRadius))
+        }
+        .disabled(!randomEnabled)
+        #if os(iOS)
+        .buttonStyle(.borderless)
+        #endif
+        .accessibilityIdentifier("catalog.random")
     }
 
     private var counter: some View {
