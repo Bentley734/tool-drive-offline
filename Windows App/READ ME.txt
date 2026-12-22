@@ -1,4 +1,4 @@
-iTool 3.0.26 for Windows
+iTool 3.0.27 for Windows
 
 Open Tool.Drive.Offline.exe on Windows 10 or 11. The app uses .NET Framework
 4.8 and the Microsoft Edge WebView2 Runtime. If the runtime is missing,
@@ -58,7 +58,7 @@ Your 1.x bookmarks, catalog cache, and saved column widths carry over. The
 app stores them in %LOCALAPPDATA%\Tool Drive Offline along with the Library,
 Plex settings, and the private web profile that remembers Settings choices.
 
-Updates has separate controls for catalog metadata and the Windows app.
+Open Settings and choose Updates to check the catalog and Windows app.
 A catalog refresh validates all four metadata snapshots before replacing
 the working cache. The app updater verifies the repository, release version,
 SHA-256 digest, size and executable identity. When a newer release is found,

@@ -15,16 +15,16 @@ final class LiquidGlassToolbar: NSView {
     private let settings = GlassNavigationButton()
     private let library = GlassNavigationButton()
     private let plex = GlassNavigationButton()
-    private let updates = GlassNavigationButton()
     private var compact = false
     private var themeTransparency = 50
     private var usesThemeTransparency = false
 
-    override var intrinsicContentSize: NSSize { NSSize(width: 300, height: 44) }
+    private static let preferredSize = NSSize(width: 222, height: 44)
+    override var intrinsicContentSize: NSSize { Self.preferredSize }
 
     init(onAction: @escaping (String) -> Void) {
         self.onAction = onAction
-        super.init(frame: NSRect(x: 0, y: 0, width: 300, height: 44))
+        super.init(frame: NSRect(origin: .zero, size: Self.preferredSize))
         appearance = NSAppearance(named: .darkAqua)
         glass.frame = bounds
         glass.autoresizingMask = [.width, .height]
@@ -42,7 +42,6 @@ final class LiquidGlassToolbar: NSView {
 
         configure(library, name: "Library", action: "library", symbol: "books.vertical")
         configure(plex, name: "Plex", action: "plex", symbol: "server.rack")
-        configure(updates, name: "Updates", action: "updates", symbol: "arrow.triangle.2.circlepath")
         divider.boxType = .separator
         divider.setAccessibilityElement(false)
         controls.addSubview(divider)
@@ -112,9 +111,10 @@ final class LiquidGlassToolbar: NSView {
         plex.image = image(plexConnected ? "checkmark.circle.fill" : "server.rack")
         plex.toolTip = plexConnected ? "Plex is connected" : "Plex"
         plex.setAccessibilityHelp(plex.toolTip)
-        updates.image = image(updatesReady ? "arrow.down.circle.fill" : "arrow.triangle.2.circlepath")
-        updates.toolTip = updatesReady ? "Update ready" : "Updates"
-        updates.setAccessibilityLabel(updatesReady ? "Updates, update ready" : "Updates")
+        settings.image = image(updatesReady ? "gearshape.fill" : "gearshape")
+        let settingsLabel = updatesReady ? "Settings, update ready" : "Settings"
+        settings.toolTip = settingsLabel
+        settings.setAccessibilityLabel(settingsLabel)
     }
 
     private var themeBackingOpacity: CGFloat {
@@ -142,10 +142,10 @@ final class LiquidGlassToolbar: NSView {
         glass.frame = bounds
         controls.frame = glass.bounds
         controls.layer?.cornerRadius = h * 0.5
-        let isCompact = w < 270
+        let isCompact = w < 200
         if compact != isCompact {
             compact = isCompact
-            for button in [library, plex, updates] {
+            for button in [library, plex] {
                 button.imagePosition = compact ? .imageOnly : .imageLeading
             }
         }
@@ -155,7 +155,7 @@ final class LiquidGlassToolbar: NSView {
         let height = max(0, min(32, h - 8))
         let y = (h - height) * 0.5
         var x = inset
-        for (button, share) in [(library, 0.36), (plex, 0.28), (updates, 0.36)] {
+        for (button, share) in [(library, 0.56), (plex, 0.44)] {
             let width = navWidth * share
             button.frame = NSRect(x: x, y: y, width: width, height: height).integral
             x += width
@@ -165,8 +165,7 @@ final class LiquidGlassToolbar: NSView {
         glass.cornerRadius = h * 0.5
         if window != nil, library.nextKeyView !== plex {
             library.nextKeyView = plex
-            plex.nextKeyView = updates
-            updates.nextKeyView = settings
+            plex.nextKeyView = settings
         }
     }
 
@@ -175,7 +174,6 @@ final class LiquidGlassToolbar: NSView {
         switch action {
         case "library": target = library
         case "plex": target = plex
-        case "updates": target = updates
         case "settings": target = settings
         default: target = nil
         }

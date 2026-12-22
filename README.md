@@ -1,4 +1,6 @@
-# iTool 3.0.26
+# iTool 3.0.27
+
+On Windows and Mac, open **Settings → Updates** to check for catalog and app updates. Settings and popups hide their scrollbars while you scroll. [Release notes](docs/releases/3.0.27.md).
 
 The catalog now hides its scrollbar while you browse shows. [Release notes](docs/releases/3.0.26.md).
 
@@ -67,7 +69,7 @@ See [ROADMAP.md](ROADMAP.md), [architecture/migration notes](docs/ARCHITECTURE.m
 
 A Windows, macOS, iPhone, iPad and Apple TV show browser for finding a Tool recording. The included catalog contains **1,299 documented shows**, captured on **November 21, 2026**.
 
-Windows/Mac builds and Apple source projects use version **3.0.26**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
+Windows/Mac builds and Apple source projects use version **3.0.27**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
 
 ## Features
 
@@ -106,7 +108,7 @@ The Mac version uses AppKit, the system WebKit engine, and AVFoundation. In addi
 
 Finder and the Dock use the multicolor TOOL icon by default. On macOS 26 and later its layered artwork follows the system’s Dark, Clear, and Tinted appearances. Open **Settings** from the tab bar, the toolbar gear, or Command–Comma to preview and select from 22 app icons and change the header and hero logos independently. During playback, open **Tracklist** and use **Position** to place it at the bottom, left, or right.
 
-**Settings** also includes themes, nine Liquid Glass wallpapers, Front Row photos, and separate colors for search fields, drop-down boxes, and the archive table. On macOS 26 and later, enabling Liquid Glass adds the native toolbar for Library, Plex, Updates, and Settings in the Liquid Glass theme. Choose **Shuffle** for a different wallpaper on each launch in that theme. The Mac remembers your selections and honors Reduce Transparency.
+**Settings** also includes themes, nine Liquid Glass wallpapers, Front Row photos, and separate colors for search fields, drop-down boxes, and the archive table. On macOS 26 and later, enabling Liquid Glass adds the native toolbar for Library, Plex, and Settings in the Liquid Glass theme. Choose **Shuffle** for a different wallpaper on each launch in that theme. The Mac remembers your selections and honors Reduce Transparency.
 
 **Live Archive** opens to the catalog and its filters. **Discover** contains recommendations and Song Explorer.
 
@@ -143,7 +145,7 @@ Windows keeps bookmarks, cached catalog data, and saved column widths in their o
 
 ## Catalog updates in Windows
 
-The saved catalog is displayed immediately, then a background update check starts once per launch. Click **Check for catalog updates** near the top to check again later while connected to the internet. The app downloads the Tool Drive Project's four public metadata files and reports new shows, newly available recordings, rating changes, and other changed show details. You can cancel a check while it runs.
+The saved catalog is displayed immediately, then a background update check starts once per launch. Open **Settings → Updates** and choose **Check now** under **Catalog updates** to check again later while connected to the internet. The app downloads the Tool Drive Project's four public metadata files and reports new shows, newly available recordings, rating changes, and other changed show details. You can cancel a check while it runs.
 
 The automatic check does not block browsing. You can cancel it; if there is no connection, the saved catalog remains usable. Additional checks happen only when requested. The updater reads the site's **published metadata snapshot**; a recent rating or recording may not appear until the site refreshes those files. **Last checked** records when your request succeeded, rather than promising that every entry was edited at that time.
 
@@ -159,7 +161,7 @@ Later launches first load this cache, then check the site in the background. If 
 
 ## App updates from GitHub
 
-iTool checks for a newer stable release from GitHub on launch when a connection is available. Choose **Update and restart** to download the release. The app verifies the SHA-256 digest, size, executable identity and version, then installs it and reopens automatically. **Later** continues the current session. You can check again or cancel an active request in **Updates**.
+iTool checks for a newer stable release from GitHub on launch when a connection is available. Choose **Update and restart** to download the release. The app verifies the SHA-256 digest, size, executable identity and version, then installs it and reopens automatically. **Later** continues the current session. You can check again or cancel an active request in **Settings → Updates**.
 
 A copied helper waits for the running app to close, replaces its EXE atomically, and starts the new version. Saved shows, downloaded catalog metadata, and column widths stay in their separate Windows profile files. If replacement or launch fails, the helper keeps or restores the previous executable. Updating needs write access to the EXE's folder and no other instance using that same EXE.
 

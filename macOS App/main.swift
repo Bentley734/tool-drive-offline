@@ -1368,8 +1368,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         } == true
         if #available(macOS 26.0, *) {
             let toolbar = LiquidGlassToolbar { _ in }
-            let backing = { toolbar.subviews.compactMap { $0 as? NSGlassEffectView }.first?.contentView?.layer?.backgroundColor?.alpha ?? -1 }
+            let controls = toolbar.subviews.compactMap { $0 as? NSGlassEffectView }.first?.contentView
+            let buttons = controls?.subviews.compactMap { $0 as? NSButton } ?? []
+            toolbar.update(theme: "liquid-glass", plexConnected: false, updatesReady: true)
+            guard buttons.compactMap({ $0.identifier?.rawValue }).sorted() == ["library", "plex", "settings"],
+                  let settingsButton = buttons.first(where: { $0.identifier?.rawValue == "settings" }),
+                  settingsButton.toolTip == "Settings, update ready" else {
+                finish(false, "Native toolbar should indicate a ready update on Settings")
+                return
+            }
+            let backing = { controls?.layer?.backgroundColor?.alpha ?? -1 }
             toolbar.update(theme: "liquid-glass", plexConnected: false)
+            guard settingsButton.toolTip == "Settings" else {
+                finish(false, "Settings retained a stale update indicator")
+                return
+            }
             let defaultBacking = backing()
             toolbar.setThemeTransparency(0)
             let opaqueBacking = backing()
@@ -1694,6 +1707,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
           window.openIToolSettings();
           assert(!$('settings-panel').hidden && $('archive-panel').hidden && $('discover-panel').hidden &&
             document.activeElement === $('settings-tab'), 'Settings opens in its own tab and receives focus');
+          assert($('settings-panel').contains($('show-updates')) && $('show-updates').getClientRects().length,
+            'Updates is visible inside Settings');
+          $('show-updates').click();
+          assert($('updates-dialog').open && $('updates-dialog').contains($('catalog-update')) &&
+            $('updates-dialog').contains($('app-update')), 'Settings opens both update controls');
+          $('close-updates').click();
+          assert(!$('updates-dialog').open && !$('settings-panel').hidden, 'Closing Updates returns to Settings');
           (() => {
             const toggle = $('show-hero');
             const hero = document.querySelector('#archive-panel > .hero');

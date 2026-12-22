@@ -98,7 +98,7 @@ namespace ToolDriveOffline
             review.Multiline = true;
             review.AcceptsReturn = true;
             review.MaxLength = 0;
-            review.ScrollBars = ScrollBars.Vertical;
+            review.ScrollBars = ScrollBars.None;
             review.Dock = DockStyle.Fill;
             review.TextChanged += delegate { UpdateControls(); };
             var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(0, 6, 0, 0) };

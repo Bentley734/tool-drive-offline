@@ -63,7 +63,7 @@ class BundledPage(HTMLParser):
 
 
 # The packaged appearance controls run against a fresh catalog and native preference bridge
-# on each launch. Moving an existing card keeps its pending update state.
+# on each launch. The Settings dialog keeps its pending update state across theme changes.
 FIXTURE = r'''
 function assert(condition, message) {
   if (!condition) throw Error(message);
@@ -72,7 +72,7 @@ function launch(initial, initialPicture, initialLogo, glassEnabled, previousThem
                 initialWallpaperChoice = initialWallpaper, nativeToolbar = true, initialLogos = {}) {
   const state = {saved: initial, picture: initialPicture, logo: initialLogo, wallpaper: initialWallpaper,
                  wallpaperChoice: initialWallpaperChoice, wallpaperRequests: [], preference: glassEnabled, lastStandard: previousTheme,
-                 location: 'inline', sent: [], art: null, logos: {...initialLogos}};
+                 sent: [], art: null, logos: {...initialLogos}};
   const node = () => ({
     dataset: {}, innerHTML: '', hidden: false, children: [], text: '', listeners: {},
     addEventListener(type, listener) { (this.listeners[type] ||= []).push(listener); },
@@ -127,15 +127,9 @@ function launch(initial, initialPicture, initialLogo, glassEnabled, previousThem
   copy['.eyebrow'].textContent = original[0];
   copy.h1.textContent = original[1];
   copy['p:last-child'].innerHTML = original[2];
-  const updates = node();
   const dialog = ids['updates-dialog'];
   dialog.showModal = () => { dialog.open = true; };
   dialog.close = () => { dialog.open = false; dialog.onclose?.(); };
-  function move(section, location) {
-    assert(section === updates, 'An update section was duplicated or lost');
-    state.location = location;
-  }
-  dialog.append = element => move(element, 'dialog');
   const hero = node();
   function attributes(initialValues) {
     const values = {...initialValues};
@@ -159,9 +153,7 @@ function launch(initial, initialPicture, initialLogo, glassEnabled, previousThem
     '.wordmark': wordmark,
     '.hero': hero,
     '.hero-copy': {querySelector: key => copy[key]},
-    '.hero-art': {querySelector: () => state.art, appendChild: el => { state.art = el; }},
-    '.updates': updates,
-    '.workspace': {before: el => move(el, 'inline')}
+    '.hero-art': {querySelector: () => state.art, appendChild: el => { state.art = el; }}
   };
   ids['total-shows'].textContent = '1,299';
   ids['year-span'].textContent = '1991–2026';
@@ -226,10 +218,8 @@ function launch(initial, initialPicture, initialLogo, glassEnabled, previousThem
     const artId = 'art-' + (picture || id);
     const expectedArt = artwork.includes(artId) ? artId : null;
     assert((state.art && state.art.name) === expectedArt, 'Wrong artwork: ' + id);
-    const graphite = id === 'graphite';
-    assert(ids['show-updates'].hidden === graphite, 'Wrong updates trigger visibility: ' + id);
-    assert(state.location === (graphite ? 'inline' : 'dialog'), 'Wrong updates location: ' + id);
-    if (graphite) {
+    assert(!ids['show-updates'].hidden, 'Settings should offer Updates in every theme: ' + id);
+    if (id === 'graphite') {
       assert(copy['.eyebrow'].textContent === original[0] &&
              copy['p:last-child'].innerHTML === original[2], 'Graphite masthead lost its original copy');
     }
@@ -342,9 +332,11 @@ assert(!hasGlassTheme(staleExclusive), 'Stale settings must never offer a standa
 const openUpdates = launch('graphite', 'blue-silhouette', 'classic', true, 'graphite');
 openUpdates.select('liquid-glass');
 openUpdates.window.macGlassAction('updates');
+assert(!openUpdates.ids['updates-dialog'].open, 'The old native toolbar action should be inactive');
+openUpdates.ids['show-updates'].click();
 openUpdates.ids['liquid-glass-choice'].checked = false;
 openUpdates.ids['liquid-glass-choice'].choose();
-assert(openUpdates.state.location === 'dialog', 'Changing appearance must preserve controls in an open Updates dialog');
+assert(openUpdates.ids['updates-dialog'].open, 'Changing appearance must preserve an open Updates dialog');
 openUpdates.ids['updates-dialog'].close();
 openUpdates.checkTheme('graphite');
 const legacy = launch('liquid-glass', undefined, undefined, true, 'front-row', 'crimson-current', undefined, false);
@@ -362,12 +354,16 @@ for (const theme of themes) {
   assert(glass.state.chrome.theme === theme, 'Native toolbar follows theme: ' + theme);
 }
 glass.select('graphite');
-glass.window.macGlassAction('updates');
+glass.ids['show-updates'].click();
 glass.state.syncChrome();
-assert(!glass.state.chrome.visible && glass.state.location === 'dialog', 'Graphite update dialog needs its controls');
+assert(!glass.state.chrome.visible && glass.ids['updates-dialog'].open, 'Graphite update dialog hides the native toolbar');
 glass.ids['updates-dialog'].close();
 glass.state.syncChrome();
-assert(glass.state.chrome.visible && glass.state.location === 'inline', 'Restore toolbar and Graphite update cards');
+assert(glass.state.chrome.visible, 'Restore the toolbar after closing Updates');
+glass.window.macUpdateState('app', 'Version ready', 'Restart to update', false, true);
+glass.state.syncChrome();
+assert(glass.state.chrome.updatesReady && glass.ids['show-updates'].textContent === 'Update ready',
+       'Settings and the native gear should reflect a ready update');
 glass.ids['mac-visualizer'].hidden = false;
 glass.state.syncChrome();
 assert(!glass.state.chrome.visible, 'Native toolbar must yield to the visualizer');
@@ -509,6 +505,10 @@ def main():
                     'total-shows', 'year-span'] + [
         f'{kind}-{suffix}' for kind in ('catalog', 'app') for suffix in ('update', 'status', 'card')]
     assert all(page.ids.count(id_) == 1 for id_ in required_ids), 'Missing or duplicated integration control'
+    settings_header = html.split('<header class="settings-heading">', 1)[1].split('</header>', 1)[0]
+    assert 'id="show-updates"' in settings_header, 'Updates must be in Settings'
+    updates_dialog = html.split('<dialog id="updates-dialog"', 1)[1].split('</dialog>', 1)[0]
+    assert all(f'id="{kind}-update"' in updates_dialog for kind in ('app', 'catalog'))
     assert {'hero-art', 'hero-copy', 'theme-total', 'theme-years', 'updates', 'workspace'} <= page.classes
     expected_art = pictures + ['laser-grid']
     assert set(page.art) == {'art-' + name for name in expected_art}, 'Unexpected offline artwork'

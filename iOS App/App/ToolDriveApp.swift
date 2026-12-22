@@ -20,6 +20,7 @@ private struct ArchiveRoot: View {
 
     var body: some View {
         CatalogView()
+            .scrollIndicators(.hidden, axes: .vertical)
             .archiveWindowCanvas()
             .environmentObject(archive)
             .environmentObject(audio)

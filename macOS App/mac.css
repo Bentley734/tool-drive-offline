@@ -104,6 +104,8 @@ body[data-tracklist-side] .mac-player-tracks button.active { box-shadow: inset 2
 .library-top-actions{display:flex;align-items:center;gap:8px}
 .library-top-actions button{font-size:11px}
 .library-content{overflow:auto;max-height:calc(100vh - 130px)}
+:is(.settings-page, .settings-page *, .mac-player-tracks, #mac-eq-panel) { scrollbar-width: none; }
+:is(.settings-page, .settings-page *, .mac-player-tracks, #mac-eq-panel)::-webkit-scrollbar { display: none; }
 .library-status{margin:0 0 16px;color:var(--muted);font-size:11px}
 .library-downloads{display:grid;gap:8px;margin-bottom:17px}
 .library-download{display:grid;grid-template-columns:minmax(170px,1fr) minmax(130px,240px) auto;align-items:center;gap:14px;padding:11px 13px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}

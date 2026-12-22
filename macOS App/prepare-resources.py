@@ -80,7 +80,6 @@ html = html.replace('function readFilters()', apply + 'function readFilters()', 
 updates = '<section class="updates" aria-label="Updates">' + ''.join(
     f'<div class="update-card" id="{kind}-card"><span class="update-icon" aria-hidden="true">{icon}</span><div class="update-info"><span class="update-label">{label}</span><span class="update-status" id="{kind}-status" role="status">Ready to check</span></div><button id="{kind}-update">Check now</button></div>'
     for kind, icon, label in [('catalog','↻','Catalog updates'),('app','↓','App updates')]) + '</section>'
-html = html.replace('<div class="workspace">', updates + '<div class="workspace">', 1)
 
 mac = root / 'macOS App'
 logo_root = root / 'iOS App/Resources/ThemeArt'
@@ -154,13 +153,14 @@ for choice in icon_choices:
 picker = (
     '<div class="topbar-tools"><button id="show-library" aria-haspopup="dialog">Library</button>'
     '<button id="show-plex" aria-haspopup="dialog">Plex</button>'
-    '<button id="show-updates" aria-haspopup="dialog" hidden>Updates</button>'
     '<button id="show-appearance" type="button">Settings</button>'
     '<span class="offline">Available offline</span></div>'
 )
 settings = (
     '<div id="settings-panel" class="settings-page" role="tabpanel" aria-labelledby="settings-tab" hidden>'
-    '<header class="settings-heading"><h1>Settings</h1></header><div class="settings-content"></div>'
+    '<header class="settings-heading"><h1>Settings</h1>'
+    '<button id="show-updates" type="button" aria-haspopup="dialog" aria-controls="updates-dialog">Updates</button>'
+    '</header><div class="settings-content"></div>'
     '<div id="settings-source-controls" hidden>'
     '<div class="theme-picker">'
     '<label for="theme-choice">Theme</label>'
@@ -335,7 +335,7 @@ plex = (
 dialog = ('<dialog id="updates-dialog" aria-labelledby="updates-title">'
           '<div class="dialog-top"><h2 id="updates-title">Updates</h2>'
           '<button class="dialog-close" id="close-updates" aria-label="Close updates">×</button>'
-          '</div></dialog>')
+          '</div>' + updates + '</dialog>')
 html = html.replace('<dialog id="show-dialog"', player + visualizer + equalizer + library + plex + dialog + '<dialog id="show-dialog"', 1)
 # Supply the same filtered rows and freshly imported totals to the active skin.
 for name, original, arguments, hook in [

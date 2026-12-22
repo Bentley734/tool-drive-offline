@@ -1,5 +1,5 @@
 TOOL DRIVE OFFLINE — macOS
-Version 3.0.26
+Version 3.0.27
 
 Requires macOS 11 or later. Supports Apple silicon and Intel Macs.
 Extract Tool.Drive.Offline.macOS.zip and move Tool Drive Offline.app to
@@ -40,8 +40,7 @@ Your Mac remembers the theme, logo, icon and picture choices.
 Front Row starts with Blue Silhouette. If you used Index Blue or Negative Space, this
 update opens in Front Row with your saved logo and Front Row picture.
 If you had a retired theme from 1.4.1, the catalog opens in Front Row.
-Use Updates in the toolbar for catalog and app update controls. In the
-standard appearance, Graphite shows the same controls above the results.
+Open Settings and choose Updates to check the catalog and app in any theme.
 All theme artwork works offline.
 
 The entire catalog is bundled. Search dates, venues, cities, tapers, gear,

@@ -40,7 +40,7 @@
 
 :root[data-liquid-glass="true"] {
   --glass-heading-height: max(54px, calc(var(--mac-glass-point, 1px) * 64));
-  --glass-slot-width: calc(var(--mac-glass-point, 1px) * 322);
+  --glass-slot-width: calc(var(--mac-glass-point, 1px) * 244);
   --glass-fill: color-mix(in srgb, var(--panel) 83%, transparent);
   --glass-solid: var(--panel);
   --glass-edge: color-mix(in srgb, var(--text) 24%, var(--line));

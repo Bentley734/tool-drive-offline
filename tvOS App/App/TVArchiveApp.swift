@@ -12,6 +12,7 @@ struct TVArchiveApp: App {
     var body: some Scene {
         WindowGroup {
             TVCatalogView()
+                .scrollIndicators(.hidden, axes: .vertical)
                 .environmentObject(archive)
                 .environmentObject(player)
                 .environmentObject(library)
@@ -134,7 +135,6 @@ private struct TVCatalogView: View {
                                 }
                                 .padding(14)
                             }
-                            .scrollIndicators(.hidden)
                         }
                     }.focusSection()
                 }
