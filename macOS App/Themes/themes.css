@@ -118,7 +118,7 @@
 @media (min-width: 601px) and (max-width: 980px) {
   :root[data-theme] .topbar {
     display: grid;
-    grid-template-columns: repeat(4, max-content) minmax(0, 1fr);
+    grid-template-columns: repeat(3, max-content) minmax(0, 1fr);
     align-items: center;
     justify-content: start;
     gap: 6px 12px;
@@ -128,7 +128,6 @@
   :root[data-theme] .topbar-tools { display: contents; }
   :root[data-theme] .topbar .brand { grid-column: 1 / -2; grid-row: 1; }
   :root[data-theme] .topbar .offline { grid-column: 1 / -1; grid-row: 1; justify-self: end; }
-  :root[data-theme] .topbar .theme-picker, :root[data-theme] #show-updates { grid-row: 2; justify-self: start; }
 }
 @media (max-width: 600px) {
   :root[data-theme] .topbar { height: auto; flex-wrap: wrap; padding-block: 8px; gap: 5px; }

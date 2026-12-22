@@ -2,8 +2,16 @@
   --settings-gap: clamp(12px, 1.7vw, 22px);
   margin-block-start: clamp(18px, 2.6vw, 32px);
 }
+.settings-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block-end: var(--settings-gap);
+}
 .settings-heading h1 {
-  margin: 0 0 var(--settings-gap);
+  margin: 0;
   color: var(--text);
   font-size: clamp(1.5rem, 2.5vw, 2rem);
   line-height: 1.1;

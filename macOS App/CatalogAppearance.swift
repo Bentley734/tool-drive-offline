@@ -137,8 +137,8 @@ extension AppDelegate {
         NSLayoutConstraint.activate([
             toolbar.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
             toolbar.topAnchor.constraint(equalTo: content.topAnchor, constant: 10),
-            toolbar.widthAnchor.constraint(equalToConstant: 300),
-            toolbar.heightAnchor.constraint(equalToConstant: 44)
+            toolbar.widthAnchor.constraint(equalToConstant: toolbar.intrinsicContentSize.width),
+            toolbar.heightAnchor.constraint(equalToConstant: toolbar.intrinsicContentSize.height)
         ])
         glassView = toolbar
     }
@@ -203,10 +203,9 @@ extension AppDelegate {
             openSettings()
             return
         }
-        if ["library", "plex", "updates"].contains(action) {
-            glassFocusOnReturn = action
-            window.makeFirstResponder(web)
-        }
+        guard action == "library" || action == "plex" else { return }
+        glassFocusOnReturn = action
+        window.makeFirstResponder(web)
         let args = javascriptJSON([action])
         web.evaluateJavaScript("window.macGlassAction?.(...\(args))", completionHandler: nil)
     }

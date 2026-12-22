@@ -29,6 +29,8 @@ function(phase) {
     expect(root.dataset.theme === (phase === 'first' ? 'liquid-glass' : 'laser-grid'), 'Launch theme');
     expect(id('saved-count').textContent === (phase === 'first' ? '0' : '1'), 'Native saved show migration');
     expect(!id('archive-panel').hidden && id('discover-panel').hidden, 'Initial archive tab');
+    expect(!id('show-updates').getClientRects().length && !document.querySelector('.topbar #show-updates, #archive-panel .updates'),
+      'Updates stays off the main screen');
     expect(getComputedStyle(root).scrollbarWidth === 'none' && getComputedStyle(id('filters')).scrollbarWidth === 'none',
       'Archive and filter scrollbars are hidden');
     const initialScroll = window.scrollY;
@@ -227,6 +229,17 @@ function(phase) {
     expect(!id('studio-absent-control').hidden, 'Completed studio scan offers absence report');
     id('show-appearance').click();
     expect(!id('settings-panel').hidden && id('archive-panel').hidden && id('settings-tab').getAttribute('aria-selected') === 'true', 'Settings page');
+    expect(id('settings-panel').contains(id('show-updates')) && id('show-updates').getClientRects().length,
+      'Updates is available in Settings');
+    expect(getComputedStyle(id('settings-panel')).scrollbarWidth === 'none', 'Settings hides its scrollbar');
+    id('show-updates').click();
+    const updates = id('updates-dialog');
+    expect(updates.open && updates.contains(id('catalog-update')) && updates.contains(id('app-update')),
+      'Settings opens both update actions');
+    expect([...document.querySelectorAll('dialog, .library-content, .plex-content, .mac-player-tracks, #mac-eq-panel')]
+      .every(el => getComputedStyle(el).scrollbarWidth === 'none'), 'Dialogs and scrolling panels hide their scrollbars');
+    id('close-updates').click();
+    expect(!updates.open && !id('settings-panel').hidden, 'Closing Updates returns to Settings');
     expect(id('settings-panel').querySelectorAll('input[name="setting-glass-wallpaper-picker"]').length === 10, 'Ten wallpaper tiles');
     expect(id('settings-panel').querySelectorAll('input[name="setting-theme-choice"]').length === 6, 'Six desktop themes');
     expect(!tile('table-appearance','clear-glass'), 'Table colors on Windows');
@@ -373,6 +386,11 @@ function(phase) {
     }
     document.querySelector('.windows-data-row button[data-open]').click();
     expect(id('show-dialog').open && document.querySelector('.mac-source-actions'), 'Recording detail with playback actions');
+    const detail = id('show-dialog');
+    detail.style.maxHeight = '160px';
+    detail.scrollTop = 80;
+    expect(detail.scrollTop > 0 && getComputedStyle(detail).overflowY === 'auto', 'Recording details still scroll');
+    detail.style.removeProperty('max-height');
     id('close-dialog').click();
     return 'passed';
   } catch (error) { return error.message; }

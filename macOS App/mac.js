@@ -28,20 +28,14 @@
   };
   const total = heroCopy.querySelector('.theme-total');
   const years = heroCopy.querySelector('.theme-years');
-  const updates = document.querySelector('.updates');
-  const workspace = document.querySelector('.workspace');
   const updateDialog = document.getElementById('updates-dialog');
   const updateButton = document.getElementById('show-updates');
   updateButton.onclick = () => {
     if (updateDialog.open) return;
-    if (themePicker.value === 'graphite') updateDialog.append(updates);
     updateDialog.showModal();
     document.getElementById('close-updates').focus?.();
   };
   document.getElementById('close-updates').onclick = () => updateDialog.close();
-  updateDialog.onclose = () => {
-    if (themePicker.value === 'graphite') workspace.before(updates);
-  };
 
   window.refreshMacTheme = () => {
     total.textContent = document.getElementById('total-shows').textContent;
@@ -121,10 +115,6 @@
     applyLogo('hero');
     subtitle.innerHTML = description;
     subtitle.hidden = !description;
-    const graphite = theme === 'graphite';
-    updateButton.hidden = graphite;
-    if (graphite && !updateDialog.open) workspace.before(updates);
-    else updateDialog.append(updates);
     document.documentElement.dataset.theme = theme;
     pictureControl.hidden = theme !== 'front-row';
     showArt();
@@ -902,7 +892,7 @@
 
   window.macGlassAction = action => {
     if (root.dataset.liquidGlass !== 'true' || !stage.hidden || document.querySelector('dialog[open]')) return;
-    const button = {library, plex, updates}[action];
+    const button = {library, plex}[action];
     if (button instanceof HTMLButtonElement) button.click();
   };
 
