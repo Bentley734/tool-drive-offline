@@ -134,6 +134,7 @@ private struct TVCatalogView: View {
                                 }
                                 .padding(14)
                             }
+                            .scrollIndicators(.hidden)
                         }
                     }.focusSection()
                 }

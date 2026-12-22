@@ -1,4 +1,4 @@
-iTool 3.0.24 for Windows
+iTool 3.0.26 for Windows
 
 Open Tool.Drive.Offline.exe on Windows 10 or 11. The app uses .NET Framework
 4.8 and the Microsoft Edge WebView2 Runtime. If the runtime is missing,

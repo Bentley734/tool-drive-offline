@@ -1,4 +1,6 @@
-# iTool 3.0.24
+# iTool 3.0.26
+
+The catalog now hides its scrollbar while you browse shows. [Release notes](docs/releases/3.0.26.md).
 
 Open a recording and choose **Rate & review** to publish a 1–10 sound rating and a written review from iTool. You can reopen your review to edit it. [Release notes](docs/releases/3.0.24.md).
 
@@ -65,7 +67,7 @@ See [ROADMAP.md](ROADMAP.md), [architecture/migration notes](docs/ARCHITECTURE.m
 
 A Windows, macOS, iPhone, iPad and Apple TV show browser for finding a Tool recording. The included catalog contains **1,299 documented shows**, captured on **November 21, 2026**.
 
-Windows/Mac builds and Apple source projects use version **3.0.24**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
+Windows/Mac builds and Apple source projects use version **3.0.26**. Unsigned iOS/tvOS device packages are supplied separately and require signing before installation. Simulator builds are for validation. Each opens in Liquid Glass on first launch and remembers the theme you choose. All five themes, concert photography, the catalog, search, and bookmarks work offline. All five devices can stream archive recordings or save them for offline listening. Windows, Mac, iPhone, and iPad also support a personal Plex library. The separate single-file HTML edition is an offline metadata browser.
 
 ## Features
 

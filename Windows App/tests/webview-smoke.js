@@ -29,6 +29,13 @@ function(phase) {
     expect(root.dataset.theme === (phase === 'first' ? 'liquid-glass' : 'laser-grid'), 'Launch theme');
     expect(id('saved-count').textContent === (phase === 'first' ? '0' : '1'), 'Native saved show migration');
     expect(!id('archive-panel').hidden && id('discover-panel').hidden, 'Initial archive tab');
+    expect(getComputedStyle(root).scrollbarWidth === 'none' && getComputedStyle(id('filters')).scrollbarWidth === 'none',
+      'Archive and filter scrollbars are hidden');
+    const initialScroll = window.scrollY;
+    window.scrollBy(0, 100);
+    expect(window.scrollY > initialScroll && !['hidden', 'clip'].includes(getComputedStyle(root).overflowY),
+      'Archive still scrolls with its scrollbar hidden');
+    window.scrollTo(0, initialScroll);
     checkSearchSpacing();
     const historyBridge = window.toolMac.history;
     const historyActions = [];

@@ -182,6 +182,7 @@ struct CatalogView: View {
             }
         }
         .listStyle(.plain)
+        .scrollIndicators(.hidden)
         .archivePage(wallpaperID: store.wallpaperID, sharesWindow: true)
         .scrollDismissesKeyboard(.interactively)
         #if DEBUG
