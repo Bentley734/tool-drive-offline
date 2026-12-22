@@ -1,5 +1,5 @@
 TOOL DRIVE OFFLINE — macOS
-Version 3.0.24
+Version 3.0.26
 
 Requires macOS 11 or later. Supports Apple silicon and Intel Macs.
 Extract Tool.Drive.Offline.macOS.zip and move Tool Drive Offline.app to

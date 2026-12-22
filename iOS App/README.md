@@ -1,6 +1,6 @@
 # iTool for iPhone and iPad
 
-Version 3.0.24.
+Version 3.0.26.
 
 Open **Tool Drive Offline.xcodeproj** in Xcode 26 or later on a Mac. Choose the **Tool Drive Offline** scheme, select an iPhone or iPad simulator running iOS 17 or later, and press **Run**. All sources, concert photography, icon layers, visualizers and the offline catalog are included in the standalone project download.
 
